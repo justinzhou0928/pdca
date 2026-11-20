@@ -1,0 +1,499 @@
+import { describe, expect, it } from "vitest";
+import dayjs from "dayjs";
+import type {
+  Action,
+  ActionWithSource,
+  ApiErrorPayload,
+  ClosureSummary,
+  ExportPayload,
+  Item,
+  ItemDetail,
+  Log,
+  SubmitReviewResult,
+  TodayDashboard,
+  WeeklyDashboard,
+} from "@pdca/shared";
+import { createTestContext, managePoolLifecycle, requestJson } from "../test/helpers.js";
+import { reviews } from "../db/pg/schema.js";
+
+managePoolLifecycle();
+
+describe("API：认证与租户", () => {
+  it("GET /api/health 免登录返回 200", async () => {
+    const { app } = await createTestContext();
+    const res = await app.request("/api/health");
+
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as { status: string };
+    expect(body.status).toBe("ok");
+  });
+
+  it("未登录访问业务 API 返回 401", async () => {
+    const { app } = await createTestContext({ session: null });
+    const res = await requestJson<ApiErrorPayload>(app, "/api/items");
+
+    expect(res.status).toBe(401);
+    expect(res.body.error.code).toBe("UNAUTHORIZED");
+  });
+
+  it("登录但没有个人租户返回 403", async () => {
+    const { app } = await createTestContext({ withTenant: false });
+    const res = await requestJson<ApiErrorPayload>(app, "/api/items");
+
+    expect(res.status).toBe(403);
+    expect(res.body.error.code).toBe("NO_TENANT");
+  });
+});
+
+describe("API：事项纵向切片", () => {
+  it("创建事项后出现在 Today 的今日到期", async () => {
+    const { app } = await createTestContext();
+    const dueAt = dayjs().hour(18).minute(0).second(0).valueOf();
+
+    const created = await requestJson<Item>(app, "/api/items", {
+      method: "POST",
+      body: { title: "整理周会纪要", goal: "输出 3 条决议", dueAt, tags: ["工作"] },
+    });
+
+    expect(created.status).toBe(201);
+    expect(created.body.status).toBe("plan");
+
+    const dashboard = await requestJson<TodayDashboard>(app, "/api/dashboard/today");
+    expect(dashboard.status).toBe(200);
+    expect(dashboard.body.dueToday.map((item) => item.id)).toContain(created.body.id);
+    expect(dashboard.body.counts.dueToday).toBe(1);
+
+    // 开始执行后不再占用「今日到期」，改由「进行中」承载
+    await requestJson<Item>(app, `/api/items/${created.body.id}/start`, { method: "POST" });
+    const afterStart = await requestJson<TodayDashboard>(app, "/api/dashboard/today");
+    expect(afterStart.body.dueToday.map((item) => item.id)).not.toContain(created.body.id);
+    expect(afterStart.body.doing.map((item) => item.id)).toContain(created.body.id);
+  });
+
+  it("空查询参数按未传处理", async () => {
+    const { app } = await createTestContext();
+    const res = await requestJson<Item[]>(app, "/api/items?status=&tag=&includeArchived=");
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual([]);
+  });
+
+  it("进行中的过期事项只出现在进行中", async () => {
+    const { app } = await createTestContext();
+    const created = await requestJson<Item>(app, "/api/items", {
+      method: "POST",
+      body: { title: "过期但还在做", dueAt: dayjs().subtract(1, "day").valueOf() },
+    });
+    await requestJson<Item>(app, `/api/items/${created.body.id}/start`, { method: "POST" });
+
+    const dashboard = await requestJson<TodayDashboard>(app, "/api/dashboard/today");
+
+    expect(dashboard.body.overdue.map((item) => item.id)).not.toContain(created.body.id);
+    expect(dashboard.body.doing.map((item) => item.id)).toContain(created.body.id);
+  });
+
+  it("标题为空返回 400", async () => {
+    const { app } = await createTestContext();
+    const res = await requestJson<ApiErrorPayload>(app, "/api/items", {
+      method: "POST",
+      body: { title: "   " },
+    });
+
+    expect(res.status).toBe(400);
+    expect(res.body.error.code).toBe("VALIDATION_ERROR");
+  });
+
+  it("开始执行、写日志、复盘达成后事项完成", async () => {
+    const t = await createTestContext();
+    const created = await requestJson<Item>(t.app, "/api/items", {
+      method: "POST",
+      body: { title: "完成供应商比价" },
+    });
+    const id = created.body.id;
+
+    const started = await requestJson<Item>(t.app, `/api/items/${id}/start`, { method: "POST" });
+    expect(started.status).toBe(200);
+    expect(started.body.status).toBe("doing");
+
+    const logged = await requestJson<Log>(t.app, `/api/items/${id}/logs`, {
+      method: "POST",
+      body: { content: "询价 3 家", minutes: 45 },
+    });
+    expect(logged.status).toBe(201);
+    expect(logged.body.minutes).toBe(45);
+
+    const logs = await requestJson<Log[]>(t.app, `/api/items/${id}/logs`);
+    expect(logs.status).toBe(200);
+    expect(logs.body).toHaveLength(1);
+
+    const reviewed = await requestJson<{ item: Item }>(t.app, `/api/items/${id}/reviews`, {
+      method: "POST",
+      body: { achieved: true, nextAction: "把比价模板固化" },
+    });
+    expect(reviewed.status).toBe(201);
+    expect(reviewed.body.item.status).toBe("done");
+
+    const detail = await requestJson<ItemDetail>(t.app, `/api/items/${id}`);
+    expect(detail.body.logs).toHaveLength(1);
+    expect(detail.body.reviews).toHaveLength(1);
+    // 达成时忽略 nextAction，不生成改进项
+    expect(detail.body.actions).toHaveLength(0);
+
+    // 数据库落库校验（本租户 RLS 视角）
+    const rows = await t.inTenant((db) => db.select().from(reviews));
+    expect(rows).toHaveLength(1);
+  });
+
+  it("未达成且未填偏差/原因返回 400", async () => {
+    const { app } = await createTestContext();
+    const created = await requestJson<Item>(app, "/api/items", {
+      method: "POST",
+      body: { title: "跑通压测脚本" },
+    });
+    await requestJson<Item>(app, `/api/items/${created.body.id}/start`, { method: "POST" });
+
+    const res = await requestJson<ApiErrorPayload>(
+      app,
+      `/api/items/${created.body.id}/reviews`,
+      {
+        method: "POST",
+        body: {
+          achieved: false,
+          outcome: "continue",
+          dueAt: Date.now() + 7 * 86400000,
+        },
+      },
+    );
+
+    expect(res.status).toBe(400);
+    expect(res.body.error.code).toBe("REVIEW_REQUIRES_REASON");
+  });
+
+  it("归档事项写日志返回 409", async () => {
+    const { app } = await createTestContext();
+    const created = await requestJson<Item>(app, "/api/items", {
+      method: "POST",
+      body: { title: "过期需求" },
+    });
+    const id = created.body.id;
+
+    const archived = await requestJson<Item>(app, `/api/items/${id}/archive`, { method: "POST" });
+    expect(archived.status).toBe(200);
+
+    const res = await requestJson<ApiErrorPayload>(app, `/api/items/${id}/logs`, {
+      method: "POST",
+      body: { content: "补一条记录" },
+    });
+
+    expect(res.status).toBe(409);
+    expect(res.body.error.code).toBe("ARCHIVED_ITEM");
+  });
+
+  it("不存在的 ID 返回 404", async () => {
+    const { app } = await createTestContext();
+    const res = await requestJson<ApiErrorPayload>(app, "/api/items/99999999");
+    expect(res.status).toBe(404);
+    expect(res.body.error.code).toBe("NOT_FOUND");
+  });
+
+  it("闭环摘要返回本周缺口", async () => {
+    const { app } = await createTestContext();
+    const created = await requestJson<Item>(app, "/api/items", {
+      method: "POST",
+      body: { title: "只开始不记录" },
+    });
+    await requestJson<Item>(app, `/api/items/${created.body.id}/start`, { method: "POST" });
+
+    const res = await requestJson<ClosureSummary>(app, "/api/dashboard/closure");
+
+    expect(res.status).toBe(200);
+    expect(res.body.week.planned).toBe(1);
+    expect(res.body.week.logs).toBe(0);
+    expect(res.body.needsCloseCount).toBe(1);
+    expect(res.body.needsClose[0]?.reasons).toContain("noLog");
+    expect(res.body.openActionCount).toBe(0);
+  });
+
+  it("周复盘接口返回本周统计与明细", async () => {
+    const { app } = await createTestContext();
+    const created = await requestJson<Item>(app, "/api/items", {
+      method: "POST",
+      body: { title: "周复盘样例" },
+    });
+    await requestJson<Item>(app, `/api/items/${created.body.id}/start`, { method: "POST" });
+    await requestJson<{ action: Action }>(app, `/api/items/${created.body.id}/reviews`, {
+      method: "POST",
+      body: { achieved: true },
+    });
+
+    const weekly = await requestJson<WeeklyDashboard>(app, "/api/dashboard/weekly");
+
+    expect(weekly.status).toBe(200);
+    expect(weekly.body.counts.planned).toBe(1);
+    expect(weekly.body.counts.reviews).toBe(1);
+    expect(weekly.body.counts.achieved).toBe(1);
+    expect(weekly.body.reviews[0]?.item.id).toBe(created.body.id);
+    expect(weekly.body.week).toMatch(/^\d{4}-W\d{2}$/);
+  });
+
+  it("周复盘接口拒绝非法 week", async () => {
+    const { app } = await createTestContext();
+    const res = await requestJson<ApiErrorPayload>(app, "/api/dashboard/weekly?week=2026-99");
+    expect(res.status).toBe(400);
+    expect(res.body.error.code).toBe("VALIDATION_ERROR");
+  });
+
+  it("改进项池可一键转为新事项，且只能转一次", async () => {
+    const { app } = await createTestContext();
+    const created = await requestJson<Item>(app, "/api/items", {
+      method: "POST",
+      body: { title: "复盘来源事项" },
+    });
+    await requestJson<Item>(app, `/api/items/${created.body.id}/start`, { method: "POST" });
+    await requestJson<{ action: Action }>(app, `/api/items/${created.body.id}/reviews`, {
+      method: "POST",
+      body: {
+        achieved: false,
+        reason: "排期冲突",
+        nextAction: "提前锁定会议室",
+        outcome: "continue",
+        dueAt: Date.now() + 7 * 86400000,
+      },
+    });
+
+    const open = await requestJson<ActionWithSource[]>(app, "/api/actions");
+    expect(open.status).toBe(200);
+    expect(open.body).toHaveLength(1);
+    expect(open.body[0]?.itemTitle).toBe("复盘来源事项");
+
+    const converted = await requestJson<{ action: Action; item: Item }>(
+      app,
+      `/api/actions/${open.body[0]?.id}/convert`,
+      { method: "POST" },
+    );
+    expect(converted.status).toBe(201);
+    expect(converted.body.item.status).toBe("plan");
+    expect(converted.body.item.title).toBe("提前锁定会议室");
+
+    const again = await requestJson<ApiErrorPayload>(
+      app,
+      `/api/actions/${open.body[0]?.id}/convert`,
+      { method: "POST" },
+    );
+    expect(again.status).toBe(409);
+    expect(again.body.error.code).toBe("ACTION_ALREADY_CONVERTED");
+
+    const convertedList = await requestJson<ActionWithSource[]>(app, "/api/actions?filter=converted");
+    expect(convertedList.body).toHaveLength(1);
+  });
+
+  it("归档后可以恢复", async () => {
+    const { app } = await createTestContext();
+    const created = await requestJson<Item>(app, "/api/items", {
+      method: "POST",
+      body: { title: "可以恢复" },
+    });
+    await requestJson<Item>(app, `/api/items/${created.body.id}/archive`, { method: "POST" });
+
+    const restored = await requestJson<Item>(app, `/api/items/${created.body.id}/restore`, {
+      method: "POST",
+    });
+
+    expect(restored.status).toBe(200);
+    expect(restored.body.archivedAt).toBeNull();
+  });
+
+  it("未达成复盘可直接选择顺延", async () => {
+    const { app } = await createTestContext();
+    const created = await requestJson<Item>(app, "/api/items", {
+      method: "POST",
+      body: { title: "完成方案评审" },
+    });
+    await requestJson<Item>(app, `/api/items/${created.body.id}/start`, { method: "POST" });
+
+    const res = await requestJson<SubmitReviewResult>(
+      app,
+      `/api/items/${created.body.id}/reviews`,
+      {
+        method: "POST",
+        body: {
+          achieved: false,
+          gap: "材料不完整",
+          outcome: "carryOver",
+          dueAt: Date.now() + 7 * 86400000,
+          tasks: [{ title: "补齐材料后再评审" }],
+        },
+      },
+    );
+
+    expect(res.status).toBe(201);
+    expect(res.body.carriedItems).toHaveLength(1);
+    expect(res.body.carriedItems[0]?.status).toBe("plan");
+    expect(res.body.item.archivedAt).not.toBeNull();
+  });
+
+  it("未达成但未选去向返回 400", async () => {
+    const { app } = await createTestContext();
+    const created = await requestJson<Item>(app, "/api/items", {
+      method: "POST",
+      body: { title: "完成方案评审" },
+    });
+    await requestJson<Item>(app, `/api/items/${created.body.id}/start`, { method: "POST" });
+
+    const res = await requestJson<ApiErrorPayload>(
+      app,
+      `/api/items/${created.body.id}/reviews`,
+      { method: "POST", body: { achieved: false, reason: "没做完" } },
+    );
+
+    expect(res.status).toBe(400);
+    expect(res.body.error.code).toBe("VALIDATION_ERROR");
+  });
+
+  it("放弃时携带截止或任务返回 400", async () => {
+    const { app } = await createTestContext();
+    const created = await requestJson<Item>(app, "/api/items", {
+      method: "POST",
+      body: { title: "放弃的校验" },
+    });
+    await requestJson<Item>(app, `/api/items/${created.body.id}/start`, { method: "POST" });
+
+    const res = await requestJson<ApiErrorPayload>(
+      app,
+      `/api/items/${created.body.id}/reviews`,
+      {
+        method: "POST",
+        body: {
+          achieved: false,
+          reason: "不做了",
+          outcome: "abandon",
+          dueAt: Date.now() + 7 * 86400000,
+        },
+      },
+    );
+
+    expect(res.status).toBe(400);
+    expect(res.body.error.code).toBe("VALIDATION_ERROR");
+  });
+
+  it("继续当前事项时携带任务返回 400", async () => {
+    const { app } = await createTestContext();
+    const created = await requestJson<Item>(app, "/api/items", {
+      method: "POST",
+      body: { title: "继续的校验" },
+    });
+    await requestJson<Item>(app, `/api/items/${created.body.id}/start`, { method: "POST" });
+
+    const res = await requestJson<ApiErrorPayload>(
+      app,
+      `/api/items/${created.body.id}/reviews`,
+      {
+        method: "POST",
+        body: {
+          achieved: false,
+          reason: "还要做",
+          outcome: "continue",
+          dueAt: Date.now() + 7 * 86400000,
+          tasks: [{ title: "多余的任务" }],
+        },
+      },
+    );
+
+    expect(res.status).toBe(400);
+    expect(res.body.error.code).toBe("VALIDATION_ERROR");
+  });
+
+  it("时间范围起点晚于终点返回 400", async () => {
+    const { app } = await createTestContext();
+    const res = await requestJson<ApiErrorPayload>(
+      app,
+      `/api/items?from=${Date.now()}&to=${Date.now() - 1000}`,
+    );
+
+    expect(res.status).toBe(400);
+    expect(res.body.error.code).toBe("VALIDATION_ERROR");
+  });
+
+  it("PATCH 可以更新标题与优先级", async () => {
+    const { app } = await createTestContext();
+    const created = await requestJson<Item>(app, "/api/items", {
+      method: "POST",
+      body: { title: "旧标题" },
+    });
+
+    const patched = await requestJson<Item>(app, `/api/items/${created.body.id}`, {
+      method: "PATCH",
+      body: { title: "新标题", priority: 1 },
+    });
+
+    expect(patched.status).toBe(200);
+    expect(patched.body.title).toBe("新标题");
+    expect(patched.body.priority).toBe(1);
+  });
+
+  it("PATCH 空对象返回 400", async () => {
+    const { app } = await createTestContext();
+    const created = await requestJson<Item>(app, "/api/items", {
+      method: "POST",
+      body: { title: "空更新" },
+    });
+
+    const res = await requestJson<ApiErrorPayload>(app, `/api/items/${created.body.id}`, {
+      method: "PATCH",
+      body: {},
+    });
+
+    expect(res.status).toBe(400);
+    expect(res.body.error.code).toBe("VALIDATION_ERROR");
+  });
+
+  it("列表支持状态、关键词、今日截止与包含归档", async () => {
+    const { app } = await createTestContext();
+    const plan = await requestJson<Item>(app, "/api/items", {
+      method: "POST",
+      body: { title: "写周报", dueAt: dayjs().hour(18).valueOf() },
+    });
+    const doing = await requestJson<Item>(app, "/api/items", {
+      method: "POST",
+      body: { title: "做比价" },
+    });
+    await requestJson<Item>(app, `/api/items/${doing.body.id}/start`, { method: "POST" });
+
+    const archivedItem = await requestJson<Item>(app, "/api/items", {
+      method: "POST",
+      body: { title: "已归档的旧事" },
+    });
+    await requestJson<Item>(app, `/api/items/${archivedItem.body.id}/archive`, {
+      method: "POST",
+    });
+
+    const doingList = await requestJson<Item[]>(app, "/api/items?status=doing");
+    expect(doingList.body.map((item) => item.id)).toEqual([doing.body.id]);
+
+    const search = await requestJson<Item[]>(app, "/api/items?q=%E5%91%A8%E6%8A%A5");
+    expect(search.body.map((item) => item.id)).toEqual([plan.body.id]);
+
+    const today = await requestJson<Item[]>(app, "/api/items?due=today");
+    expect(today.body.map((item) => item.id)).toContain(plan.body.id);
+
+    const withArchived = await requestJson<Item[]>(app, "/api/items?archived=include");
+    expect(withArchived.body.map((item) => item.id)).toContain(archivedItem.body.id);
+
+    const onlyArchived = await requestJson<Item[]>(app, "/api/items?archived=only");
+    expect(onlyArchived.body.map((item) => item.id)).toEqual([archivedItem.body.id]);
+  });
+
+  it("导出接口返回四张表", async () => {
+    const { app } = await createTestContext();
+    await requestJson<Item>(app, "/api/items", {
+      method: "POST",
+      body: { title: "待导出事项" },
+    });
+
+    const res = await requestJson<ExportPayload>(app, "/api/export");
+    expect(res.status).toBe(200);
+    expect(res.body.items).toHaveLength(1);
+    expect(Array.isArray(res.body.logs)).toBe(true);
+    expect(Array.isArray(res.body.reviews)).toBe(true);
+    expect(Array.isArray(res.body.actions)).toBe(true);
+  });
+});

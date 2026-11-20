@@ -1,0 +1,159 @@
+import { expect, test, type Page } from "@playwright/test";
+
+/** 先登录（管理员个人租户），再跑业务流程。凭证由 playwright.config 从 .env.local 注入。 */
+async function login(page: Page): Promise<void> {
+  const email = process.env.BOOTSTRAP_ADMIN_EMAIL;
+  const password = process.env.BOOTSTRAP_ADMIN_PASSWORD;
+  if (!email || !password) throw new Error("缺少 e2e 登录环境变量");
+
+  await page.goto("/login");
+  await page.getByLabel("邮箱").fill(email);
+  await page.getByLabel("密码").fill(password);
+  await page.getByRole("button", { name: "登录" }).click();
+  await expect(page.locator(".nav")).toBeVisible();
+}
+
+test("未登录访问首页显示登录页", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.getByRole("button", { name: "登录" })).toBeVisible();
+  await expect(page.locator(".nav")).toHaveCount(0);
+});
+
+test("创建事项、开始执行并记录日志", async ({ page }) => {
+  await login(page);
+
+  const title = `E2E 比价 ${Date.now()}`;
+
+  await page.getByLabel("事项标题").fill(title);
+  await page.getByRole("button", { name: "记入" }).click();
+
+  const row = page.locator(".row", { hasText: title });
+  await expect(row).toBeVisible();
+
+  await row.getByRole("button", { name: "开始" }).click();
+  await row.getByRole("link", { name: title, exact: true }).click();
+
+  await expect(page.locator(".item-head__meta").getByText("进行中")).toBeVisible();
+  await page.getByLabel("记录一次执行").fill("完成首轮询价");
+  await page.getByRole("button", { name: "记一笔" }).click();
+  await expect(page.locator(".log-entry")).toContainText("完成首轮询价");
+
+  await page.getByRole("link", { name: "全部" }).click();
+  await page.getByLabel("搜索事项").fill(title);
+  await expect(page.locator(".row", { hasText: title })).toBeVisible();
+});
+
+test("未达成顺延到下一轮，并转换改进项", async ({ page }) => {
+  await login(page);
+
+  const title = `E2E 复盘 ${Date.now()}`;
+  const marker = `E2E 改进项 ${Date.now()}`;
+
+  await page.getByLabel("事项标题").fill(title);
+  await page.getByRole("button", { name: "记入" }).click();
+  await page
+    .locator(".row", { hasText: title })
+    .getByRole("link", { name: title, exact: true })
+    .click();
+  await page.getByRole("button", { name: "开始执行" }).click();
+
+  const form = page.locator(".review-form");
+  await form.getByText("未达成", { exact: true }).click();
+  await page.getByLabel("原因").fill("E2E 测试原因");
+  await page.getByLabel("下一步").fill(marker);
+  await page
+    .locator(".review-form__outcome")
+    .getByText("安排下一轮", { exact: true })
+    .click();
+
+  await expect(page.getByLabel("下一轮截止")).toBeVisible();
+  await page.getByRole("button", { name: "提交", exact: true }).click();
+
+  await expect(page.getByText(/已生成 1 条下一轮任务/)).toBeVisible();
+  await expect(page.getByText("已归档", { exact: true })).toBeVisible();
+
+  await page.locator(".nav").getByRole("link", { name: "改进项", exact: true }).click();
+  const action = page.locator(".action-line", { hasText: marker });
+  await expect(action).toBeVisible();
+  await action.getByRole("button", { name: "转为事项" }).click();
+  await expect(page.getByText(/已将「E2E 改进项/)).toBeVisible();
+
+  await page.getByRole("button", { name: /已转化/ }).click();
+  const converted = page.locator(".action-line", { hasText: marker });
+  await expect(converted.getByText("已转为事项")).toBeVisible();
+});
+
+test("管理员创建账号并自动开通个人租户", async ({ page }) => {
+  await login(page);
+
+  const email = `e2e-user-${Date.now()}@pdca.local`;
+  const password = "E2e-pass-12345";
+
+  await page.locator(".nav").getByRole("link", { name: "账号", exact: true }).click();
+  await page.getByLabel("姓名").fill("E2E 新用户");
+  await page.getByLabel("邮箱").fill(email);
+  await page.getByLabel(/初始密码/).fill(password);
+  await page.getByRole("button", { name: "创建账号" }).click();
+  await expect(page.getByText(new RegExp(`已创建 ${email}`))).toBeVisible();
+
+  await page.getByRole("button", { name: "退出" }).click();
+  await page.goto("/login");
+  await page.getByLabel("邮箱").fill(email);
+  await page.getByLabel("密码").fill(password);
+  await page.getByRole("button", { name: "登录" }).click();
+  await expect(page.locator(".nav")).toBeVisible();
+
+  // 新用户的个人租户应当是空的，验证租户隔离
+  await expect(page.locator(".row")).toHaveCount(0);
+});
+
+test("管理员重置密码、禁用并删除账号", async ({ page }) => {
+  const email = `e2e-manage-${Date.now()}@pdca.local`;
+  const initialPassword = "E2e-pass-12345";
+  const newPassword = "E2e-new-pass-12345";
+
+  await login(page);
+  await page.locator(".nav").getByRole("link", { name: "账号", exact: true }).click();
+  await page.getByLabel("姓名").fill("E2E 待管理用户");
+  await page.getByLabel("邮箱").fill(email);
+  await page.getByLabel(/初始密码/).fill(initialPassword);
+  await page.getByRole("button", { name: "创建账号" }).click();
+  await expect(page.getByText(new RegExp(`已创建 ${email}`))).toBeVisible();
+
+  await page.getByLabel("搜索账号").fill(email);
+  const row = page.locator(".row", { hasText: email });
+  await expect(row).toBeVisible();
+  await row.getByRole("button", { name: "重置密码" }).click();
+  await page.getByLabel("新密码（至少 8 位）").fill(newPassword);
+  await page.getByRole("button", { name: "确认重置" }).click();
+  await expect(page.getByText(new RegExp(`已重置 ${email}`))).toBeVisible();
+
+  await page.getByRole("button", { name: "退出" }).click();
+  await page.goto("/login");
+  await page.getByLabel("邮箱").fill(email);
+  await page.getByLabel("密码").fill(newPassword);
+  await page.getByRole("button", { name: "登录" }).click();
+  await expect(page.locator(".nav")).toBeVisible();
+
+  const itemTitle = `E2E 待删除 ${Date.now()}`;
+  await page.getByLabel("事项标题").fill(itemTitle);
+  await page.getByRole("button", { name: "记入" }).click();
+  await expect(page.locator(".row", { hasText: itemTitle })).toBeVisible();
+
+  await page.getByRole("button", { name: "退出" }).click();
+  await login(page);
+  await page.locator(".nav").getByRole("link", { name: "账号", exact: true }).click();
+  await page.getByLabel("搜索账号").fill(email);
+
+  page.once("dialog", (dialog) => void dialog.accept("E2E 禁用"));
+  await page.locator(".row", { hasText: email }).getByRole("button", { name: "禁用" }).click();
+  await expect(page.getByText("已禁用", { exact: true })).toBeVisible();
+
+  await page.locator(".row", { hasText: email }).getByRole("button", { name: "删除" }).click();
+  await expect(page.getByText(/个人空间 1 个/)).toBeVisible();
+  await expect(page.getByText(/永久清空该用户的全部业务数据/)).toBeVisible();
+  await page.getByLabel("确认邮箱").fill(email);
+  await page.getByRole("button", { name: "强制删除" }).click();
+  await expect(page.getByText(new RegExp(`已删除 ${email}，业务数据已清空`))).toBeVisible();
+  await expect(page.locator(".row", { hasText: email })).toHaveCount(0);
+});

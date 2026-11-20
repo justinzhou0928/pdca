@@ -1,0 +1,86 @@
+import { describe, expect, it } from "vitest";
+import { AppError } from "../lib/errors.js";
+import { convertAction, listActions } from "../services/action-service.js";
+import { createItem, getItemDetail, startItem } from "../services/item-service.js";
+import { submitReview } from "../services/review-service.js";
+import { createTestContext, managePoolLifecycle, type TestContext } from "../test/helpers.js";
+import type { PgDb, TenantContext } from "../db/pg/client.js";
+
+managePoolLifecycle();
+
+async function expectError(fn: () => Promise<unknown>, code: string): Promise<void> {
+  try {
+    await fn();
+  } catch (error) {
+    expect(error).toBeInstanceOf(AppError);
+    expect((error as AppError).code).toBe(code);
+    return;
+  }
+  throw new Error(`预期抛出 ${code}，但没有抛错`);
+}
+
+async function seedAction(db: PgDb, ctx: TenantContext) {
+  const item = await createItem(db, ctx.tenantId, { title: "复盘来源" });
+  await startItem(db, item.id);
+  const result = await submitReview(db, ctx.tenantId, item.id, {
+    achieved: false,
+    reason: "排期冲突",
+    nextAction: "提前锁定评审会议室",
+    outcome: "continue",
+    dueAt: Date.now() + 7 * 86400000,
+  });
+  if (!result.action) throw new Error("未生成改进项");
+  return { item, action: result.action };
+}
+
+describe("action service：改进项池", () => {
+  it("默认只返回未转换的改进项，并带来源事项", async () => {
+    const t = await createTestContext();
+    await t.inTenant(async (db, ctx) => {
+      const { item } = await seedAction(db, ctx);
+
+      const open = await listActions(db, "open");
+
+      expect(open).toHaveLength(1);
+      expect(open[0]?.content).toBe("提前锁定评审会议室");
+      expect(open[0]?.itemId).toBe(item.id);
+      expect(open[0]?.itemTitle).toBe("复盘来源");
+      expect(open[0]?.convertedToItemId).toBeNull();
+    });
+  });
+
+  it("转换后生成 plan 状态的新事项并写回关系", async () => {
+    const t = await createTestContext();
+    await t.inTenant(async (db, ctx) => {
+      const { action } = await seedAction(db, ctx);
+
+      const result = await convertAction(db, ctx.tenantId, action.id);
+
+      expect(result.item.status).toBe("plan");
+      expect(result.item.title).toBe("提前锁定评审会议室");
+      expect(result.action.convertedToItemId).toBe(result.item.id);
+      expect(await listActions(db, "open")).toHaveLength(0);
+      expect(await listActions(db, "converted")).toHaveLength(1);
+
+      const detail = await getItemDetail(db, result.item.id);
+      expect(detail.status).toBe("plan");
+    });
+  });
+
+  it("同一条改进项不能重复转换", async () => {
+    const t = await createTestContext();
+    await t.inTenant(async (db, ctx) => {
+      const { action } = await seedAction(db, ctx);
+      await convertAction(db, ctx.tenantId, action.id);
+
+      await expectError(() => convertAction(db, ctx.tenantId, action.id), "ACTION_ALREADY_CONVERTED");
+    });
+  });
+
+  it("转换不存在的改进项返回 404", async () => {
+    const t: TestContext = await createTestContext();
+    await t.inTenant(async (db, ctx) => {
+      await expectError(() => convertAction(db, ctx.tenantId, 999999), "NOT_FOUND");
+    });
+  });
+});
