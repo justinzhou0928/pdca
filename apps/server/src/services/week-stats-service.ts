@@ -31,6 +31,9 @@ export async function getWeekStats(db: PgDb, range: WeekRange): Promise<WeekStat
   const to = new Date(range.to);
 
   // 五个计数用一条 SQL 的标量子查询完成，避免 5 次网络往返。
+  // 显式带上租户过滤（与 RLS 同一 GUC）：即使连接误用 owner 角色绕过 RLS，
+  // 统计也不会串空间；GUC 未设置时 current_setting 返回 NULL，计数为 0，安全侧倾。
+  const tenant = sql`current_setting('app.tenant_id', true)`;
   const result = await db.execute<{
     planned: string;
     logs: string;
@@ -40,16 +43,21 @@ export async function getWeekStats(db: PgDb, range: WeekRange): Promise<WeekStat
   }>(sql`
     select
       (select count(*) from app.items
-        where app.items.created_at >= ${from} and app.items.created_at <= ${to}) as planned,
+        where app.items.tenant_id = ${tenant}
+          and app.items.created_at >= ${from} and app.items.created_at <= ${to}) as planned,
       (select count(*) from app.logs
-        where app.logs.created_at >= ${from} and app.logs.created_at <= ${to}) as logs,
+        where app.logs.tenant_id = ${tenant}
+          and app.logs.created_at >= ${from} and app.logs.created_at <= ${to}) as logs,
       (select count(*) from app.reviews
-        where app.reviews.created_at >= ${from} and app.reviews.created_at <= ${to}) as reviews,
+        where app.reviews.tenant_id = ${tenant}
+          and app.reviews.created_at >= ${from} and app.reviews.created_at <= ${to}) as reviews,
       (select count(*) from app.reviews
-        where app.reviews.created_at >= ${from} and app.reviews.created_at <= ${to}
+        where app.reviews.tenant_id = ${tenant}
+          and app.reviews.created_at >= ${from} and app.reviews.created_at <= ${to}
           and app.reviews.achieved) as achieved,
       (select count(*) from app.actions
-        where app.actions.created_at >= ${from} and app.actions.created_at <= ${to}) as actions
+        where app.actions.tenant_id = ${tenant}
+          and app.actions.created_at >= ${from} and app.actions.created_at <= ${to}) as actions
   `);
 
   const row = result.rows[0];
