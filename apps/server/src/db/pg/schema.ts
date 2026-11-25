@@ -77,6 +77,7 @@ export const reviews = appSchema.table(
       .notNull()
       .references(() => items.id, { onDelete: "cascade" }),
     achieved: boolean("achieved").notNull(),
+    evidence: text("evidence"),
     gap: text("gap"),
     reason: text("reason"),
     nextAction: text("next_action"),

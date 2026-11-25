@@ -60,6 +60,25 @@ try {
     process.exit(1);
   }
 
+  const authRole = await pool.query(
+    "select rolname, rolsuper, rolbypassrls from pg_roles where rolname = 'pdca_auth'",
+  );
+  const authRoleRow = authRole.rows[0];
+  if (!authRoleRow) {
+    console.error(
+      "[db] 角色 pdca_auth 不存在。请先创建：CREATE ROLE pdca_auth LOGIN BYPASSRLS（密码自定）。",
+    );
+    process.exit(1);
+  }
+  if (authRoleRow.rolsuper) {
+    console.error("[db] 拒绝继续：pdca_auth 不应是超级用户，只需要 BYPASSRLS。");
+    process.exit(1);
+  }
+  if (!authRoleRow.rolbypassrls) {
+    console.error("[db] 拒绝继续：pdca_auth 必须带 BYPASSRLS，否则 Better Auth 无法读取租户表。");
+    process.exit(1);
+  }
+
   await moveLegacyMigrationLedger();
   await migrate(drizzle(pool), {
     migrationsFolder: fileURLToPath(new URL("./migrations", import.meta.url)),
@@ -87,13 +106,26 @@ try {
     grant usage, select, update on all sequences in schema tenancy to pdca_app;
     alter default privileges in schema tenancy grant select, insert, update, delete on tables to pdca_app;
     alter default privileges in schema tenancy grant usage, select, update on sequences to pdca_app;
+    /* ---------- pdca_app：业务全量 + 身份最小面 ---------- */
     grant usage on schema auth to pdca_app;
-    grant select, insert, update, delete on all tables in schema auth to pdca_app;
-    grant usage, select, update on all sequences in schema auth to pdca_app;
-    alter default privileges in schema auth grant select, insert, update, delete on tables to pdca_app;
-    alter default privileges in schema auth grant usage, select, update on sequences to pdca_app;
+    revoke all on all tables in schema auth from pdca_app;
+    alter default privileges in schema auth revoke select, insert, update, delete on tables from pdca_app;
+    alter default privileges in schema auth revoke usage, select, update on sequences from pdca_app;
+    grant select, update, delete on auth."user" to pdca_app;
+
+    /* ---------- pdca_auth：身份与租户边界专用，BYPASSRLS ---------- */
+    grant usage on schema auth to pdca_auth;
+    grant select, insert, update, delete on all tables in schema auth to pdca_auth;
+    grant usage, select, update on all sequences in schema auth to pdca_auth;
+    alter default privileges in schema auth grant select, insert, update, delete on tables to pdca_auth;
+    alter default privileges in schema auth grant usage, select, update on sequences to pdca_auth;
+    grant usage on schema tenancy to pdca_auth;
+    grant select, insert, update, delete on all tables in schema tenancy to pdca_auth;
+    grant usage, select, update on all sequences in schema tenancy to pdca_auth;
+    alter default privileges in schema tenancy grant select, insert, update, delete on tables to pdca_auth;
+    alter default privileges in schema tenancy grant usage, select, update on sequences to pdca_auth;
   `);
-  console.log(`[db] pdca_app 权限已授予（${dbName}）`);
+  console.log(`[db] pdca_app / pdca_auth 权限已授予（${dbName}）`);
 } finally {
   await pool.end();
 }

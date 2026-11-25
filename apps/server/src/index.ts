@@ -14,6 +14,10 @@ if (!appUrl) {
   console.error("[pdca] 请在仓库根目录 .env.local 配置，或运行迁移/导入时使用 owner 连接串。");
   process.exit(1);
 }
+if (!process.env.AUTH_DATABASE_URL) {
+  console.error("[pdca] 缺少 AUTH_DATABASE_URL（pdca_auth 角色连接串，仅身份与租户表）。");
+  process.exit(1);
+}
 if (/^(postgres|postgresql):\/\/[^@/]*super/i.test(appUrl)) {
   console.error("[pdca] APP_DATABASE_URL 看起来不是应用角色连接，拒绝以可能绕过 RLS 的方式启动。");
   process.exit(1);

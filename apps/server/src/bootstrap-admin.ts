@@ -8,7 +8,10 @@ const useTest = process.argv.includes("--test");
 if (useTest) {
   const testUrl = process.env.APP_DATABASE_URL_TEST;
   if (!testUrl) throw new Error("APP_DATABASE_URL_TEST 未配置");
+  const authTestUrl = process.env.AUTH_DATABASE_URL_TEST;
+  if (!authTestUrl) throw new Error("AUTH_DATABASE_URL_TEST 未配置");
   process.env.APP_DATABASE_URL = testUrl;
+  process.env.AUTH_DATABASE_URL = authTestUrl;
 }
 // bootstrap 是唯一允许临时打开注册的入口；进程结束即失效
 process.env.ALLOW_BOOTSTRAP_SIGNUP = "1";

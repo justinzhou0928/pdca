@@ -7,10 +7,13 @@ import type {
   CreateItemInput,
   CreateLogInput,
   ExportPayload,
+  ExecutionEntry,
   Item,
   ItemDetail,
   ItemStatus,
   Log,
+  PageResult,
+  StageCounts,
   SubmitReviewInput,
   SubmitReviewResult,
   TodayDashboard,
@@ -25,6 +28,8 @@ export interface ListItemsParams {
   from?: number;
   to?: number;
   archived?: "exclude" | "include" | "only";
+  limit?: number;
+  cursor?: string;
 }
 
 export class ApiError extends Error {
@@ -68,6 +73,18 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
 }
 
 export const api = {
+  stages(): Promise<StageCounts> {
+    return request<StageCounts>("/dashboard/stages");
+  },
+
+  execution(): Promise<ExecutionEntry[]> {
+    return request<ExecutionEntry[]>("/dashboard/execution");
+  },
+
+  checkQueue(): Promise<ExecutionEntry[]> {
+    return request<ExecutionEntry[]>("/dashboard/check-queue");
+  },
+
   today(): Promise<TodayDashboard> {
     return request<TodayDashboard>("/dashboard/today");
   },
@@ -89,7 +106,7 @@ export const api = {
     return request<Item>("/items", { method: "POST", body: JSON.stringify(input) });
   },
 
-  listItems(params: ListItemsParams = {}): Promise<Item[]> {
+  listItemsPage(params: ListItemsParams = {}): Promise<PageResult<Item>> {
     const search = new URLSearchParams();
     if (params.status) search.set("status", params.status);
     if (params.tag) search.set("tag", params.tag);
@@ -97,13 +114,20 @@ export const api = {
     if (params.from !== undefined) search.set("from", String(params.from));
     if (params.to !== undefined) search.set("to", String(params.to));
     if (params.archived) search.set("archived", params.archived);
+    if (params.limit !== undefined) search.set("limit", String(params.limit));
+    if (params.cursor) search.set("cursor", params.cursor);
 
     const suffix = search.toString();
-    return request<Item[]>(`/items${suffix ? `?${suffix}` : ""}`);
+    return request<PageResult<Item>>(`/items${suffix ? `?${suffix}` : ""}`);
   },
 
-  actions(filter: ActionFilter = "all"): Promise<ActionWithSource[]> {
-    return request<ActionWithSource[]>(`/actions?filter=${filter}`);
+  actionsPage(
+    filter: ActionFilter,
+    cursor?: string | null,
+  ): Promise<PageResult<ActionWithSource>> {
+    const search = new URLSearchParams({ filter });
+    if (cursor) search.set("cursor", cursor);
+    return request<PageResult<ActionWithSource>>(`/actions?${search.toString()}`);
   },
 
   convertAction(id: number): Promise<{ action: Action; item: Item }> {

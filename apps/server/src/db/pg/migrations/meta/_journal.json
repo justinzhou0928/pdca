@@ -57,6 +57,41 @@
       "when": 1795136773543,
       "tag": "0007_app_tenancy_schemas",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1795423609319,
+      "tag": "0008_data_integrity",
+      "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1795426293152,
+      "tag": "0009_tenancy_rls",
+      "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1795481558439,
+      "tag": "0010_drop_invitation",
+      "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1795483086559,
+      "tag": "0011_review_evidence",
+      "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1795483167437,
+      "tag": "0012_achieved_evidence",
+      "breakpoints": true
     }
   ]
 }

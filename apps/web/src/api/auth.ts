@@ -163,7 +163,6 @@ export async function adminResetPassword(
 export interface UserDeletionPreview {
   user: { id: string; email: string; name: string; role: string | null };
   personalOrganizations: Array<{ id: string; name: string; slug: string }>;
-  teamOrganizations: Array<{ id: string; name: string; slug: string }>;
   counts: { items: number; logs: number; reviews: number; actions: number; total: number };
   requiresForce: boolean;
   canDelete: boolean;

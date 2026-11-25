@@ -25,7 +25,7 @@ export function LoginPage() {
       <div className="login__card">
         <div className="wordmark">
           <span className="wordmark__name">PDCA</span>
-          <span className="wordmark__sub">登录个人任务台</span>
+          <span className="wordmark__sub">登录个人工作台</span>
         </div>
 
         <form className="login__form" onSubmit={(e) => void handleSubmit(e)}>

@@ -1,10 +1,10 @@
 import { randomUUID } from "node:crypto";
 import { betterAuth } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
-import { admin, organization as organizationPlugin } from "better-auth/plugins";
+import { admin } from "better-auth/plugins";
 import { drizzle } from "drizzle-orm/node-postgres";
 import { and, eq, like } from "drizzle-orm";
-import { getAppPool, withTenant } from "./db/pg/client.js";
+import { getAppPool, getAuthPool, withTenant } from "./db/pg/client.js";
 import * as domainSchema from "./db/pg/schema.js";
 import { member, organization } from "./db/pg/auth-schema.js";
 import * as authSchema from "./db/pg/auth-schema.js";
@@ -13,13 +13,16 @@ import { loadLocalEnv } from "./lib/env.js";
 // 必须在读 env 前加载（ESM import 提升，这里靠模块自身顺序执行保证）
 loadLocalEnv();
 
-const pool = getAppPool();
+// Better Auth 需要读写 auth / tenancy 两张边界表，走独立的 pdca_auth 连接；
+// 业务查询仍留在 pdca_app，两个职责不混用。
+const authPool = getAuthPool();
+const appPool = getAppPool();
 const schema = { ...domainSchema, ...authSchema };
-const db = drizzle(pool, { schema });
+const db = drizzle(authPool, { schema });
 
 /** 给新用户建个人空间（Better Auth organization）+ owner 成员关系。 */
 export async function ensurePersonalOrganization(userId: string): Promise<string> {
-  return withTenant(pool, { tenantId: "", userId, isPlatformAdmin: true }, async (tx) => {
+  return withTenant(appPool, { tenantId: "", userId, isPlatformAdmin: true }, async (tx) => {
     const existing = await tx
       .select({ tenantId: organization.id })
       .from(member)
@@ -71,6 +74,8 @@ export const auth = betterAuth({
       },
     },
   },
-  plugins: [admin(), organizationPlugin()],
+  // 纯个人空间：不启用组织/邀请插件，避免暴露团队相关接口。
+  // organization / member 表仍作为租户边界由领域代码直接读写。
+  plugins: [admin()],
   trustedOrigins: ["http://127.0.0.1:5173", "http://127.0.0.1:3000"],
 });

@@ -25,14 +25,14 @@ async function expectError(fn: () => Promise<unknown>, code: string): Promise<vo
 
 const future = (): number => Date.now() + 7 * 86400000;
 
-describe("review service：复盘与处置", () => {
+describe("review service：检查与处置", () => {
   it("达成后事项变为 done", async () => {
     const t = await createTestContext();
     await t.inTenant(async (db, ctx) => {
       const item = await createItem(db, ctx.tenantId, { title: "完成方案评审" });
       await startItem(db, item.id);
 
-      const result = await submitReview(db, ctx.tenantId, item.id, { achieved: true });
+      const result = await submitReview(db, ctx.tenantId, item.id, { achieved: true, evidence: "已完成并验证" });
 
       expect(result.review.achieved).toBe(true);
       expect(result.review.outcome).toBeNull();
@@ -50,6 +50,7 @@ describe("review service：复盘与处置", () => {
 
       const result = await submitReview(db, ctx.tenantId, item.id, {
         achieved: true,
+        evidence: "已完成并验证",
         gap: "不该保存",
         reason: "也不该保存",
         nextAction: "也不该生成改进项",
@@ -177,7 +178,7 @@ describe("review service：复盘与处置", () => {
     });
   });
 
-  it("顺延必须至少保留一条任务", async () => {
+  it("顺延必须至少保留一条事项", async () => {
     const t = await createTestContext();
     await t.inTenant(async (db, ctx) => {
       const item = await createItem(db, ctx.tenantId, { title: "完成方案评审" });
@@ -197,19 +198,19 @@ describe("review service：复盘与处置", () => {
     });
   });
 
-  it("plan 状态不能提交复盘", async () => {
+  it("plan 状态不能提交检查", async () => {
     const t = await createTestContext();
     await t.inTenant(async (db, ctx) => {
       const item = await createItem(db, ctx.tenantId, { title: "还没开始的事" });
 
       await expectError(
-        () => submitReview(db, ctx.tenantId, item.id, { achieved: true }),
+        () => submitReview(db, ctx.tenantId, item.id, { achieved: true, evidence: "已完成并验证" }),
         "INVALID_STATE_TRANSITION",
       );
     });
   });
 
-  it("已归档事项不能提交复盘", async () => {
+  it("已归档事项不能提交检查", async () => {
     const t = await createTestContext();
     await t.inTenant(async (db, ctx) => {
       const item = await createItem(db, ctx.tenantId, { title: "已放弃的事" });
@@ -217,7 +218,7 @@ describe("review service：复盘与处置", () => {
       await submitReview(db, ctx.tenantId, item.id, { achieved: false, reason: "不做了", outcome: "abandon" });
 
       await expectError(
-        () => submitReview(db, ctx.tenantId, item.id, { achieved: true }),
+        () => submitReview(db, ctx.tenantId, item.id, { achieved: true, evidence: "已完成并验证" }),
         "ARCHIVED_ITEM",
       );
     });
@@ -246,21 +247,21 @@ describe("review service：复盘与处置", () => {
     });
   });
 
-  it("已完成事项再次复盘被拒绝", async () => {
+  it("已完成事项再次检查被拒绝", async () => {
     const t = await createTestContext();
     await t.inTenant(async (db, ctx) => {
       const item = await createItem(db, ctx.tenantId, { title: "完成方案评审" });
       await startItem(db, item.id);
-      await submitReview(db, ctx.tenantId, item.id, { achieved: true });
+      await submitReview(db, ctx.tenantId, item.id, { achieved: true, evidence: "已完成并验证" });
 
       await expectError(
-        () => submitReview(db, ctx.tenantId, item.id, { achieved: true }),
+        () => submitReview(db, ctx.tenantId, item.id, { achieved: true, evidence: "已完成并验证" }),
         "INVALID_STATE_TRANSITION",
       );
     });
   });
 
-  it("复盘历史按时间倒序返回", async () => {
+  it("检查历史按时间倒序返回", async () => {
     const t = await createTestContext();
     await t.inTenant(async (db, ctx) => {
       const item = await createItem(db, ctx.tenantId, { title: "迭代一版" });
@@ -274,7 +275,7 @@ describe("review service：复盘与处置", () => {
     await db.execute(
       sql`update app.reviews set created_at = created_at - interval '1 second' where item_id = ${item.id}`,
     );
-      await submitReview(db, ctx.tenantId, item.id, { achieved: true });
+      await submitReview(db, ctx.tenantId, item.id, { achieved: true, evidence: "已完成并验证" });
 
       const detail = await getItemDetail(db, item.id);
       expect(detail.reviews).toHaveLength(2);

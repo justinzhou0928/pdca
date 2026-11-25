@@ -1,8 +1,10 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ApiError, api } from "../api/client";
 import { formatTime } from "../lib/format";
+import { invalidateActionViews } from "../lib/cache";
+import { QueryState } from "../components/QueryState";
 
 type Tab = "open" | "converted";
 
@@ -16,9 +18,16 @@ export function ActionsPage() {
     itemTitle: string;
   } | null>(null);
 
-  const query = useQuery({
-    queryKey: ["actions", "all"],
-    queryFn: () => api.actions("all"),
+  const query = useInfiniteQuery({
+    queryKey: ["actions", tab],
+    queryFn: ({ pageParam }) => api.actionsPage(tab, pageParam),
+    initialPageParam: null as string | null,
+    getNextPageParam: (last) => last.nextCursor,
+  });
+
+  const stages = useQuery({
+    queryKey: ["dashboard", "stages"],
+    queryFn: api.stages,
   });
 
   const convert = useMutation({
@@ -30,25 +39,24 @@ export function ActionsPage() {
         itemId: result.item.id,
         itemTitle: result.item.title,
       });
-      void queryClient.invalidateQueries({ queryKey: ["actions"] });
-      void queryClient.invalidateQueries({ queryKey: ["dashboard"] });
-      void queryClient.invalidateQueries({ queryKey: ["items"] });
+      invalidateActionViews(queryClient);
     },
     onError: (err) => {
       setError(err instanceof ApiError ? err.message : "转换失败，请重试");
     },
   });
 
-  const all = query.data ?? [];
-  const open = all.filter((action) => action.convertedToItemId === null);
-  const converted = all.filter((action) => action.convertedToItemId !== null);
-  const visible = tab === "open" ? open : converted;
+  const visible = query.data?.pages.flatMap((page) => page.items) ?? [];
+  const openCount = stages.data?.actionsOpen ?? 0;
+  const convertedCount = stages.data?.actionsConverted ?? 0;
 
   return (
     <div className="page">
       <header>
-        <h1 className="page__title">改进项</h1>
-        <p className="page__note">复盘里的下一步会沉淀到这里，转为新事项后重新进入计划。</p>
+        <h1 className="page__title">A · 改进</h1>
+        <p className="page__note">
+          Check 里写下的下一步沉淀在这里。转成事项后回到 Plan，环才算闭上。
+        </p>
       </header>
 
       <div className="tabs">
@@ -57,14 +65,14 @@ export function ActionsPage() {
           className={tab === "open" ? "tab tab--on" : "tab"}
           onClick={() => setTab("open")}
         >
-          待转化 <span className="tab__count">{open.length}</span>
+          待转化 <span className="tab__count">{openCount}</span>
         </button>
         <button
           type="button"
           className={tab === "converted" ? "tab tab--on" : "tab"}
           onClick={() => setTab("converted")}
         >
-          已转化 <span className="tab__count">{converted.length}</span>
+          已转化 <span className="tab__count">{convertedCount}</span>
         </button>
       </div>
 
@@ -76,14 +84,12 @@ export function ActionsPage() {
         </p>
       )}
 
-      {query.isPending ? (
-        <p className="state-text">正在加载改进项。</p>
-      ) : query.isError ? (
-        <p className="state-text">加载失败：{query.error.message}</p>
+      {query.isPending || query.isError ? (
+        <QueryState query={query} loading="正在加载改进项。" />
       ) : visible.length === 0 ? (
         <p className="section__empty">
           {tab === "open"
-            ? "没有待转化的改进项。提交复盘时填写“下一步”即可生成。"
+            ? "没有待转化的改进项。提交检查时填写“下一步”即可生成。"
             : "还没有改进项被转为事项。"}
         </p>
       ) : (
@@ -117,6 +123,19 @@ export function ActionsPage() {
               )}
             </article>
           ))}
+        </div>
+      )}
+
+      {query.hasNextPage && (
+        <div className="load-more">
+          <button
+            type="button"
+            className="btn btn--line btn--sm"
+            onClick={() => void query.fetchNextPage()}
+            disabled={query.isFetchingNextPage}
+          >
+            {query.isFetchingNextPage ? "加载中" : "加载更多"}
+          </button>
         </div>
       )}
     </div>

@@ -36,11 +36,9 @@ export async function resolveSession(
   pool: PgPool,
   user: SessionUser,
 ): Promise<ResolvedSession | null> {
-  const isPlatformAdmin = user.role === "admin";
-
   const membership = await withTenant(
     pool,
-    { tenantId: "", userId: user.id, isPlatformAdmin: true },
+    { tenantId: "", userId: user.id, isPlatformAdmin: false },
     async (db) => {
       const rows = await db
         .select({ tenantId: organization.id })
@@ -58,6 +56,7 @@ export async function resolveSession(
 
   return {
     user,
-    ctx: { tenantId: membership, userId: user.id, isPlatformAdmin },
+    // 业务请求永远只带自己的租户上下文；跨租户读取只允许在账号维护的显式提权路径里发生。
+    ctx: { tenantId: membership, userId: user.id, isPlatformAdmin: false },
   };
 }

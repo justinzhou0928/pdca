@@ -1,24 +1,17 @@
 import { useState } from "react";
 import { Link, useParams } from "react-router-dom";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ApiError, api } from "../api/client";
+import { useQuery } from "@tanstack/react-query";
+import { api } from "../api/client";
 import { LogForm } from "../components/LogForm";
 import { ReviewForm } from "../components/ReviewForm";
 import { formatDue, formatMinutes, formatTime } from "../lib/format";
-import { PRIORITY_TEXT, STATUS_TEXT } from "../lib/labels";
-import type { ReviewOutcome } from "@pdca/shared";
-
-const OUTCOME_TEXT: Record<ReviewOutcome, string> = {
-  carryOver: "顺延",
-  continue: "继续",
-  abandon: "放弃",
-};
+import { OUTCOME_TEXT, PRIORITY_TEXT, STATUS_TEXT } from "../lib/labels";
+import { useItemActions } from "../lib/item-actions";
 
 export function ItemDetailPage() {
   const params = useParams<{ id: string }>();
   const itemId = Number(params.id ?? "");
   const validId = Number.isInteger(itemId) && itemId > 0;
-  const queryClient = useQueryClient();
   const [actionError, setActionError] = useState<string | null>(null);
 
   const detail = useQuery({
@@ -27,38 +20,11 @@ export function ItemDetailPage() {
     enabled: validId,
   });
 
-  const startMutation = useMutation({
-    mutationFn: () => api.startItem(itemId),
-    onSuccess: () => {
-      setActionError(null);
-      void queryClient.invalidateQueries({ queryKey: ["item", itemId] });
-      void queryClient.invalidateQueries({ queryKey: ["dashboard"] });
-      void queryClient.invalidateQueries({ queryKey: ["items"] });
-    },
-    onError: (error) => setActionError(error instanceof ApiError ? error.message : "操作失败"),
-  });
-
-  const archiveMutation = useMutation({
-    mutationFn: () => api.archiveItem(itemId),
-    onSuccess: () => {
-      setActionError(null);
-      void queryClient.invalidateQueries({ queryKey: ["item", itemId] });
-      void queryClient.invalidateQueries({ queryKey: ["dashboard"] });
-      void queryClient.invalidateQueries({ queryKey: ["items"] });
-    },
-    onError: (error) => setActionError(error instanceof ApiError ? error.message : "操作失败"),
-  });
-
-  const restoreMutation = useMutation({
-    mutationFn: () => api.restoreItem(itemId),
-    onSuccess: () => {
-      setActionError(null);
-      void queryClient.invalidateQueries({ queryKey: ["item", itemId] });
-      void queryClient.invalidateQueries({ queryKey: ["dashboard"] });
-      void queryClient.invalidateQueries({ queryKey: ["items"] });
-    },
-    onError: (error) => setActionError(error instanceof ApiError ? error.message : "操作失败"),
-  });
+  const {
+    start: startMutation,
+    archive: archiveMutation,
+    restore: restoreMutation,
+  } = useItemActions({ itemId, onError: setActionError });
 
   if (!validId) {
     return (
@@ -95,11 +61,11 @@ export function ItemDetailPage() {
   const archived = item.archivedAt !== null;
 
   const reviewDisabledHint = archived
-    ? "已归档事项不可复盘。"
+    ? "已归档事项不可检查。"
     : item.status === "plan"
-      ? "先开始执行，再来复盘。"
+      ? "先开始执行，再来检查。"
       : item.status === "done"
-        ? "事项已完成，无需再次复盘。"
+        ? "事项已完成，无需再次检查。"
         : undefined;
 
   return (
@@ -183,13 +149,13 @@ export function ItemDetailPage() {
           </div>
 
           {archived ? (
-            <p className="section__empty">已归档，执行流水已封存。</p>
+            <p className="section__empty">已归档，执行记录已封存。</p>
           ) : item.status === "doing" ? (
             <LogForm itemId={item.id} />
           ) : item.status === "plan" ? (
-            <p className="section__empty">先开始执行，才能记录执行流水。</p>
+            <p className="section__empty">先开始执行，才能记录执行记录。</p>
           ) : (
-            <p className="section__empty">事项已完成，执行流水已封存。</p>
+            <p className="section__empty">事项已完成，执行记录已封存。</p>
           )}
 
           {item.logs.length === 0 ? (
@@ -213,7 +179,7 @@ export function ItemDetailPage() {
 
         <section className="split__col">
           <div className="block-head">
-            <h2 className="block-head__title">复盘</h2>
+            <h2 className="block-head__title">检查</h2>
             <span className="block-head__count">
               {String(item.reviews.length).padStart(2, "0")}
             </span>
@@ -250,6 +216,12 @@ export function ItemDetailPage() {
                     <p>
                       <strong>偏差：</strong>
                       {review.gap}
+                    </p>
+                  )}
+                  {review.evidence && (
+                    <p>
+                      <strong>实际结果：</strong>
+                      {review.evidence}
                     </p>
                   )}
                   {review.reason && (

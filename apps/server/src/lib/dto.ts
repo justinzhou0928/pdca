@@ -65,6 +65,7 @@ export function toReview(row: ReviewRow): Review {
     id: row.id,
     itemId: row.itemId,
     achieved: row.achieved,
+    evidence: row.evidence,
     gap: row.gap,
     reason: row.reason,
     nextAction: row.nextAction,
@@ -84,6 +85,8 @@ export function toAction(row: ActionRow): Action {
 }
 
 /** pg 的 count() 经 node-postgres 返回字符串，统一转数字。 */
-export function countOf(row: { n: number | string } | undefined): number {
-  return row ? Number(row.n) : 0;
+export function countOf(row: { n: unknown } | undefined): number {
+  if (!row || row.n === null || row.n === undefined) return 0;
+  const value = Number(row.n);
+  return Number.isFinite(value) ? value : 0;
 }

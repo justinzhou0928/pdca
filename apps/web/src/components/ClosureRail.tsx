@@ -36,7 +36,7 @@ export function ClosureRail() {
   return (
     <aside className="rail" aria-label="本周闭环">
       <header className="rail__head">
-        <h2 className="rail__title">本周闭环</h2>
+        <h2 className="rail__title">本周四段</h2>
         <span className="rail__range">
           {dayjs(data.period.from).format("MM.DD")} - {dayjs(data.period.to).format("MM.DD")}
         </span>
@@ -45,32 +45,34 @@ export function ClosureRail() {
       <div className="closure-stats">
         <div className="closure-stat">
           <span className="closure-stat__value">{data.week.planned}</span>
-          <span className="closure-stat__label">新增计划</span>
+          <span className="closure-stat__label">P 计划</span>
         </div>
         <div className="closure-stat">
           <span className="closure-stat__value">{data.week.logs}</span>
-          <span className="closure-stat__label">执行记录</span>
+          <span className="closure-stat__label">D 执行</span>
         </div>
         <div className="closure-stat">
           <span className="closure-stat__value">{data.week.reviews}</span>
-          <span className="closure-stat__label">复盘</span>
+          <span className="closure-stat__label">C 检查</span>
         </div>
         <div className="closure-stat">
-          <span className="closure-stat__value">{achievement}</span>
-          <span className="closure-stat__label">达成</span>
+          <span className="closure-stat__value">{data.week.actions}</span>
+          <span className="closure-stat__label">A 改进项</span>
         </div>
       </div>
 
+      <p className="closure-rate">本周达成率 {achievement}</p>
+
       <section className="rail-block">
         <header className="rail-block__head">
-          <h3 className="rail-block__title">待收口</h3>
+          <h3 className="rail-block__title">C 缺记录或已逾期</h3>
           <span className="rail-block__count">
             {String(data.needsCloseCount).padStart(2, "0")}
           </span>
         </header>
 
         {data.needsClose.length === 0 ? (
-          <p className="rail-block__empty">进行中的事项都已复盘或有记录。</p>
+          <p className="rail-block__empty">执行中的事项都已检查或有记录。</p>
         ) : (
           data.needsClose.map((entry) => (
             <Link
@@ -93,7 +95,7 @@ export function ClosureRail() {
 
       <section className="rail-block">
         <header className="rail-block__head">
-          <h3 className="rail-block__title">改进项</h3>
+          <h3 className="rail-block__title">A 待转化</h3>
           <span className="rail-block__count">
             {String(data.openActionCount).padStart(2, "0")}
           </span>
@@ -115,7 +117,7 @@ export function ClosureRail() {
         )}
       </section>
 
-      <p className="rail__note">复盘里写下的下一步，会沉淀到这里，成为下一轮计划的来源。</p>
+      <p className="rail__note">检查里写下的下一步，会沉淀到这里，成为下一轮计划的来源。</p>
     </aside>
   );
 }

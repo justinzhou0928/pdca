@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { afterAll } from "vitest";
+import { drizzle } from "drizzle-orm/node-postgres";
 import { createApp } from "../app.js";
 import {
   createPgPool,
@@ -9,8 +10,14 @@ import {
   type TenantContext,
 } from "../db/pg/client.js";
 import { member, organization, user } from "../db/pg/auth-schema.js";
+import * as schema from "../db/pg/schema.js";
+import * as authSchema from "../db/pg/auth-schema.js";
 import { loadLocalEnv } from "../lib/env.js";
 import type { SessionUser } from "../lib/session.js";
+import type { ListItemsQuery } from "../lib/validation.js";
+import { listActionsPage } from "../services/action-service.js";
+import { listItemsPage } from "../services/item-service.js";
+import type { ActionFilter, ActionWithSource, Item } from "@pdca/shared";
 
 loadLocalEnv();
 
@@ -20,10 +27,23 @@ if (!testUrl) {
 }
 const TEST_URL: string = testUrl;
 
+const authTestUrl = process.env.AUTH_DATABASE_URL_TEST;
+if (!authTestUrl) {
+  throw new Error("AUTH_DATABASE_URL_TEST missing: fixtures need pdca_auth");
+}
+const AUTH_TEST_URL: string = authTestUrl;
+
 let sharedPool: PgPool | null = null;
 export function getTestPool(): PgPool {
   if (!sharedPool) sharedPool = createPgPool(TEST_URL);
   return sharedPool;
+}
+
+let sharedAuthPool: PgPool | null = null;
+/** 身份夹具专用池：auth.user 的写入在应用角色权限之外，走 pdca_auth。 */
+export function getTestAuthPool(): PgPool {
+  if (!sharedAuthPool) sharedAuthPool = createPgPool(AUTH_TEST_URL);
+  return sharedAuthPool;
 }
 
 /** 关闭共享池，避免 vitest 进程挂住；每个测试文件顶层调用 managePoolLifecycle()。 */
@@ -31,6 +51,10 @@ export async function closeTestPool(): Promise<void> {
   if (sharedPool) {
     await sharedPool.end();
     sharedPool = null;
+  }
+  if (sharedAuthPool) {
+    await sharedAuthPool.end();
+    sharedAuthPool = null;
   }
 }
 
@@ -66,16 +90,18 @@ export async function createTestContext(
   const tenantId = randomUUID();
   const email = `${userId.slice(0, 8)}@pdca.test`;
 
+  const authDb = drizzle(getTestAuthPool(), { schema: { ...schema, ...authSchema } });
+  const now = new Date();
+  await authDb.insert(user).values({
+    id: userId,
+    email,
+    name: "测试用户",
+    emailVerified: true,
+    createdAt: now,
+    updatedAt: now,
+  });
+
   await withTenant(pool, { tenantId: "", userId, isPlatformAdmin: true }, async (db) => {
-    const now = new Date();
-    await db.insert(user).values({
-      id: userId,
-      email,
-      name: "测试用户",
-      emailVerified: true,
-      createdAt: now,
-      updatedAt: now,
-    });
     if (options.withTenant !== false) {
       await db.insert(organization).values({
         id: tenantId,
@@ -121,6 +147,21 @@ export function asPlatformAdmin<T>(
   fn: (db: PgDb, ctx: TenantContext) => Promise<T>,
 ): Promise<T> {
   return withTenant(t.pool, { tenantId: t.tenantId, userId: t.ctx.userId, isPlatformAdmin: true }, fn);
+}
+
+/** 测试里需要「全部结果」时用这两个包装，避免为了测试保留生产端不分页接口。 */
+export async function listAllItems(
+  db: PgDb,
+  query: ListItemsQuery = {},
+): Promise<Item[]> {
+  return (await listItemsPage(db, query)).items;
+}
+
+export async function listAllActions(
+  db: PgDb,
+  filter: ActionFilter = "open",
+): Promise<ActionWithSource[]> {
+  return (await listActionsPage(db, filter)).items;
 }
 
 /** 注册 afterAll 释放连接池；每个测试文件顶层调用一次。 */

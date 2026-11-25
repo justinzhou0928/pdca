@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ApiError, api } from "../api/client";
 import { CreateItemForm } from "../components/CreateItemForm";
 import { ItemGroup } from "../components/ItemGroup";
+import { invalidateItemViews } from "../lib/cache";
 
 export function TodayPage() {
   const queryClient = useQueryClient();
@@ -17,8 +18,7 @@ export function TodayPage() {
     mutationFn: api.startItem,
     onSuccess: () => {
       setActionError(null);
-      void queryClient.invalidateQueries({ queryKey: ["dashboard"] });
-      void queryClient.invalidateQueries({ queryKey: ["items"] });
+      invalidateItemViews(queryClient);
     },
     onError: (error) => {
       setActionError(error instanceof ApiError ? error.message : "操作失败，请重试");
@@ -57,8 +57,10 @@ export function TodayPage() {
   return (
     <div className="page">
       <header>
-        <h1 className="page__title">今日</h1>
-        <p className="page__note">逾期排在最前，其次是今天到期和正在推进的事。</p>
+        <h1 className="page__title">今日总览</h1>
+        <p className="page__note">
+          四阶段之外的一张横切视图：逾期排在最前，其次是今天到期和正在推进的事。
+        </p>
       </header>
 
       <div className="ledger">
@@ -72,7 +74,7 @@ export function TodayPage() {
         </div>
         <div className="ledger__cell">
           <span className="ledger__value">{data.counts.doing}</span>
-          <span className="ledger__label">进行中</span>
+          <span className="ledger__label">执行中</span>
         </div>
       </div>
 
@@ -97,7 +99,7 @@ export function TodayPage() {
           startingId={startingId}
         />
         <ItemGroup
-          title="进行中"
+          title="执行中"
           items={data.doing}
           emptyText="没有正在推进的事项。"
         />

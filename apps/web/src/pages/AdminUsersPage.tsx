@@ -347,7 +347,7 @@ function DeleteUserDialog({
             <>
               <p className="admin-modal__note">
                 个人空间 {preview.personalOrganizations.length} 个；事项 {preview.counts.items}、日志{" "}
-                {preview.counts.logs}、复盘 {preview.counts.reviews}、改进项 {preview.counts.actions}。
+                {preview.counts.logs}、检查 {preview.counts.reviews}、改进项 {preview.counts.actions}。
               </p>
               {preview.requiresForce && (
                 <p className="error">

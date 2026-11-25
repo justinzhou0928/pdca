@@ -5,7 +5,7 @@ import { parseId, runIn, zodHook } from "../lib/http.js";
 import { createLogSchema } from "../lib/validation.js";
 import { addLog, listLogs } from "../services/item-service.js";
 
-/** Do：执行流水，挂在 /api/items/:id/logs */
+/** Do：执行记录，挂在 /api/items/:id/logs */
 export function registerLogRoutes(router: Hono<AppEnv>): void {
   router.get("/:id/logs", async (c) =>
     c.json(await runIn(c, (db) => listLogs(db, parseId(c.req.param("id"))))),

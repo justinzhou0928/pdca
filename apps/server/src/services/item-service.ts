@@ -19,6 +19,7 @@ import type {
   Item,
   ItemDetail,
   Log,
+  PageResult,
   UpdateItemInput,
 } from "@pdca/shared";
 import type { PgDb } from "../db/pg/client.js";
@@ -33,6 +34,13 @@ import { toItem, toLog, toReview } from "../lib/dto.js";
 import { listActionsByReviewIds } from "./action-service.js";
 import { conflict, invalidTransition, notFound } from "../lib/errors.js";
 import type { CreateLogBody, ListItemsQuery } from "../lib/validation.js";
+import {
+  decodeCursor,
+  encodeCursor,
+  keysetCondition,
+  resolveLimit,
+  toPage,
+} from "../lib/pagination.js";
 
 export async function requireItemRow(db: PgDb, itemId: number): Promise<ItemRow> {
   const rows = await db.select().from(items).where(eq(items.id, itemId)).limit(1);
@@ -73,7 +81,8 @@ export async function createItem(
   return toItem(row);
 }
 
-export async function listItems(db: PgDb, query: ListItemsQuery): Promise<Item[]> {
+/** 列表筛选条件集中在一处，分页与非分页查询共用，避免两套规则漂移。 */
+function buildItemConditions(query: ListItemsQuery): SQL[] {
   const conditions: SQL[] = [];
   const archivedMode =
     query.archived ?? (query.includeArchived === "true" ? "include" : "exclude");
@@ -100,15 +109,39 @@ export async function listItems(db: PgDb, query: ListItemsQuery): Promise<Item[]
   if (query.from !== undefined) conditions.push(gte(items.updatedAt, new Date(query.from)));
   if (query.to !== undefined) conditions.push(lte(items.updatedAt, new Date(query.to)));
 
-  const where = conditions.length > 0 ? and(...conditions) : undefined;
+  return conditions;
+}
+
+/**
+ * 分页列表：按 updatedAt + id 做键集分页，禁止偏移分页带来的重复与漏行。
+ * 多取一条用于判断是否存在下一页，total 用同一组筛选条件单独统计。
+ */
+export async function listItemsPage(
+  db: PgDb,
+  query: ListItemsQuery,
+): Promise<PageResult<Item>> {
+  const conditions = buildItemConditions(query);
+  const limit = resolveLimit(query.limit);
+  const cursor = decodeCursor(query.cursor);
+
+  const cursorCondition = keysetCondition(items.updatedAt, items.id, cursor);
+
+  const pageConditions =
+    cursorCondition === undefined ? conditions : [...conditions, cursorCondition];
+  const where = pageConditions.length > 0 ? and(...pageConditions) : undefined;
 
   const rows = await db
     .select()
     .from(items)
     .where(where)
-    .orderBy(desc(items.updatedAt));
+    .orderBy(desc(items.updatedAt), desc(items.id))
+    .limit(limit + 1);
 
-  return rows.map(toItem);
+  return toPage(
+    rows.map(toItem),
+    limit,
+    (item) => encodeCursor(item.updatedAt, item.id),
+  );
 }
 
 export async function getItemDetail(db: PgDb, itemId: number): Promise<ItemDetail> {
@@ -223,9 +256,9 @@ export async function addLog(
   if (current.status !== "doing") {
     throw invalidTransition(
       current.status === "plan"
-        ? "计划中的事项请先开始执行，再记录执行流水"
+        ? "计划中的事项请先开始执行，再记录执行"
         : current.status === "done"
-          ? "已完成事项的执行流水已封存，不能再添加"
+          ? "已完成事项的执行记录已封存，不能再添加"
           : "当前状态不能添加执行记录",
     );
   }

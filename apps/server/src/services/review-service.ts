@@ -32,12 +32,12 @@ function requireFutureDue(dueAt: number | undefined, now: Date): Date {
 }
 
 /**
- * Check + Act：提交复盘，并按结果完成处置。
+ * Check + Act：提交检查，并按结果完成处置。
  * 达成 -> done；未达成必须在同一次提交里选择去向：
  * - continue：继续当前事项，更新截止时间；
  * - carryOver：拆成 1-5 条下一轮计划，归档原事项；
  * - abandon：归档原事项。
- * 调用方保证在 withTenant 事务内执行（整个复盘是一个原子操作）。
+ * 调用方保证在 withTenant 事务内执行（整个检查是一个原子操作）。
  */
 export async function submitReview(
   db: PgDb,
@@ -46,7 +46,8 @@ export async function submitReview(
   input: SubmitReviewInput,
   now: Date = new Date(),
 ): Promise<SubmitReviewResult> {
-  // 达成时不需要偏差、原因、下一步；即使客户端传了也不落库，避免污染审计数据
+  // 达成时只保留实际结果；偏差、原因、下一步即使客户端传了也不落库，避免污染审计数据
+  const evidence = input.achieved ? input.evidence.trim() : null;
   const gap = input.achieved ? null : normalizeText(input.gap);
   const reason = input.achieved ? null : normalizeText(input.reason);
   const nextAction = input.achieved ? null : normalizeText(input.nextAction);
@@ -61,15 +62,15 @@ export async function submitReview(
   if (!current) throw notFound("事项不存在");
 
   if (current.archivedAt !== null) {
-    throw conflict("ARCHIVED_ITEM", "已归档事项不能提交复盘");
+    throw conflict("ARCHIVED_ITEM", "已归档事项不能提交检查");
   }
 
   if (current.status === "plan") {
-    throw conflict("INVALID_STATE_TRANSITION", "计划中的事项请先开始执行再复盘");
+    throw conflict("INVALID_STATE_TRANSITION", "计划中的事项请先开始执行再检查");
   }
 
   if (current.status === "done") {
-    throw conflict("INVALID_STATE_TRANSITION", "事项已完成，无需再次复盘");
+    throw conflict("INVALID_STATE_TRANSITION", "事项已完成，无需再次检查");
   }
 
   if (!input.achieved && gap === null && reason === null) {
@@ -87,7 +88,7 @@ export async function submitReview(
     }
 
     if (outcome === "carryOver" && (!input.tasks || input.tasks.length === 0)) {
-      throw badRequest("VALIDATION_ERROR", "至少保留一条下一轮任务");
+      throw badRequest("VALIDATION_ERROR", "至少保留一条下一轮事项");
     }
   }
 
@@ -97,6 +98,7 @@ export async function submitReview(
       tenantId,
       itemId,
       achieved: input.achieved,
+      evidence,
       gap,
       reason,
       nextAction,
@@ -105,7 +107,7 @@ export async function submitReview(
     })
     .returning();
   const review = reviewRows[0] as ReviewRow | undefined;
-  if (!review) throw notFound("复盘创建失败");
+  if (!review) throw notFound("检查创建失败");
 
   const carriedRows: ItemRow[] = [];
   let updated: ItemRow | undefined;

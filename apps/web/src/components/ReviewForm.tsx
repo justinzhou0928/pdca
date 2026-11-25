@@ -3,6 +3,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import dayjs from "dayjs";
 import type { ItemDetail, ReviewOutcome, SubmitReviewInput } from "@pdca/shared";
 import { ApiError, api } from "../api/client";
+import { invalidateItemViews } from "../lib/cache";
 
 interface ReviewFormProps {
   item: ItemDetail;
@@ -33,6 +34,7 @@ export function ReviewForm({ item, disabled = false, disabledHint }: ReviewFormP
   const itemId = item.id;
   const queryClient = useQueryClient();
   const [achieved, setAchieved] = useState<boolean | null>(null);
+  const [evidence, setEvidence] = useState("");
   const [gap, setGap] = useState("");
   const [reason, setReason] = useState("");
   const [nextAction, setNextAction] = useState("");
@@ -46,6 +48,7 @@ export function ReviewForm({ item, disabled = false, disabledHint }: ReviewFormP
     mutationFn: (input: SubmitReviewInput) => api.submitReview(itemId, input),
     onSuccess: (result) => {
       setAchieved(null);
+      setEvidence("");
       setGap("");
       setReason("");
       setNextAction("");
@@ -56,20 +59,18 @@ export function ReviewForm({ item, disabled = false, disabledHint }: ReviewFormP
       if (result.review.achieved) {
         setNotice("已达成，事项转为完成。");
       } else if (result.review.outcome === "carryOver") {
-        setNotice(`已生成 ${result.carriedItems.length} 条下一轮任务，原事项已归档。`);
+        setNotice(`已生成 ${result.carriedItems.length} 条下一轮事项，原事项已归档。`);
       } else if (result.review.outcome === "continue") {
         setNotice(`已继续，新截止 ${dayjs(result.item.dueAt ?? undefined).format("MM-DD HH:mm")}。`);
       } else {
         setNotice("已放弃并归档，历史记录保留。");
       }
 
-      void queryClient.invalidateQueries({ queryKey: ["item", itemId] });
-      void queryClient.invalidateQueries({ queryKey: ["dashboard"] });
-      void queryClient.invalidateQueries({ queryKey: ["items"] });
+      invalidateItemViews(queryClient, itemId);
     },
     onError: (err) => {
       setNotice(null);
-      setError(err instanceof ApiError ? err.message : "复盘提交失败，请重试");
+      setError(err instanceof ApiError ? err.message : "检查提交失败，请重试");
     },
   });
 
@@ -89,7 +90,11 @@ export function ReviewForm({ item, disabled = false, disabledHint }: ReviewFormP
     }
 
     if (achieved) {
-      mutation.mutate({ achieved: true });
+      if (evidence.trim().length === 0) {
+        setError("达成时必须填写实际结果");
+        return;
+      }
+      mutation.mutate({ achieved: true, evidence: evidence.trim() });
       return;
     }
 
@@ -123,7 +128,7 @@ export function ReviewForm({ item, disabled = false, disabledHint }: ReviewFormP
         .filter((task) => task.title.length > 0);
 
       if (rows.length === 0) {
-        setError("至少保留一条有标题的下一轮任务");
+        setError("至少保留一条有标题的下一轮事项");
         return;
       }
 
@@ -153,7 +158,7 @@ export function ReviewForm({ item, disabled = false, disabledHint }: ReviewFormP
     return (
       <div>
         {notice && <p className="notice">{notice}</p>}
-        <p className="section__empty">{disabledHint ?? "当前事项不可复盘。"}</p>
+        <p className="section__empty">{disabledHint ?? "当前事项不可检查。"}</p>
       </div>
     );
   }
@@ -173,7 +178,9 @@ export function ReviewForm({ item, disabled = false, disabledHint }: ReviewFormP
               type="radio"
               name={`achieved-${itemId}`}
               checked={achieved === true}
-              onChange={() => setAchieved(true)}
+              onChange={() => {
+                setAchieved(true);
+              }}
             />
             达成
           </label>
@@ -187,14 +194,34 @@ export function ReviewForm({ item, disabled = false, disabledHint }: ReviewFormP
               type="radio"
               name={`achieved-${itemId}`}
               checked={achieved === false}
-              onChange={() => setAchieved(false)}
+              onChange={() => {
+                setAchieved(false);
+              }}
             />
             未达成
           </label>
         </div>
       </fieldset>
 
-      {achieved === true && <p className="hint">达成后事项会标记为完成。</p>}
+      {achieved === true && (
+        <>
+          <div className="field">
+            <label className="field__label" htmlFor="review-evidence">
+              实际结果
+            </label>
+            <textarea
+              id="review-evidence"
+              rows={2}
+              value={evidence}
+              onChange={(event) => setEvidence(event.target.value)}
+              placeholder="做到了什么，能拿什么证明"
+            />
+          </div>
+          <p className="hint">
+            达成后事项会标记为完成，实际结果会留在检查历史里。
+          </p>
+        </>
+      )}
 
       {achieved === false && (
         <>
@@ -282,7 +309,7 @@ export function ReviewForm({ item, disabled = false, disabledHint }: ReviewFormP
                 <div key={task.key} className="carry-row carry-row--stack">
                   <div className="field">
                     <label className="field__label" htmlFor={`review-task-${task.key}`}>
-                      任务 {index + 1}
+                      事项 {index + 1}
                     </label>
                     <input
                       id={`review-task-${task.key}`}
@@ -330,7 +357,7 @@ export function ReviewForm({ item, disabled = false, disabledHint }: ReviewFormP
           )}
 
           {outcome === "abandon" && (
-            <p className="hint">提交后原事项会归档，执行记录与复盘历史保留。</p>
+            <p className="hint">提交后原事项会归档，执行记录与检查历史保留。</p>
           )}
 
           <p className="hint">未达成时，偏差与原因至少填写一项。下一步会沉淀为改进项。</p>

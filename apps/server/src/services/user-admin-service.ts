@@ -4,6 +4,7 @@ import { withPlatformAdmin } from "../db/pg/client.js";
 import { member, organization, user } from "../db/pg/auth-schema.js";
 import { actions, items, logs, reviews } from "../db/pg/schema.js";
 import { conflict, notFound } from "../lib/errors.js";
+import { countOf } from "../lib/dto.js";
 
 export interface DeletionCounts {
   items: number;
@@ -22,7 +23,6 @@ export interface DeletionOrganization {
 export interface DeletionPreview {
   user: { id: string; email: string; name: string; role: string | null };
   personalOrganizations: DeletionOrganization[];
-  teamOrganizations: DeletionOrganization[];
   counts: DeletionCounts;
   requiresForce: boolean;
   canDelete: boolean;
@@ -33,10 +33,6 @@ export interface DeleteUserResult extends DeletionCounts {
   userId: string;
   email: string;
   organizations: number;
-}
-
-function numberFrom(row: { n: number | string } | undefined): number {
-  return row ? Number(row.n) : 0;
 }
 
 async function loadTarget(db: PgDb, targetId: string) {
@@ -81,10 +77,10 @@ async function loadCounts(db: PgDb, tenantIds: string[]): Promise<DeletionCounts
     .where(inArray(actions.tenantId, tenantIds));
 
   const counts = {
-    items: numberFrom(itemRow),
-    logs: numberFrom(logRow),
-    reviews: numberFrom(reviewRow),
-    actions: numberFrom(actionRow),
+    items: countOf(itemRow),
+    logs: countOf(logRow),
+    reviews: countOf(reviewRow),
+    actions: countOf(actionRow),
   };
   return { ...counts, total: counts.items + counts.logs + counts.reviews + counts.actions };
 }
@@ -93,26 +89,32 @@ async function loadDeletionState(db: PgDb, actorId: string, targetId: string) {
   const target = await loadTarget(db, targetId);
   const orgs = await loadOrganizations(db, targetId);
   const personalOrganizations = orgs.filter((org) => org.slug.startsWith("personal-"));
-  const teamOrganizations = orgs.filter((org) => !org.slug.startsWith("personal-"));
+  const foreignOrganizations = orgs.filter((org) => !org.slug.startsWith("personal-"));
   const counts = await loadCounts(
     db,
     personalOrganizations.map((org) => org.id),
   );
 
+  let blockedBy: "self" | "nonPersonal" | "lastAdmin" | null = null;
   let reason: string | null = null;
   if (actorId === targetId) {
+    blockedBy = "self";
     reason = "不能删除自己";
-  } else if (teamOrganizations.length > 0) {
-    reason = "该用户属于团队空间，请先转移所有权或移除成员";
+  } else if (foreignOrganizations.length > 0) {
+    blockedBy = "nonPersonal";
+    reason = "该用户存在非个人空间，暂不支持删除";
   } else if (target.role === "admin") {
     const [adminRow] = await db
       .select({ n: count() })
       .from(user)
       .where(eq(user.role, "admin"));
-    if (numberFrom(adminRow) <= 1) reason = "不能删除最后一个平台管理员";
+    if (countOf(adminRow) <= 1) {
+      blockedBy = "lastAdmin";
+      reason = "不能删除最后一个平台管理员";
+    }
   }
 
-  return { target, personalOrganizations, teamOrganizations, counts, reason };
+  return { target, personalOrganizations, counts, reason, blockedBy };
 }
 
 /** 删除前预览：只读，供前端展示数据量并做二次确认。 */
@@ -126,7 +128,6 @@ export async function previewUserDeletion(
     return {
       user: state.target,
       personalOrganizations: state.personalOrganizations,
-      teamOrganizations: state.teamOrganizations,
       counts: state.counts,
       requiresForce: state.counts.total > 0,
       canDelete: state.reason === null,
@@ -148,14 +149,14 @@ export async function deleteUser(
   return withPlatformAdmin(pool, actorId, async (db) => {
     const state = await loadDeletionState(db, actorId, targetId);
 
-    if (state.reason === "不能删除自己") {
-      throw conflict("CANNOT_DELETE_SELF", state.reason);
+    if (state.blockedBy === "self") {
+      throw conflict("CANNOT_DELETE_SELF", state.reason ?? "不能删除自己");
     }
-    if (state.teamOrganizations.length > 0) {
-      throw conflict("USER_IN_TEAM", state.reason ?? "该用户属于团队空间");
+    if (state.blockedBy === "nonPersonal") {
+      throw conflict("NON_PERSONAL_SPACE", state.reason ?? "该用户存在非个人空间");
     }
-    if (state.reason === "不能删除最后一个平台管理员") {
-      throw conflict("LAST_ADMIN", state.reason);
+    if (state.blockedBy === "lastAdmin") {
+      throw conflict("LAST_ADMIN", state.reason ?? "不能删除最后一个平台管理员");
     }
     if (state.counts.total > 0 && !force) {
       throw conflict(
@@ -175,7 +176,7 @@ export async function deleteUser(
       await db.delete(organization).where(inArray(organization.id, tenantIds));
     }
 
-    // user 删除会级联 session / account / verification / 残留 member / invitation
+    // user 删除会级联 session / account / verification / member
     await db.delete(user).where(eq(user.id, targetId));
 
     return {

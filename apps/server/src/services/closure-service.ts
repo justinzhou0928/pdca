@@ -1,77 +1,36 @@
-import { and, count, desc, eq, gte, isNull, lte } from "drizzle-orm";
+import { desc, eq, isNull, sql } from "drizzle-orm";
 import type { ClosureReason, ClosureSummary } from "@pdca/shared";
-import dayjs from "dayjs";
 import type { PgDb } from "../db/pg/client.js";
-import { actions, items, logs, reviews } from "../db/pg/schema.js";
-import { countOf, toItem } from "../lib/dto.js";
+import { actions, items, reviews } from "../db/pg/schema.js";
+import { countOf } from "../lib/dto.js";
+import { getExecutionBoard } from "./stage-service.js";
+import { getWeekStats, weekRange } from "./week-stats-service.js";
 
 const MAX_ROWS = 5;
 
-/** 以周一为一周起点，返回本周的时间区间（本地时区） */
-function weekRange(now: number): { from: number; to: number } {
-  const day = dayjs(now).startOf("day");
-  const monday = day.subtract((day.day() + 6) % 7, "day");
-  return { from: monday.valueOf(), to: monday.add(7, "day").valueOf() - 1 };
-}
-
 /**
  * 本周闭环情况。
- * 关注四个环节：Plan（本周新增计划）、Do（执行记录）、Check（复盘与达成）、Act（未转化改进项）。
- * 缺口判定：进行中且已过截止时间（该收口）、或进行中但一条执行记录都没有。
+ * 关注四个环节：Plan（本周新增计划）、Do（执行记录）、Check（检查与达成）、Act（未转化改进项）。
+ * 判定：执行中且已过截止时间（该检查）、或执行中但一条执行记录都没有。
  */
 export async function getClosureSummary(
   db: PgDb,
   now: number = Date.now(),
 ): Promise<ClosureSummary> {
-  const { from, to } = weekRange(now);
+  const range = weekRange(now);
+  const { from, to } = range;
+  const stats = await getWeekStats(db, range);
 
-  const planned = countOf(
-    (
-      await db
-        .select({ n: count() })
-        .from(items)
-        .where(and(gte(items.createdAt, new Date(from)), lte(items.createdAt, new Date(to))))
-    )[0],
-  );
+  // 执行中事项的过程信息一次取全，用相关子查询限定在 doing 集合内，
+  // 不再把该租户的全部执行记录拉出来做 group by。
+  const board = await getExecutionBoard(db, now);
 
-  const logCount = countOf(
-    (
-      await db
-        .select({ n: count() })
-        .from(logs)
-        .where(and(gte(logs.createdAt, new Date(from)), lte(logs.createdAt, new Date(to))))
-    )[0],
-  );
-
-  const weekReviews = await db
-    .select()
-    .from(reviews)
-    .where(and(gte(reviews.createdAt, new Date(from)), lte(reviews.createdAt, new Date(to))));
-
-  const achieved = weekReviews.filter((review) => review.achieved).length;
-
-  const doingRows = await db
-    .select()
-    .from(items)
-    .where(and(eq(items.status, "doing"), isNull(items.archivedAt)));
-
-  const logRows = await db
-    .select({ itemId: logs.itemId, n: count() })
-    .from(logs)
-    .groupBy(logs.itemId);
-  const logByItem = new Map(logRows.map((row) => [row.itemId, Number(row.n)]));
-
-  const needsClose = doingRows
-    .flatMap((row) => {
+  const needsClose = board
+    .flatMap((entry) => {
       const reasons: ClosureReason[] = [];
-      if (row.dueAt !== null && row.dueAt.getTime() < now) reasons.push("overdue");
-      if ((logByItem.get(row.id) ?? 0) === 0) reasons.push("noLog");
-      return reasons.length > 0 ? [{ item: toItem(row), reasons }] : [];
-    })
-    .sort((left, right) => {
-      const leftDue = left.item.dueAt ?? Number.MAX_SAFE_INTEGER;
-      const rightDue = right.item.dueAt ?? Number.MAX_SAFE_INTEGER;
-      return leftDue - rightDue;
+      if (entry.overdue) reasons.push("overdue");
+      if (entry.logCount === 0) reasons.push("noLog");
+      return reasons.length > 0 ? [{ item: entry.item, reasons }] : [];
     });
 
   const openActionRows = await db
@@ -81,6 +40,7 @@ export async function getClosureSummary(
       createdAt: actions.createdAt,
       itemId: reviews.itemId,
       itemTitle: items.title,
+      total: sql<string>`count(*) over ()`,
     })
     .from(actions)
     .innerJoin(reviews, eq(actions.reviewId, reviews.id))
@@ -89,27 +49,24 @@ export async function getClosureSummary(
     .orderBy(desc(actions.createdAt))
     .limit(MAX_ROWS);
 
-  const openActionCount = countOf(
-    (
-      await db
-        .select({ n: count() })
-        .from(actions)
-        .where(isNull(actions.convertedToItemId))
-    )[0],
-  );
+  const openActionCount = countOf({ n: openActionRows[0]?.total });
 
   return {
     period: { from, to },
     week: {
-      planned,
-      logs: logCount,
-      reviews: weekReviews.length,
-      achieved,
+      planned: stats.planned,
+      logs: stats.logs,
+      reviews: stats.reviews,
+      achieved: stats.achieved,
+      actions: stats.actions,
     },
     needsClose: needsClose.slice(0, MAX_ROWS),
     needsCloseCount: needsClose.length,
     openActions: openActionRows.map((row) => ({
-      ...row,
+      id: row.id,
+      content: row.content,
+      itemId: row.itemId,
+      itemTitle: row.itemTitle,
       createdAt: row.createdAt.getTime(),
     })),
     openActionCount,

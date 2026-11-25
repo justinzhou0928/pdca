@@ -1,15 +1,18 @@
 import { useState } from "react";
-import { Link, Navigate, NavLink, Route, Routes } from "react-router-dom";
+import { Link, Navigate, Route, Routes } from "react-router-dom";
 import dayjs from "dayjs";
 import { downloadExport } from "./api/client";
 import { ClosureRail } from "./components/ClosureRail";
+import { PdcaRail } from "./components/PdcaRail";
 import { ActionsPage } from "./pages/ActionsPage";
 import { AdminUsersPage } from "./pages/AdminUsersPage";
+import { CheckPage } from "./pages/CheckPage";
+import { DoPage } from "./pages/DoPage";
 import { ItemDetailPage } from "./pages/ItemDetailPage";
 import { ItemsPage } from "./pages/ItemsPage";
 import { LoginPage } from "./pages/LoginPage";
+import { PlanPage } from "./pages/PlanPage";
 import { TodayPage } from "./pages/TodayPage";
-import { WeeklyPage } from "./pages/WeeklyPage";
 import { useAuth } from "./lib/auth";
 
 function ExportButton() {
@@ -56,43 +59,19 @@ function UserMenu() {
   );
 }
 
-function navClass({ isActive }: { isActive: boolean }): string {
-  return isActive ? "nav__link nav__link--on" : "nav__link";
-}
-
 function Shell() {
-  const { user } = useAuth();
-
   return (
     <div className="app">
       <div className="frame">
+        <PdcaRail />
+
         <div className="main-col">
           <header className="masthead">
             <div className="masthead__inner">
               <Link to="/" className="wordmark">
                 <span className="wordmark__name">PDCA</span>
-                <span className="wordmark__sub">个人任务台</span>
+                <span className="wordmark__sub">戴明环工作台</span>
               </Link>
-
-              <nav className="nav" aria-label="主导航">
-                <NavLink to="/" end className={navClass}>
-                  今日
-                </NavLink>
-                <NavLink to="/items" end className={navClass}>
-                  全部
-                </NavLink>
-                <NavLink to="/actions" className={navClass}>
-                  改进项
-                </NavLink>
-                <NavLink to="/weekly" className={navClass}>
-                  周复盘
-                </NavLink>
-                {user?.role === "admin" && (
-                  <NavLink to="/admin/users" className={navClass}>
-                    账号
-                  </NavLink>
-                )}
-              </nav>
 
               <div className="masthead__meta">
                 <span className="masthead__date">{dayjs().format("YYYY.MM.DD")}</span>
@@ -104,17 +83,24 @@ function Shell() {
 
           <main className="main-body">
             <Routes>
-              <Route path="/" element={<TodayPage />} />
+              <Route path="/" element={<PlanPage />} />
+              <Route path="/plan" element={<PlanPage />} />
+              <Route path="/do" element={<DoPage />} />
+              <Route path="/check" element={<CheckPage />} />
+              <Route path="/act" element={<ActionsPage />} />
+              <Route path="/today" element={<TodayPage />} />
               <Route path="/items" element={<ItemsPage />} />
               <Route path="/items/:id" element={<ItemDetailPage />} />
-              <Route path="/actions" element={<ActionsPage />} />
-              <Route path="/weekly" element={<WeeklyPage />} />
+              <Route path="/actions" element={<Navigate to="/act" replace />} />
+              <Route path="/weekly" element={<Navigate to="/check" replace />} />
               <Route path="/admin/users" element={<AdminUsersPage />} />
               <Route path="*" element={<Navigate to="/" replace />} />
             </Routes>
           </main>
 
-          <footer className="foot">多租户云端版，数据按租户隔离在 PostgreSQL 中。</footer>
+          <footer className="foot">
+            一轮 PDCA：计划 → 执行 → 检查 → 改进，再回到计划。数据按租户隔离在 PostgreSQL 中。
+          </footer>
         </div>
 
         <ClosureRail />

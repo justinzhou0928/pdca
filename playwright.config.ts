@@ -28,6 +28,10 @@ const appTestUrl = env.APP_DATABASE_URL_TEST ?? process.env.APP_DATABASE_URL_TES
 if (!appTestUrl) {
   throw new Error("e2e 需要 .env.local 中的 APP_DATABASE_URL_TEST（pdca_test）");
 }
+const authTestUrl = env.AUTH_DATABASE_URL_TEST ?? process.env.AUTH_DATABASE_URL_TEST;
+if (!authTestUrl) {
+  throw new Error("e2e 需要 .env.local 中的 AUTH_DATABASE_URL_TEST（pdca_auth）");
+}
 if (!env.BOOTSTRAP_ADMIN_EMAIL || !env.BOOTSTRAP_ADMIN_PASSWORD) {
   throw new Error("e2e 需要 BOOTSTRAP_ADMIN_EMAIL / BOOTSTRAP_ADMIN_PASSWORD");
 }
@@ -54,6 +58,7 @@ export default defineConfig({
       timeout: 60_000,
       env: {
         APP_DATABASE_URL: appTestUrl,
+        AUTH_DATABASE_URL: authTestUrl,
         BETTER_AUTH_SECRET: env.BETTER_AUTH_SECRET ?? process.env.BETTER_AUTH_SECRET ?? "",
         BETTER_AUTH_URL: "http://127.0.0.1:3000",
         PORT: "3000",

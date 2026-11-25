@@ -83,6 +83,11 @@ export const createReviewSchema = z
   .discriminatedUnion("achieved", [
     z.object({
       achieved: z.literal(true),
+      evidence: z
+        .string({ required_error: "达成时必须填写实际结果" })
+        .trim()
+        .min(1, "达成时必须填写实际结果")
+        .max(2000, "实际结果最多 2000 个字符"),
       ...reviewCoreFields,
     }),
     z.object({
@@ -102,7 +107,7 @@ export const createReviewSchema = z
       if (value.dueAt !== undefined || value.tasks !== undefined) {
         ctx.addIssue({
           code: z.ZodIssueCode.custom,
-          message: "放弃并归档不需要截止时间或任务",
+          message: "放弃并归档不需要截止时间或事项",
           path: ["outcome"],
         });
       }
@@ -126,7 +131,7 @@ export const createReviewSchema = z
     if (value.outcome === "carryOver" && (!value.tasks || value.tasks.length === 0)) {
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
-        message: "至少保留一条下一轮任务",
+        message: "至少保留一条下一轮事项",
         path: ["tasks"],
       });
     }
@@ -134,7 +139,7 @@ export const createReviewSchema = z
     if (value.outcome === "continue" && value.tasks !== undefined) {
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
-        message: "继续当前事项不需要拆分任务",
+        message: "继续当前事项不需要拆分事项",
         path: ["tasks"],
       });
     }
@@ -150,6 +155,8 @@ export const listItemsQuerySchema = z
     q: emptyToUndefined(z.string().trim().min(1).max(100).optional()),
     from: emptyToUndefined(z.coerce.number().int().optional()),
     to: emptyToUndefined(z.coerce.number().int().optional()),
+    limit: emptyToUndefined(z.coerce.number().int().min(1).max(200).optional()),
+    cursor: emptyToUndefined(z.string().trim().min(1).max(200).optional()),
   })
   .superRefine((value, ctx) => {
     if (value.from !== undefined && value.to !== undefined && value.from > value.to) {
@@ -163,6 +170,8 @@ export const listItemsQuerySchema = z
 
 export const listActionsQuerySchema = z.object({
   filter: emptyToUndefined(z.enum(["open", "converted", "all"]).optional()),
+  limit: emptyToUndefined(z.coerce.number().int().min(1).max(200).optional()),
+  cursor: emptyToUndefined(z.string().trim().min(1).max(200).optional()),
 });
 
 export const weeklyQuerySchema = z.object({
@@ -174,9 +183,6 @@ export const weeklyQuerySchema = z.object({
   ),
 });
 
-export type CreateItemBody = z.infer<typeof createItemSchema>;
-export type UpdateItemBody = z.infer<typeof updateItemSchema>;
 export type CreateLogBody = z.infer<typeof createLogSchema>;
-export type CreateReviewBody = z.infer<typeof createReviewSchema>;
 export type ListItemsQuery = z.infer<typeof listItemsQuerySchema>;
 export type ListActionsQuery = z.infer<typeof listActionsQuerySchema>;

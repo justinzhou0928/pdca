@@ -8,7 +8,7 @@ export type ErrorCode =
   | "ACTION_ALREADY_CONVERTED"
   | "LAST_ADMIN"
   | "USER_HAS_DATA"
-  | "USER_IN_TEAM"
+  | "NON_PERSONAL_SPACE"
   | "CANNOT_DELETE_SELF"
   | "UNAUTHORIZED"
   | "NO_TENANT"

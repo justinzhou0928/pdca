@@ -1,4 +1,5 @@
 import dayjs from "dayjs";
+import { isPastDue } from "@pdca/shared";
 
 export interface DueInfo {
   text: string;
@@ -10,7 +11,7 @@ export function formatDue(dueAt: number | null): DueInfo {
 
   const due = dayjs(dueAt);
   const now = dayjs();
-  const overdue = due.isBefore(now);
+  const overdue = isPastDue(dueAt, now.valueOf());
   const dayDiff = due.startOf("day").diff(now.startOf("day"), "day");
 
   let prefix: string;

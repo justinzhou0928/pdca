@@ -16,6 +16,7 @@ npm-debug.log*
 *-tmp.mjs
 dom-*.html
 shots/
+.agent/shots*/
 test-results/
 playwright-report/
 blob-report/

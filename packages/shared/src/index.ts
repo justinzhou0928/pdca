@@ -11,13 +11,16 @@ export type {
   CreateItemInput,
   CreateLogInput,
   ExportPayload,
+  ExecutionEntry,
   Item,
   ItemDetail,
   ItemStatus,
   Log,
+  PageResult,
   Priority,
   Review,
   ReviewOutcome,
+  StageCounts,
   SubmitReviewAchievedInput,
   SubmitReviewInput,
   SubmitReviewResult,
@@ -29,8 +32,10 @@ export type {
 } from "./types.js";
 
 export {
-  ITEM_STATUSES,
-  PRIORITY_LABELS,
-  PRIORITY_VALUES,
-  STATUS_LABELS,
-} from "./types.js";
+  DAY_MS,
+  WEEK_MS,
+  isOverdueByDay,
+  isPastDue,
+  isoWeekStart,
+  startOfLocalDay,
+} from "./time.js";

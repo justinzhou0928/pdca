@@ -36,6 +36,26 @@ export function getAppPool(): PgPool {
 }
 
 /**
+ * 身份与租户边界专用池（pdca_auth，BYPASSRLS）。
+ * 只有 Better Auth 与个人租户初始化使用；业务读写一律走 getAppPool，
+ * 二者不互相顶替，避免把业务查询带进高权限通道。
+ */
+let authPool: PgPool | null = null;
+
+export function getAuthPool(): PgPool {
+  if (!authPool) {
+    const url = process.env.AUTH_DATABASE_URL;
+    if (!url) {
+      throw new Error(
+        "[pdca] 缺少 AUTH_DATABASE_URL（pdca_auth 连接串，用于 auth 与 tenancy 表）",
+      );
+    }
+    authPool = createPgPool(url);
+  }
+  return authPool;
+}
+
+/**
  * 每个请求在自己的事务里设置租户上下文。
  * RLS 策略读取 app.tenant_id / app.is_platform_admin，未设置时默认看不到任何行。
  */

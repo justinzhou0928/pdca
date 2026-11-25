@@ -9,7 +9,7 @@ managePoolLifecycle();
 
 const future = (): number => Date.now() + 7 * 86400000;
 
-describe("weekly service：周复盘", () => {
+describe("weekly service：周检查", () => {
   it("空库返回零值", async () => {
     const t = await createTestContext();
     await t.inTenant(async (db) => {
@@ -21,13 +21,13 @@ describe("weekly service：周复盘", () => {
     });
   });
 
-  it("统计本周计划、执行、复盘与达成，并列出明细", async () => {
+  it("统计本周计划、执行、检查与达成，并列出明细", async () => {
     const t = await createTestContext();
     await t.inTenant(async (db, ctx) => {
       const done = await createItem(db, ctx.tenantId, { title: "完成方案评审" });
       await startItem(db, done.id);
       await addLog(db, ctx.tenantId, done.id, { content: "评审完成" });
-      await submitReview(db, ctx.tenantId, done.id, { achieved: true });
+      await submitReview(db, ctx.tenantId, done.id, { achieved: true, evidence: "已完成并验证" });
 
       const carried = await createItem(db, ctx.tenantId, { title: "补数据" });
       await startItem(db, carried.id);

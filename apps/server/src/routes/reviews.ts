@@ -5,7 +5,7 @@ import { parseId, runIn, zodHook } from "../lib/http.js";
 import { createReviewSchema } from "../lib/validation.js";
 import { submitReview } from "../services/review-service.js";
 
-/** Check：复盘，挂在 /api/items/:id/reviews */
+/** Check：检查，挂在 /api/items/:id/reviews */
 export function registerReviewRoutes(router: Hono<AppEnv>): void {
   router.post(
     "/:id/reviews",

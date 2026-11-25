@@ -1,9 +1,10 @@
 import { useState } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useInfiniteQuery } from "@tanstack/react-query";
 import dayjs from "dayjs";
-import type { Item, ItemStatus } from "@pdca/shared";
+import { isoWeekStart, type Item, type ItemStatus } from "@pdca/shared";
 import { api, type ListItemsParams } from "../api/client";
 import { ItemCard } from "../components/ItemCard";
+import { QueryState } from "../components/QueryState";
 
 type StatusFilter = "all" | ItemStatus | "archived";
 type RangeFilter = "all" | "week" | "month" | "older";
@@ -11,7 +12,7 @@ type RangeFilter = "all" | "week" | "month" | "older";
 const STATUS_OPTIONS: Array<{ value: StatusFilter; label: string }> = [
   { value: "all", label: "全部状态" },
   { value: "plan", label: "计划中" },
-  { value: "doing", label: "进行中" },
+  { value: "doing", label: "执行中" },
   { value: "done", label: "已完成" },
   { value: "archived", label: "已归档" },
 ];
@@ -39,10 +40,7 @@ function buildParams(status: StatusFilter, range: RangeFilter, keyword: string):
   }
 
   if (range === "week") {
-    params.from = dayjs()
-      .subtract((dayjs().day() + 6) % 7, "day")
-      .startOf("day")
-      .valueOf();
+    params.from = isoWeekStart(Date.now());
   } else if (range === "month") {
     params.from = dayjs().startOf("month").valueOf();
   } else if (range === "older") {
@@ -59,12 +57,15 @@ export function ItemsPage() {
 
   const params = buildParams(status, range, keyword);
 
-  const query = useQuery({
+  const query = useInfiniteQuery({
     queryKey: ["items", "list", JSON.stringify(params)],
-    queryFn: () => api.listItems(params),
+    queryFn: ({ pageParam }) =>
+      api.listItemsPage({ ...params, cursor: pageParam ?? undefined }),
+    initialPageParam: null as string | null,
+    getNextPageParam: (last) => last.nextCursor,
   });
 
-  const items = query.data ?? [];
+  const items = query.data?.pages.flatMap((page) => page.items) ?? [];
   const groups = new Map<string, Item[]>();
   for (const item of items) {
     const key = dayjs(item.updatedAt).format("YYYY 年 M 月");
@@ -112,13 +113,11 @@ export function ItemsPage() {
             </option>
           ))}
         </select>
-        <span className="filters__count">{items.length} 条</span>
+        <span className="filters__count">已加载 {items.length} 条</span>
       </div>
 
-      {query.isPending ? (
-        <p className="state-text">正在加载事项。</p>
-      ) : query.isError ? (
-        <p className="state-text">加载失败：{query.error.message}</p>
+      {query.isPending || query.isError ? (
+        <QueryState query={query} loading="正在加载事项。" />
       ) : items.length === 0 ? (
         <p className="section__empty">没有符合条件的事项。试试放宽时间范围，或清空搜索。</p>
       ) : (
@@ -136,6 +135,19 @@ export function ItemsPage() {
               ))}
             </section>
           ))}
+        </div>
+      )}
+
+      {query.hasNextPage && (
+        <div className="load-more">
+          <button
+            type="button"
+            className="btn btn--line btn--sm"
+            onClick={() => void query.fetchNextPage()}
+            disabled={query.isFetchingNextPage}
+          >
+            {query.isFetchingNextPage ? "加载中" : "加载更多"}
+          </button>
         </div>
       )}
     </div>

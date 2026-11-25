@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { createTestContext, getTestPool, managePoolLifecycle } from "./helpers.js";
+import { sql } from "drizzle-orm";
+import {
+  asPlatformAdmin,
+  createTestContext,
+  getTestPool,
+  managePoolLifecycle,
+} from "./helpers.js";
 import { createItem } from "../services/item-service.js";
 
 managePoolLifecycle();
@@ -9,11 +15,14 @@ describe("架构边界", () => {
     const legacySchema = await getTestPool().query("select nspname from pg_namespace where nspname = 'drizzle'");
     expect(legacySchema.rows).toHaveLength(0);
 
+    // 用 pg_class 而不是 information_schema：应用角色已看不到 auth 下的会话表，
+    // 但架构边界要按真实存在的表来断言。
     const res = await getTestPool().query<{ table_schema: string; table_name: string }>(`
-      select table_schema, table_name
-      from information_schema.tables
-      where table_schema in ('public','app','tenancy','auth')
-        and table_name <> '_migrations'
+      select n.nspname as table_schema, c.relname as table_name
+      from pg_class c join pg_namespace n on n.oid = c.relnamespace
+      where c.relkind = 'r'
+        and n.nspname in ('public','app','tenancy','auth')
+        and c.relname <> '_migrations'
       order by 1,2
     `);
     const layout = res.rows.map((row) => `${row.table_schema}.${row.table_name}`);
@@ -27,7 +36,6 @@ describe("架构边界", () => {
       "auth.session",
       "auth.user",
       "auth.verification",
-      "tenancy.invitation",
       "tenancy.member",
       "tenancy.organization",
     ]);
@@ -65,12 +73,29 @@ describe("架构边界", () => {
     expect(res.rows.every((row) => row.relrowsecurity && row.relforcerowsecurity)).toBe(true);
   });
 
+  it("tenancy 三张表都启用 RLS", async () => {
+    const res = await getTestPool().query<{
+      relname: string;
+      relrowsecurity: boolean;
+    }>(`
+      select c.relname, c.relrowsecurity
+      from pg_class c join pg_namespace n on n.oid = c.relnamespace
+      where n.nspname = 'tenancy' and c.relkind = 'r'
+      order by c.relname
+    `);
+
+    expect(res.rows.map((row) => row.relname)).toEqual(["member", "organization"]);
+    expect(res.rows.every((row) => row.relrowsecurity)).toBe(true);
+  });
+
   it("租户有业务数据时，删除 organization 被数据库拒绝", async () => {
     const t = await createTestContext();
     await t.inTenant((db, ctx) => createItem(db, ctx.tenantId, { title: "有数据就不能删租户" }));
 
     await expect(
-      t.pool.query("delete from tenancy.organization where id = $1", [t.tenantId]),
-    ).rejects.toMatchObject({ code: "23001" });
+      asPlatformAdmin(t, (db, ctx) =>
+        db.execute(sql`delete from tenancy.organization where id = ${ctx.tenantId}`),
+      ),
+    ).rejects.toMatchObject({ cause: { code: "23001" } });
   });
 });

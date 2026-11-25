@@ -3,6 +3,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import dayjs from "dayjs";
 import type { Priority } from "@pdca/shared";
 import { ApiError, api } from "../api/client";
+import { invalidateItemViews } from "../lib/cache";
 
 export function CreateItemForm() {
   const queryClient = useQueryClient();
@@ -15,13 +16,15 @@ export function CreateItemForm() {
 
   const mutation = useMutation({
     mutationFn: api.createItem,
-    onSuccess: () => {
+    onSuccess: async () => {
       setTitle("");
       setGoal("");
       setTags("");
       setError(null);
-      void queryClient.invalidateQueries({ queryKey: ["dashboard"] });
-      void queryClient.invalidateQueries({ queryKey: ["items"] });
+      // 首屏列表请求可能还在进行中；invalidate 与 refetch 都会复用在途请求，
+      // 于是拿回的是插入前的快照。先真正取消，再失效，才能拿到含新事项的结果。
+      await queryClient.cancelQueries({ queryKey: ["items"] });
+      invalidateItemViews(queryClient);
     },
     onError: (err) => {
       setError(err instanceof ApiError ? err.message : "创建失败，请重试");

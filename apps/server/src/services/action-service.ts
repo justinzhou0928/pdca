@@ -1,11 +1,18 @@
-import { desc, eq, inArray, isNotNull, isNull } from "drizzle-orm";
-import type { Action, ActionFilter, ActionWithSource, Item } from "@pdca/shared";
+import { and, desc, eq, inArray, isNotNull, isNull, type SQL } from "drizzle-orm";
+import type { Action, ActionFilter, ActionWithSource, Item, PageResult } from "@pdca/shared";
 import type { PgDb } from "../db/pg/client.js";
 import { actions, items, reviews } from "../db/pg/schema.js";
 import { toAction, toItem } from "../lib/dto.js";
 import { conflict, notFound } from "../lib/errors.js";
+import {
+  decodeCursor,
+  encodeCursor,
+  keysetCondition,
+  resolveLimit,
+  toPage,
+} from "../lib/pagination.js";
 
-/** 某批复盘关联的改进项（事项详情、导出复用） */
+/** 某批检查关联的改进项（事项详情、导出复用） */
 export async function listActionsByReviewIds(
   db: PgDb,
   reviewIds: number[],
@@ -19,17 +26,28 @@ export async function listActionsByReviewIds(
   return rows.map(toAction);
 }
 
-/** 全局改进项池，带来源事项 */
-export async function listActions(
+function filterCondition(filter: ActionFilter): SQL | undefined {
+  if (filter === "open") return isNull(actions.convertedToItemId);
+  if (filter === "converted") return isNotNull(actions.convertedToItemId);
+  return undefined;
+}
+
+/** 改进项分页，同样按 createdAt + id 键集分页。 */
+export async function listActionsPage(
   db: PgDb,
   filter: ActionFilter = "open",
-): Promise<ActionWithSource[]> {
-  const where =
-    filter === "open"
-      ? isNull(actions.convertedToItemId)
-      : filter === "converted"
-        ? isNotNull(actions.convertedToItemId)
-        : undefined;
+  limitRaw?: number,
+  cursorRaw?: string,
+): Promise<PageResult<ActionWithSource>> {
+  const limit = resolveLimit(limitRaw);
+  const cursor = decodeCursor(cursorRaw);
+  const filterWhere = filterCondition(filter);
+
+  const cursorCondition = keysetCondition(actions.createdAt, actions.id, cursor);
+
+  const pageConditions = [filterWhere, cursorCondition].filter(
+    (condition): condition is SQL => condition !== undefined,
+  );
 
   const rows = await db
     .select({
@@ -44,10 +62,15 @@ export async function listActions(
     .from(actions)
     .innerJoin(reviews, eq(actions.reviewId, reviews.id))
     .innerJoin(items, eq(reviews.itemId, items.id))
-    .where(where)
-    .orderBy(desc(actions.createdAt));
+    .where(pageConditions.length > 0 ? and(...pageConditions) : undefined)
+    .orderBy(desc(actions.createdAt), desc(actions.id))
+    .limit(limit + 1);
 
-  return rows.map((row) => ({ ...row, createdAt: row.createdAt.getTime() }));
+  return toPage(
+    rows.map((row) => ({ ...row, createdAt: row.createdAt.getTime() })),
+    limit,
+    (row) => encodeCursor(row.createdAt, row.id),
+  );
 }
 
 /**

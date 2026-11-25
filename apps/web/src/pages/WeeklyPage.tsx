@@ -1,15 +1,10 @@
 import { Link } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import dayjs from "dayjs";
-import type { ReviewOutcome } from "@pdca/shared";
 import { api } from "../api/client";
 import { formatTime } from "../lib/format";
-
-const OUTCOME_TEXT: Record<ReviewOutcome, string> = {
-  carryOver: "顺延",
-  continue: "继续",
-  abandon: "放弃",
-};
+import { OUTCOME_TEXT } from "../lib/labels";
+import { QueryState } from "../components/QueryState";
 
 export function WeeklyPage() {
   const query = useQuery({
@@ -17,18 +12,10 @@ export function WeeklyPage() {
     queryFn: () => api.weekly(),
   });
 
-  if (query.isPending) {
+  if (query.isPending || query.isError) {
     return (
-      <div className="page">
-        <p className="state-text">正在汇总本周复盘。</p>
-      </div>
-    );
-  }
-
-  if (query.isError) {
-    return (
-      <div className="page">
-        <p className="state-text">本周复盘加载失败：{query.error.message}</p>
+      <div className="weekly">
+        <QueryState query={query} loading="正在汇总本周检查。" errorPrefix="本周检查加载失败：" />
       </div>
     );
   }
@@ -40,9 +27,9 @@ export function WeeklyPage() {
       : `${Math.round((data.counts.achieved / data.counts.reviews) * 100)}%`;
 
   return (
-    <div className="page">
+    <div className="weekly">
       <header>
-        <h1 className="page__title">本周复盘</h1>
+        <h2 className="weekly__title">本周检查</h2>
         <p className="page__note">
           {data.week} · {dayjs(data.period.from).format("MM.DD")} 至{" "}
           {dayjs(data.period.to).format("MM.DD")}
@@ -60,7 +47,7 @@ export function WeeklyPage() {
         </div>
         <div className="ledger__cell">
           <span className="ledger__value">{data.counts.reviews}</span>
-          <span className="ledger__label">复盘</span>
+          <span className="ledger__label">检查</span>
         </div>
         <div className="ledger__cell">
           <span className="ledger__value">{rate}</span>
@@ -70,14 +57,14 @@ export function WeeklyPage() {
 
       <section className="section">
         <header className="section__head">
-          <h2 className="section__title">复盘明细</h2>
+          <h2 className="section__title">逐条检查</h2>
           <span className="section__count">
             {String(data.reviews.length).padStart(2, "0")}
           </span>
         </header>
 
         {data.reviews.length === 0 ? (
-          <p className="section__empty">本周还没有复盘。先做，再回来看。</p>
+          <p className="section__empty">本周还没有检查。先做，再回来看。</p>
         ) : (
           <div className="review-list">
             {data.reviews.map((entry) => (
@@ -112,6 +99,12 @@ export function WeeklyPage() {
                     {entry.review.gap}
                   </p>
                 )}
+                {entry.review.evidence && (
+                  <p>
+                    <strong>实际结果：</strong>
+                    {entry.review.evidence}
+                  </p>
+                )}
                 {entry.review.reason && (
                   <p>
                     <strong>原因：</strong>
@@ -133,7 +126,7 @@ export function WeeklyPage() {
       {data.openActions > 0 && (
         <p className="weekly-foot">
           还有 {data.openActions} 条改进项没有转成事项，
-          <Link to="/actions">去处理</Link>。
+          <Link to="/act">去处理</Link>。
         </p>
       )}
     </div>

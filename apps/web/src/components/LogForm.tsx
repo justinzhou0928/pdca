@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { ApiError, api } from "../api/client";
+import { invalidateItemViews } from "../lib/cache";
 
 export function LogForm({ itemId }: { itemId: number }) {
   const queryClient = useQueryClient();
@@ -15,7 +16,7 @@ export function LogForm({ itemId }: { itemId: number }) {
       setContent("");
       setMinutes("");
       setError(null);
-      void queryClient.invalidateQueries({ queryKey: ["item", itemId] });
+      invalidateItemViews(queryClient, itemId);
     },
     onError: (err) => {
       setError(err instanceof ApiError ? err.message : "记录失败，请重试");

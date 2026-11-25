@@ -1,9 +1,14 @@
-import { describe, expect, it } from "vitest";
+﻿import { describe, expect, it } from "vitest";
 import { AppError } from "../lib/errors.js";
-import { convertAction, listActions } from "../services/action-service.js";
+import { convertAction } from "../services/action-service.js";
 import { createItem, getItemDetail, startItem } from "../services/item-service.js";
 import { submitReview } from "../services/review-service.js";
-import { createTestContext, managePoolLifecycle, type TestContext } from "../test/helpers.js";
+import {
+  createTestContext,
+  listAllActions,
+  managePoolLifecycle,
+  type TestContext,
+} from "../test/helpers.js";
 import type { PgDb, TenantContext } from "../db/pg/client.js";
 
 managePoolLifecycle();
@@ -20,7 +25,7 @@ async function expectError(fn: () => Promise<unknown>, code: string): Promise<vo
 }
 
 async function seedAction(db: PgDb, ctx: TenantContext) {
-  const item = await createItem(db, ctx.tenantId, { title: "复盘来源" });
+  const item = await createItem(db, ctx.tenantId, { title: "检查来源" });
   await startItem(db, item.id);
   const result = await submitReview(db, ctx.tenantId, item.id, {
     achieved: false,
@@ -39,12 +44,12 @@ describe("action service：改进项池", () => {
     await t.inTenant(async (db, ctx) => {
       const { item } = await seedAction(db, ctx);
 
-      const open = await listActions(db, "open");
+      const open = await listAllActions(db, "open");
 
       expect(open).toHaveLength(1);
       expect(open[0]?.content).toBe("提前锁定评审会议室");
       expect(open[0]?.itemId).toBe(item.id);
-      expect(open[0]?.itemTitle).toBe("复盘来源");
+      expect(open[0]?.itemTitle).toBe("检查来源");
       expect(open[0]?.convertedToItemId).toBeNull();
     });
   });
@@ -59,8 +64,8 @@ describe("action service：改进项池", () => {
       expect(result.item.status).toBe("plan");
       expect(result.item.title).toBe("提前锁定评审会议室");
       expect(result.action.convertedToItemId).toBe(result.item.id);
-      expect(await listActions(db, "open")).toHaveLength(0);
-      expect(await listActions(db, "converted")).toHaveLength(1);
+      expect(await listAllActions(db, "open")).toHaveLength(0);
+      expect(await listAllActions(db, "converted")).toHaveLength(1);
 
       const detail = await getItemDetail(db, result.item.id);
       expect(detail.status).toBe("plan");

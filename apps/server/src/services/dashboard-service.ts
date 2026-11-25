@@ -1,5 +1,5 @@
 import { and, asc, desc, eq, gte, isNotNull, lt, lte } from "drizzle-orm";
-import type { TodayDashboard } from "@pdca/shared";
+import { DAY_MS, startOfLocalDay, type TodayDashboard } from "@pdca/shared";
 import dayjs from "dayjs";
 import type { PgDb } from "../db/pg/client.js";
 import { items } from "../db/pg/schema.js";
@@ -7,17 +7,18 @@ import { toItem } from "../lib/dto.js";
 import { activeItemCondition } from "./item-service.js";
 
 /**
- * 今日视图：覆盖逾期、今日到期、进行中三类。
+ * 今日视图：覆盖逾期、今日到期、执行中三类。
  * 逾期按“早于今天 0 点”判定，今日到期包含当天全部时段。
  */
 export async function getTodayDashboard(
   db: PgDb,
   now: number = Date.now(),
 ): Promise<TodayDashboard> {
-  const startOfDay = dayjs(now).startOf("day").toDate();
-  const endOfDay = dayjs(now).endOf("day").toDate();
+  const dayStartMs = startOfLocalDay(now);
+  const startOfDay = new Date(dayStartMs);
+  const endOfDay = new Date(dayStartMs + DAY_MS - 1);
 
-  // 「逾期」只收尚未开始且已过期的事项；进行中的过期事项留在「进行中」，靠截止时间标红体现。
+  // 「逾期」只收尚未开始且已过期的事项；执行中的过期事项留在「执行中」，靠截止时间标红体现。
   const overdue = await db
     .select()
     .from(items)
@@ -31,7 +32,7 @@ export async function getTodayDashboard(
     )
     .orderBy(asc(items.dueAt));
 
-  // 「今日到期」只收仍在计划中的事项；进行中的过期事项各自成组，避免同一条重复出现。
+  // 「今日到期」只收仍在计划中的事项；执行中的过期事项各自成组，避免同一条重复出现。
   const dueToday = await db
     .select()
     .from(items)

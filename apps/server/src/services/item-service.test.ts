@@ -1,4 +1,4 @@
-import { sql } from "drizzle-orm";
+﻿import { sql } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
 import dayjs from "dayjs";
 import { AppError } from "../lib/errors.js";
@@ -7,12 +7,11 @@ import {
   archiveItem,
   createItem,
   getItemDetail,
-  listItems,
   restoreItem,
   startItem,
   updateItem,
 } from "../services/item-service.js";
-import { createTestContext, managePoolLifecycle } from "../test/helpers.js";
+import { createTestContext, listAllItems, managePoolLifecycle } from "../test/helpers.js";
 import { submitReview } from "./review-service.js";
 
 managePoolLifecycle();
@@ -78,8 +77,8 @@ describe("item service：状态流转", () => {
       const item = await createItem(db, ctx.tenantId, { title: "清理收件箱" });
       await archiveItem(db, item.id);
 
-      expect(await listItems(db, {})).toHaveLength(0);
-      expect(await listItems(db, { includeArchived: "true" })).toHaveLength(1);
+      expect(await listAllItems(db, {})).toHaveLength(0);
+      expect(await listAllItems(db, { includeArchived: "true" })).toHaveLength(1);
     });
   });
 });
@@ -91,7 +90,7 @@ describe("item service：查询与更新", () => {
       await createItem(db, ctx.tenantId, { title: "今天的事", dueAt: dayjs().valueOf() });
       await createItem(db, ctx.tenantId, { title: "明天的事", dueAt: dayjs().add(1, "day").valueOf() });
 
-      const today = await listItems(db, { due: "today" });
+      const today = await listAllItems(db, { due: "today" });
       expect(today.map((item) => item.title)).toEqual(["今天的事"]);
     });
   });
@@ -102,7 +101,7 @@ describe("item service：查询与更新", () => {
       await createItem(db, ctx.tenantId, { title: "A", tags: ["工作"] });
       await createItem(db, ctx.tenantId, { title: "B", tags: ["生活"] });
 
-      const rows = await listItems(db, { tag: "工作" });
+      const rows = await listAllItems(db, { tag: "工作" });
       expect(rows.map((item) => item.title)).toEqual(["A"]);
     });
   });
@@ -113,9 +112,9 @@ describe("item service：查询与更新", () => {
       await createItem(db, ctx.tenantId, { title: "供应商比价", goal: "输出三家对比表" });
       await createItem(db, ctx.tenantId, { title: "周会纪要", goal: "同步给项目组" });
 
-      expect((await listItems(db, { q: "比价" })).map((item) => item.title)).toEqual(["供应商比价"]);
-      expect((await listItems(db, { q: "项目组" })).map((item) => item.title)).toEqual(["周会纪要"]);
-      expect(await listItems(db, { q: "不存在" })).toHaveLength(0);
+      expect((await listAllItems(db, { q: "比价" })).map((item) => item.title)).toEqual(["供应商比价"]);
+      expect((await listAllItems(db, { q: "项目组" })).map((item) => item.title)).toEqual(["周会纪要"]);
+      expect(await listAllItems(db, { q: "不存在" })).toHaveLength(0);
     });
   });
 
@@ -124,9 +123,9 @@ describe("item service：查询与更新", () => {
     await t.inTenant(async (db, ctx) => {
       const item = await createItem(db, ctx.tenantId, { title: "时间范围" });
 
-      const fromRows = await listItems(db, { from: item.updatedAt - 1000 });
+      const fromRows = await listAllItems(db, { from: item.updatedAt - 1000 });
       expect(fromRows.map((row) => row.id)).toContain(item.id);
-      expect(await listItems(db, { to: item.updatedAt - 1000 })).toHaveLength(0);
+      expect(await listAllItems(db, { to: item.updatedAt - 1000 })).toHaveLength(0);
     });
   });
 
@@ -136,8 +135,8 @@ describe("item service：查询与更新", () => {
       const item = await createItem(db, ctx.tenantId, { title: "已归档" });
       await archiveItem(db, item.id);
 
-      expect((await listItems(db, { archived: "only" })).map((row) => row.id)).toEqual([item.id]);
-      expect(await listItems(db, {})).toHaveLength(0);
+      expect((await listAllItems(db, { archived: "only" })).map((row) => row.id)).toEqual([item.id]);
+      expect(await listAllItems(db, {})).toHaveLength(0);
     });
   });
 
@@ -146,7 +145,7 @@ describe("item service：查询与更新", () => {
     await t.inTenant(async (db, ctx) => {
       const item = await createItem(db, ctx.tenantId, { title: "已完成的事" });
       await startItem(db, item.id);
-      await submitReview(db, ctx.tenantId, item.id, { achieved: true });
+      await submitReview(db, ctx.tenantId, item.id, { achieved: true, evidence: "已完成并验证" });
 
       await expectError(() => addLog(db, ctx.tenantId, item.id, { content: "补一条" }), "INVALID_STATE_TRANSITION");
     });
@@ -166,7 +165,7 @@ describe("item service：查询与更新", () => {
     await t.inTenant(async (db, ctx) => {
       const item = await createItem(db, ctx.tenantId, { title: "已完成的事" });
       await startItem(db, item.id);
-      await submitReview(db, ctx.tenantId, item.id, { achieved: true });
+      await submitReview(db, ctx.tenantId, item.id, { achieved: true, evidence: "已完成并验证" });
 
       await expectError(() => updateItem(db, item.id, { title: "改名" }), "INVALID_STATE_TRANSITION");
     });
@@ -183,7 +182,7 @@ describe("item service：查询与更新", () => {
 
       expect(restored.archivedAt).toBeNull();
       expect(restored.status).toBe("doing");
-      const rows = await listItems(db, {});
+      const rows = await listAllItems(db, {});
       expect(rows.map((row) => row.id)).toContain(item.id);
     });
   });
@@ -203,12 +202,12 @@ describe("item service：查询与更新", () => {
       const item = await createItem(db, ctx.tenantId, { title: "A" });
       const dueAt = dayjs().add(2, "hour").valueOf();
 
-      const updated = await updateItem(db, item.id, { tags: ["复盘"], dueAt, priority: 1 });
+      const updated = await updateItem(db, item.id, { tags: ["检查"], dueAt, priority: 1 });
 
-      expect(updated.tags).toEqual(["复盘"]);
+      expect(updated.tags).toEqual(["检查"]);
       expect(updated.dueAt).toBe(dueAt);
       expect(updated.priority).toBe(1);
-      expect((await getItemDetail(db, item.id)).tags).toEqual(["复盘"]);
+      expect((await getItemDetail(db, item.id)).tags).toEqual(["检查"]);
     });
   });
 });

@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "@playwright/test";
+﻿import { expect, test, type Page } from "@playwright/test";
 
 /** 先登录（管理员个人租户），再跑业务流程。凭证由 playwright.config 从 .env.local 注入。 */
 async function login(page: Page): Promise<void> {
@@ -31,9 +31,15 @@ test("创建事项、开始执行并记录日志", async ({ page }) => {
   await expect(row).toBeVisible();
 
   await row.getByRole("button", { name: "开始" }).click();
-  await row.getByRole("link", { name: title, exact: true }).click();
 
-  await expect(page.locator(".item-head__meta").getByText("进行中")).toBeVisible();
+  // 开始执行后，事项从 Plan 段移到 Do 段；从侧栏进入 Do 再打开它。
+  await page.locator(".nav").getByRole("link", { name: "执行中事项", exact: true }).click();
+  await page
+    .locator(".stage-card", { hasText: title })
+    .getByRole("link", { name: title, exact: true })
+    .click();
+
+  await expect(page.locator(".item-head__meta").getByText("执行中")).toBeVisible();
   await page.getByLabel("记录一次执行").fill("完成首轮询价");
   await page.getByRole("button", { name: "记一笔" }).click();
   await expect(page.locator(".log-entry")).toContainText("完成首轮询价");
@@ -46,7 +52,7 @@ test("创建事项、开始执行并记录日志", async ({ page }) => {
 test("未达成顺延到下一轮，并转换改进项", async ({ page }) => {
   await login(page);
 
-  const title = `E2E 复盘 ${Date.now()}`;
+  const title = `E2E 检查 ${Date.now()}`;
   const marker = `E2E 改进项 ${Date.now()}`;
 
   await page.getByLabel("事项标题").fill(title);
@@ -69,7 +75,7 @@ test("未达成顺延到下一轮，并转换改进项", async ({ page }) => {
   await expect(page.getByLabel("下一轮截止")).toBeVisible();
   await page.getByRole("button", { name: "提交", exact: true }).click();
 
-  await expect(page.getByText(/已生成 1 条下一轮任务/)).toBeVisible();
+  await expect(page.getByText(/已生成 1 条下一轮事项/)).toBeVisible();
   await expect(page.getByText("已归档", { exact: true })).toBeVisible();
 
   await page.locator(".nav").getByRole("link", { name: "改进项", exact: true }).click();
@@ -81,6 +87,31 @@ test("未达成顺延到下一轮，并转换改进项", async ({ page }) => {
   await page.getByRole("button", { name: /已转化/ }).click();
   const converted = page.locator(".action-line", { hasText: marker });
   await expect(converted.getByText("已转为事项")).toBeVisible();
+});
+
+test("达成必须填写实际结果，填完才能完成", async ({ page }) => {
+  await login(page);
+
+  const title = `E2E 达成 ${Date.now()}`;
+  await page.getByLabel("事项标题").fill(title);
+  await page.getByRole("button", { name: "记入" }).click();
+  await page
+    .locator(".row", { hasText: title })
+    .getByRole("link", { name: title, exact: true })
+    .click();
+  await page.getByRole("button", { name: "开始执行" }).click();
+
+  const form = page.locator(".review-form");
+  await form.getByText("达成", { exact: true }).click();
+  await form.getByRole("button", { name: "提交", exact: true }).click();
+  await expect(form.getByText("达成时必须填写实际结果")).toBeVisible();
+  await expect(page.locator(".item-head__meta").getByText("执行中")).toBeVisible();
+
+  await form.getByLabel("实际结果").fill("3 家报价已比完，推荐 A 方案");
+  await form.getByRole("button", { name: "提交", exact: true }).click();
+  await expect(page.getByText("已达成，事项转为完成。")).toBeVisible();
+  await expect(page.locator(".item-head__meta").getByText("已完成")).toBeVisible();
+  await expect(page.getByText("实际结果：")).toBeVisible();
 });
 
 test("管理员创建账号并自动开通个人租户", async ({ page }) => {

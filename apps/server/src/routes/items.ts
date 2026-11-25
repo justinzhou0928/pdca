@@ -11,7 +11,7 @@ import {
   archiveItem,
   createItem,
   getItemDetail,
-  listItems,
+  listItemsPage,
   restoreItem,
   startItem,
   updateItem,
@@ -25,7 +25,7 @@ export function itemRoutes(): Hono<AppEnv> {
   router.get(
     "/",
     zValidator("query", listItemsQuerySchema, zodHook),
-    async (c) => c.json(await runIn(c, (db) => listItems(db, c.req.valid("query")))),
+    async (c) => c.json(await runIn(c, (db) => listItemsPage(db, c.req.valid("query")))),
   );
 
   router.post(

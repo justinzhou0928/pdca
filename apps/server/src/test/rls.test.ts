@@ -1,14 +1,15 @@
-import { describe, expect, it } from "vitest";
+﻿import { describe, expect, it } from "vitest";
 import { eq } from "drizzle-orm";
 import {
   asPlatformAdmin,
   createTestContext,
   managePoolLifecycle,
   requestJson,
+  listAllItems,
 } from "../test/helpers.js";
 import { items } from "../db/pg/schema.js";
-import { createItem, getItemDetail, listItems } from "../services/item-service.js";
-import type { ApiErrorPayload, Item } from "@pdca/shared";
+import { createItem, getItemDetail } from "../services/item-service.js";
+import type { ApiErrorPayload, Item, PageResult } from "@pdca/shared";
 import { AppError } from "../lib/errors.js";
 
 managePoolLifecycle();
@@ -24,7 +25,7 @@ describe("RLS：租户隔离", () => {
 
     // service 视角：列表看不到
     await a.inTenant(async (db) => {
-      const rows = await listItems(db, {});
+      const rows = await listAllItems(db, {});
       expect(rows.map((row) => row.id)).not.toContain(bItem.id);
     });
 
@@ -94,7 +95,7 @@ describe("RLS：租户隔离", () => {
     expect(seen).toContain(bItem.id);
   });
 
-  it("API：role=admin 会话可跨租户查看，普通会话只看自己", async () => {
+  it("API：管理员会话也只看自己的业务数据，账号维护走显式提权", async () => {
     const a = await createTestContext();
     const b = await createTestContext();
 
@@ -105,13 +106,27 @@ describe("RLS：租户隔离", () => {
     expect(created.status).toBe(201);
 
     // 普通用户 a 看不到
-    const asMember = await requestJson<Item[]>(a.app, "/api/items?q=admin%E5%BA%94%E5%8F%AF%E8%A7%81");
-    expect(asMember.body.map((item) => item.id)).not.toContain(created.body.id);
+    const asMember = await requestJson<PageResult<Item>>(
+      a.app,
+      "/api/items?q=admin%E5%BA%94%E5%8F%AF%E8%A7%81",
+    );
+    expect(asMember.body.items.map((item) => item.id)).not.toContain(created.body.id);
 
-    // 同一个 a 用户提升为平台管理员后，API 视角可跨租户读取
+    // 同一个 a 用户标记为平台管理员后，业务接口仍然只能看到自己租户的数据
     const adminCtx = await createTestContext({ session: { ...a.user, role: "admin" } });
-    const asAdmin = await requestJson<Item[]>(adminCtx.app, "/api/items?q=admin%E5%BA%94%E5%8F%AF%E8%A7%81");
+    const asAdmin = await requestJson<PageResult<Item>>(
+      adminCtx.app,
+      "/api/items?q=admin%E5%BA%94%E5%8F%AF%E8%A7%81",
+    );
     expect(asAdmin.status).toBe(200);
-    expect(asAdmin.body.map((item) => item.id)).toContain(created.body.id);
+    expect(asAdmin.body.items.map((item) => item.id)).not.toContain(created.body.id);
+
+    // 账号维护是唯一的跨租户通道，只能拿到计数，不会返回业务内容
+    const preview = await requestJson<{ counts: { items: number } }>(
+      adminCtx.app,
+      `/api/admin/users/${b.user.id}/deletion-preview`,
+    );
+    expect(preview.status).toBe(200);
+    expect(preview.body.counts.items).toBe(1);
   });
 });
