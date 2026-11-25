@@ -1,5 +1,5 @@
-import { useState } from "react";
-import { Link, Navigate, Route, Routes } from "react-router-dom";
+import { useEffect, useRef, useState } from "react";
+import { Link, Navigate, Route, Routes, useNavigate } from "react-router-dom";
 import dayjs from "dayjs";
 import { downloadExport } from "./api/client";
 import { ClosureRail } from "./components/ClosureRail";
@@ -111,6 +111,18 @@ function Shell() {
 
 export default function App() {
   const { status, user } = useAuth();
+  const navigate = useNavigate();
+  const prevUserId = useRef<string | null>(null);
+
+  // 账号切换/登出时重置路由：SPA 内换账号会保留旧 URL，
+  // 普通账号若落在 /admin/users 会直接看到 403；首次加载不动，保留深链。
+  useEffect(() => {
+    const id = user?.id ?? null;
+    if (prevUserId.current !== null && prevUserId.current !== id) {
+      navigate("/", { replace: true });
+    }
+    prevUserId.current = id;
+  }, [user?.id, navigate]);
 
   if (status === "loading") {
     return (
