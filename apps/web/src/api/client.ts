@@ -1,0 +1,191 @@
+import type {
+  Action,
+  ActionFilter,
+  ActionWithSource,
+  ApiErrorPayload,
+  ClosureSummary,
+  CreateItemInput,
+  CreateLogInput,
+  ExportPayload,
+  ExecutionEntry,
+  Item,
+  ItemDetail,
+  ItemStatus,
+  Log,
+  PageResult,
+  StageCounts,
+  SubmitReviewInput,
+  SubmitReviewResult,
+  TodayDashboard,
+  UpdateItemInput,
+  WeeklyDashboard,
+} from "@pdca/shared";
+
+export interface ListItemsParams {
+  status?: ItemStatus;
+  tag?: string;
+  q?: string;
+  from?: number;
+  to?: number;
+  archived?: "exclude" | "include" | "only";
+  limit?: number;
+  cursor?: string;
+}
+
+export class ApiError extends Error {
+  readonly code: string;
+  readonly status: number;
+
+  constructor(message: string, code: string, status: number) {
+    super(message);
+    this.name = "ApiError";
+    this.code = code;
+    this.status = status;
+  }
+}
+
+async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
+  const headers = new Headers(init.headers);
+  if (init.body !== undefined) headers.set("Content-Type", "application/json");
+
+  const response = await fetch(`/api${path}`, { ...init, headers });
+  const payload: unknown = await response.json().catch(() => null);
+
+  if (!response.ok) {
+    if (response.status === 401) {
+      // 会话过期/未登录：通知 AuthProvider 刷新，路由守卫会回到登录页
+      window.dispatchEvent(new Event("pdca:unauthorized"));
+    }
+    const errorBody = payload as ApiErrorPayload | null;
+    const fallbackMessage =
+      payload === null && response.status >= 500
+        ? `接口没有返回数据（${response.status}）。API 可能未启动，运行 npm run dev 后重试。`
+        : `请求失败（${response.status}）`;
+
+    throw new ApiError(
+      errorBody?.error?.message ?? fallbackMessage,
+      errorBody?.error?.code ?? "UNKNOWN",
+      response.status,
+    );
+  }
+
+  return payload as T;
+}
+
+export const api = {
+  stages(): Promise<StageCounts> {
+    return request<StageCounts>("/dashboard/stages");
+  },
+
+  execution(): Promise<ExecutionEntry[]> {
+    return request<ExecutionEntry[]>("/dashboard/execution");
+  },
+
+  checkQueue(): Promise<ExecutionEntry[]> {
+    return request<ExecutionEntry[]>("/dashboard/check-queue");
+  },
+
+  today(): Promise<TodayDashboard> {
+    return request<TodayDashboard>("/dashboard/today");
+  },
+
+  closure(): Promise<ClosureSummary> {
+    return request<ClosureSummary>("/dashboard/closure");
+  },
+
+  weekly(week?: string): Promise<WeeklyDashboard> {
+    const suffix = week ? `?week=${encodeURIComponent(week)}` : "";
+    return request<WeeklyDashboard>(`/dashboard/weekly${suffix}`);
+  },
+
+  item(id: number): Promise<ItemDetail> {
+    return request<ItemDetail>(`/items/${id}`);
+  },
+
+  createItem(input: CreateItemInput): Promise<Item> {
+    return request<Item>("/items", { method: "POST", body: JSON.stringify(input) });
+  },
+
+  listItemsPage(params: ListItemsParams = {}): Promise<PageResult<Item>> {
+    const search = new URLSearchParams();
+    if (params.status) search.set("status", params.status);
+    if (params.tag) search.set("tag", params.tag);
+    if (params.q) search.set("q", params.q);
+    if (params.from !== undefined) search.set("from", String(params.from));
+    if (params.to !== undefined) search.set("to", String(params.to));
+    if (params.archived) search.set("archived", params.archived);
+    if (params.limit !== undefined) search.set("limit", String(params.limit));
+    if (params.cursor) search.set("cursor", params.cursor);
+
+    const suffix = search.toString();
+    return request<PageResult<Item>>(`/items${suffix ? `?${suffix}` : ""}`);
+  },
+
+  actionsPage(
+    filter: ActionFilter,
+    cursor?: string | null,
+  ): Promise<PageResult<ActionWithSource>> {
+    const search = new URLSearchParams({ filter });
+    if (cursor) search.set("cursor", cursor);
+    return request<PageResult<ActionWithSource>>(`/actions?${search.toString()}`);
+  },
+
+  convertAction(id: number): Promise<{ action: Action; item: Item }> {
+    return request<{ action: Action; item: Item }>(`/actions/${id}/convert`, {
+      method: "POST",
+    });
+  },
+
+  updateItem(id: number, input: UpdateItemInput): Promise<Item> {
+    return request<Item>(`/items/${id}`, {
+      method: "PATCH",
+      body: JSON.stringify(input),
+    });
+  },
+
+  startItem(id: number): Promise<Item> {
+    return request<Item>(`/items/${id}/start`, { method: "POST" });
+  },
+
+  archiveItem(id: number): Promise<Item> {
+    return request<Item>(`/items/${id}/archive`, { method: "POST" });
+  },
+
+  restoreItem(id: number): Promise<Item> {
+    return request<Item>(`/items/${id}/restore`, { method: "POST" });
+  },
+
+  addLog(itemId: number, input: CreateLogInput): Promise<Log> {
+    return request<Log>(`/items/${itemId}/logs`, {
+      method: "POST",
+      body: JSON.stringify(input),
+    });
+  },
+
+  submitReview(itemId: number, input: SubmitReviewInput): Promise<SubmitReviewResult> {
+    return request<SubmitReviewResult>(`/items/${itemId}/reviews`, {
+      method: "POST",
+      body: JSON.stringify(input),
+    });
+  },
+};
+
+export async function fetchExport(): Promise<ExportPayload> {
+  return request<ExportPayload>("/export");
+}
+
+export async function downloadExport(): Promise<void> {
+  const payload = await fetchExport();
+  const blob = new Blob([JSON.stringify(payload, null, 2)], {
+    type: "application/json",
+  });
+  const url = URL.createObjectURL(blob);
+  const anchor = document.createElement("a");
+  const stamp = new Date().toISOString().slice(0, 10);
+  anchor.href = url;
+  anchor.download = `pdca-export-${stamp}.json`;
+  document.body.appendChild(anchor);
+  anchor.click();
+  anchor.remove();
+  URL.revokeObjectURL(url);
+}

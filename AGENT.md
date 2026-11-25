@@ -1,0 +1,166 @@
+# PDCA 个人任务台 — 项目规格
+
+本文件是当前实现的唯一规格来源。与 README 冲突时以本文件为准；发现冲突先记录假设，再改文档。
+
+## 1. 产品边界
+
+- 纯个人空间：一个账号对应一个个人空间，不提供团队、邀请、成员角色或事项共享。
+- 不做评审实体：检查提交本身就是确认。达成看实际结果，未达成必须填完去向。
+- 单用户回路优先：Plan 定标准，Do 留记录，Check 判达成，Act 沉淀改进项。
+
+非目标：计费、权限矩阵、复杂报表、拖拽看板、消息推送、移动端原生 App、微服务、GraphQL、tRPC。
+
+## 2. 技术栈
+
+- Node.js 22+，TypeScript strict，npm workspaces
+- 后端：Hono + Drizzle ORM（pg 驱动）+ Zod
+- 数据库：PostgreSQL 18，`timestamptz` 存储，API 返回 Unix 毫秒
+- 前端：Vite + React + React Router + TanStack Query
+- 测试：Vitest（单元与集成）、Playwright（e2e）
+- 开发运行：tsx
+
+## 3. 数据与隔离
+
+Schema 边界：
+
+- `auth`：Better Auth 身份核心（user / session / account / verification）
+- `tenancy`：空间边界（organization / member），不启用 organization 插件，由领域代码直读
+- `app`：业务（items / logs / reviews / actions），`tenant_id` 指向 `tenancy.organization.id`，删除规则 `RESTRICT`
+
+`reviews` 关键字段：`achieved`、`evidence`（达成时的实际结果）、`gap`、`reason`、`nextAction`、`outcome`。
+
+数据库角色：
+
+- `pdca`：owner，仅迁移与运维
+- `pdca_app`：应用连接，受 RLS 约束
+- `pdca_auth`：BYPASSRLS，仅 `auth.ts` 使用
+
+隔离规则：
+
+- 业务表全部启用 RLS，策略为 `tenant_id = app.tenant_id` 或显式管理员标记
+- 每个请求在事务里设置 `app.tenant_id`；普通请求的管理员标记固定关闭
+- 平台管理员只在账号删除的计数与清理路径使用提权，不返回业务内容
+- 迁移账本在 `app._migrations`，SQL 手写，文件名与 `meta/_journal.json` 必须一致
+
+## 4. 状态机
+
+持久状态：`plan`（计划中）、`doing`（执行中）、`done`（已完成）；归档由 `archivedAt` 表示。
+
+合法流转：
+
+- `plan -> doing`：开始执行
+- `doing -> done`：检查达成
+- `doing -> doing`：未达成且选择 `continue`，更新截止时间
+- `doing -> 归档`：归档；未达成选择 `abandon` 或 `carryOver` 时同样归档
+
+规则：
+
+- 只有 `doing` 可提交检查；`plan`、`done`、归档事项一律拒绝
+- 达成必须提供 `evidence`（非空，≤2000 字），事项转 `done`
+- 未达成必须提供 `gap` 或 `reason` 至少一项，并选择 `continue` / `carryOver` / `abandon`
+- `continue` 必须给未来 `dueAt`；`carryOver` 必须给 1–5 条下一轮事项，原事项归档
+- `nextAction` 非空时同时生成一条改进项
+- `done` 是终态，不可编辑、不可归档；归档可恢复，恢复后回到归档前状态
+- 所有禁止动作在 service 层抛错，路由不重复判断；Zod 负责入参形状
+
+## 5. API
+
+统一前缀 `/api`。错误响应 `{ "error": { "code", "message" } }`。
+
+事项：
+
+- `GET /api/items`：筛选 `status`、`tag`、`due=today`、`archived`、`q`、`from`、`to`、`limit`、`cursor`；键集分页，返回 `{ items, nextCursor }`
+- `POST /api/items`、`GET/PATCH /api/items/:id`
+- `POST /api/items/:id/start|archive|restore`
+- `POST/GET /api/items/:id/logs`
+- `POST /api/items/:id/reviews`
+
+改进项：
+
+- `GET /api/actions?filter=open|converted|all`
+- `POST /api/actions/:id/convert`：只能转换一次，重复返回 409
+
+看板：
+
+- `GET /api/dashboard/stages`：四阶段计数
+- `GET /api/dashboard/execution`：执行板
+- `GET /api/dashboard/check-queue`：检查队列
+- `GET /api/dashboard/today`：逾期、今日到期、进行中
+- `GET /api/dashboard/closure`：本周闭环摘要
+- `GET /api/dashboard/weekly?week=YYYY-Www`：本周检查明细
+
+数据与账号：
+
+- `GET /api/export`、`GET /api/health`
+- 管理员接口：查看账号、创建账号（自动开通个人空间）、禁用/启用、重置密码、删除（计数与清理）
+
+## 6. 前端
+
+路由：
+
+- `/plan` 计划、`/do` 执行、`/check` 检查、`/act` 改进
+- `/today` 今日看板、`/items` 全部事项、`/items/:id` 详情
+- `/admin/users` 账号管理；`/actions` 与 `/weekly` 重定向到新路由
+
+组件：`PdcaRail`、`ClosureRail`、`ItemCard`、`ItemGroup`、`CreateItemForm`、`LogForm`、`QuickLog`、`ReviewForm`、`QueryState`。
+
+交互：
+
+- TanStack Query 管请求与缓存失效，失效范围集中在 `lib/cache.ts`
+- 检查表单：选达成显示“实际结果”；选未达成显示偏差/原因/去向
+- 表单错误就近展示；空状态给明确下一步；界面中文
+
+## 7. 目录
+
+    apps/server/src/
+      app.ts auth.ts bootstrap-admin.ts index.ts
+      db/pg/{schema,auth-schema,client,migrate-cli}.ts + migrations/
+      routes/{items,logs,reviews,actions,dashboard,data,admin}.ts
+      services/{item,review,action,stage,closure,weekly,week-stats,dashboard,export,user-admin}-service.ts
+      lib/{errors,validation,http,dto,pagination,session,env}.ts
+      test/{helpers,boundaries,rls}.ts
+    apps/web/src/
+      api/{client,auth}.ts
+      lib/{format,labels,cache,item-actions,auth}.tsx
+      components/  pages/
+    packages/shared/src/{types,time,index}.ts
+
+## 8. 质量门禁
+
+每轮交付前运行 `npm run verify`：
+
+- 类型检查（含 e2e）
+- 服务层覆盖率：行/语句/函数 ≥ 90%，分支 ≥ 80%
+- 构建
+- 护栏检查：单文件 ≤ 400 行；迁移账本一致；重复率 ≤ 1.3%
+
+另外：
+
+- `npm run test:e2e`：6 条主链路，需要本机 Chrome 与测试库
+- 覆盖率只统计 `apps/server/src/services/**`，不为 UI 追数字
+
+## 9. 部署与数据
+
+- 连接串在 `.env.local`：owner、应用、认证三个角色分开
+- 迁移用 `npm run db:migrate`，不在启动时自动跑 DDL
+- 默认监听 `127.0.0.1`；公网必须反向代理 + HTTPS + 访问控制
+- `GET /api/export` 导出当前空间 JSON；备份用 `pg_dump`
+- 不提交 `.env.local`
+
+## 10. 工作方式
+
+1. 先读本文件与 README，输出“已有 / 缺失 / 风险”。
+2. 需求先评审：给方案、代价与替代方案，得到确认后再动手，不擅自实现。
+3. 只做最小纵向切片，不顺手扩大使用面。
+4. 每完成一个切片跑 `npm run verify`；涉及交互再跑 e2e。
+5. 术语一个概念一个词：事项、执行中、检查、执行记录、工作台。
+6. 不新增实体、字段或接口，除非用户明确要求。
+7. 规格冲突以本文件为准，并把假设写回文档。
+
+## 11. 完成定义
+
+- 数据库与迁移已更新且账本一致
+- service 规则已实现，Zod 已接入
+- 前端可用，或明确说明本轮不涉及
+- `npm run verify` 与相关 e2e 通过
+- README 或本文件已同步

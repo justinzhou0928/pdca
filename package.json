@@ -1,0 +1,48 @@
+{
+  "name": "pdca",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "自托管、中文优先的个人 PDCA 任务管理工具",
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "scripts": {
+    "predev": "npm run build -w @pdca/shared",
+    "typecheck": "npm run typecheck --workspaces --if-present && npm run typecheck:e2e",
+    "typecheck:e2e": "tsc -p tsconfig.json --noEmit",
+    "pretest": "npm run build -w @pdca/shared",
+    "test": "npm run test --workspaces --if-present",
+    "test:coverage": "npm run test:coverage -w @pdca/server",
+    "guard": "node scripts/guard.mjs",
+    "verify": "npm run typecheck && npm run test:coverage && npm run build && npm run guard",
+    "pretest:e2e": "npm run build -w @pdca/shared",
+    "test:e2e": "playwright test",
+    "build": "npm run build -w @pdca/shared && npm run build -w @pdca/server && npm run build -w @pdca/web",
+    "dev": "concurrently -k -n server,web -c cyan,green \"npm run dev -w @pdca/server\" \"npm run dev -w @pdca/web\"",
+    "predev:server": "npm run build -w @pdca/shared",
+    "dev:server": "npm run dev -w @pdca/server",
+    "predev:web": "npm run build -w @pdca/shared",
+    "dev:web": "npm run dev -w @pdca/web",
+    "start": "npm run start -w @pdca/server",
+    "db:migrate": "npm run db:migrate -w @pdca/server",
+    "db:cleanup:test": "npm run db:cleanup:test -w @pdca/server"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "allowScripts": {
+    "esbuild@0.18.20": true,
+    "esbuild@0.19.12": true,
+    "esbuild@0.28.2": true,
+    "esbuild@0.21.5": true,
+    "esbuild@0.25.12": true
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.65.1",
+    "@types/node": "^22.10.2",
+    "concurrently": "^10.0.7",
+    "jscpd": "^5.4.3"
+  }
+}
