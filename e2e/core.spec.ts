@@ -1,5 +1,13 @@
 ﻿import { expect, test, type Page } from "@playwright/test";
 
+/** 端口被残留进程占用时，健康检查可能命中连着主库的旧服务；这里强制断言测试库，失败即停。 */
+test.beforeAll(async ({ request }) => {
+  const res = await request.get("http://127.0.0.1:3000/api/health");
+  expect(res.ok()).toBeTruthy();
+  const body = (await res.json()) as { database?: string };
+  expect(body.database, "e2e 必须跑在 pdca_test；若失败，先清理占用 3000 端口的残留进程").toBe("pdca_test");
+});
+
 /** 先登录（管理员个人租户），再跑业务流程。凭证由 playwright.config 从 .env.local 注入。 */
 async function login(page: Page): Promise<void> {
   const email = process.env.BOOTSTRAP_ADMIN_EMAIL;
@@ -121,10 +129,11 @@ test("管理员创建账号并自动开通个人租户", async ({ page }) => {
   const password = "E2e-pass-12345";
 
   await page.locator(".nav").getByRole("link", { name: "账号", exact: true }).click();
+  await page.getByRole("button", { name: "创建账号" }).click();
   await page.getByLabel("姓名").fill("E2E 新用户");
   await page.getByLabel("邮箱").fill(email);
   await page.getByLabel(/初始密码/).fill(password);
-  await page.getByRole("button", { name: "创建账号" }).click();
+  await page.getByRole("button", { name: "确认创建" }).click();
   await expect(page.getByText(new RegExp(`已创建 ${email}`))).toBeVisible();
 
   await page.getByRole("button", { name: "退出" }).click();
@@ -145,10 +154,11 @@ test("管理员重置密码、禁用并删除账号", async ({ page }) => {
 
   await login(page);
   await page.locator(".nav").getByRole("link", { name: "账号", exact: true }).click();
+  await page.getByRole("button", { name: "创建账号" }).click();
   await page.getByLabel("姓名").fill("E2E 待管理用户");
   await page.getByLabel("邮箱").fill(email);
   await page.getByLabel(/初始密码/).fill(initialPassword);
-  await page.getByRole("button", { name: "创建账号" }).click();
+  await page.getByRole("button", { name: "确认创建" }).click();
   await expect(page.getByText(new RegExp(`已创建 ${email}`))).toBeVisible();
 
   await page.getByLabel("搜索账号").fill(email);
@@ -176,8 +186,9 @@ test("管理员重置密码、禁用并删除账号", async ({ page }) => {
   await page.locator(".nav").getByRole("link", { name: "账号", exact: true }).click();
   await page.getByLabel("搜索账号").fill(email);
 
-  page.once("dialog", (dialog) => void dialog.accept("E2E 禁用"));
   await page.locator(".row", { hasText: email }).getByRole("button", { name: "禁用" }).click();
+  await page.getByLabel("禁用原因（可留空）").fill("E2E 禁用");
+  await page.getByRole("button", { name: "确认禁用" }).click();
   await expect(page.getByText("已禁用", { exact: true })).toBeVisible();
 
   await page.locator(".row", { hasText: email }).getByRole("button", { name: "删除" }).click();

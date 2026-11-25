@@ -31,7 +31,11 @@ export function createApp(deps: AppDeps): Hono<AppEnv> {
 
   const api = new Hono<AppEnv>();
 
-  api.get("/health", (c) => c.json({ status: "ok", time: Date.now() }));
+  // 暴露当前库名：e2e 用它断言跑在测试库上，防止残留进程占用端口时误写主库。
+  api.get("/health", async (c) => {
+    const result = await deps.pool.query<{ name: string }>("select current_database() as name");
+    return c.json({ status: "ok", time: Date.now(), database: result.rows[0]?.name ?? null });
+  });
 
   api.use("*", async (c, next) => {
     const user = await getSession(c.req.raw.headers);

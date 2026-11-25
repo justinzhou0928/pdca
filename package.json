@@ -27,6 +27,7 @@
     "dev:web": "npm run dev -w @pdca/web",
     "start": "npm run start -w @pdca/server",
     "db:migrate": "npm run db:migrate -w @pdca/server",
+    "db:bootstrap-admin": "npm run db:bootstrap-admin -w @pdca/server",
     "db:cleanup:test": "npm run db:cleanup:test -w @pdca/server"
   },
   "engines": {

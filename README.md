@@ -15,9 +15,12 @@
 
 ```
 pdca/
-├── AGENT.md
+├── AGENT.md                   # 项目规格（唯一规格来源）
 ├── README.md
+├── docs/DEPLOY.md             # 部署手册（Linux + systemd + nginx）
 ├── playwright.config.ts
+├── scripts/guard.mjs            # 质量护栏（行数/重复率/迁移账本）
+├── .gitea/workflows/verify.yml  # CI
 ├── tsconfig.json                # e2e 与 Playwright 配置的类型检查
 ├── tsconfig.base.json           # 各 workspace 共用的编译选项
 ├── e2e/

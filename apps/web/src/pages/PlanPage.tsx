@@ -43,7 +43,7 @@ export function PlanPage() {
       <header>
         <h1 className="page__title">P · 计划</h1>
         <p className="page__note">
-          这一步只做一件事：把要做的事写清楚。标题、预期结果、截止时间、优先级，缺一个都会让后面两步失焦。
+          这一步只做一件事：先写下标题。预期结果、截止时间、优先级在「补充细节」里补，缺了会让后面两步失焦。
         </p>
       </header>
 
