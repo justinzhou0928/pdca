@@ -1,0 +1,308 @@
+# 部署手册（Linux 单机 + systemd + nginx）
+
+目标形态：
+
+    浏览器 → nginx :80/:443 → Node 127.0.0.1:3000 → PostgreSQL
+
+- 前端静态文件由 nginx 直接返回。
+- `/api` 反向代理给 Node。
+- Node 由 systemd 托管，开机自启。
+- 后端只监听 `127.0.0.1`，因此 nginx 必须与 Node 在同一台机器。
+
+文中占位符：`<DOMAIN>` 站点域名，`<SERVER_IP>` 服务器地址，`<REPO>` 仓库地址，`<USER>` 运行用户。
+
+## 1. 前置条件
+
+- Ubuntu 22.04 / 24.04（其他发行版命令自行对应）
+- Node.js 22+
+- nginx
+- 能访问 PostgreSQL（远程或本机）
+- 域名（仅 HTTPS 需要）
+
+安装 Node 22：
+
+```bash
+curl -fsSL https://deb.nodesource.com/setup_22.x | sudo -E bash -
+sudo apt install -y nodejs nginx
+node -v   # 应为 v22.x
+```
+
+## 2. 创建运行用户与目录
+
+```bash
+sudo adduser --system --group --home /opt/pdca pdca
+sudo mkdir -p /opt/pdca
+sudo chown -R pdca:pdca /opt/pdca
+```
+
+## 3. 获取代码并构建
+
+```bash
+sudo -u pdca -H bash -lc 'git clone <REPO> /opt/pdca'
+sudo -u pdca -H bash -lc 'cd /opt/pdca && npm ci'
+sudo -u pdca -H bash -lc 'cd /opt/pdca && npm run build'
+```
+
+构建产物：
+
+- `apps/web/dist/`：前端静态文件
+- `apps/server/dist/index.js`：后端入口
+
+## 4. 配置 `.env.local`
+
+```bash
+sudo -u pdca -H nano /opt/pdca/.env.local
+sudo chmod 600 /opt/pdca/.env.local
+```
+
+远程数据库版本：
+
+```dotenv
+DATABASE_URL=postgresql://pdca:<密码>@10.53.52.10:5432/pdca?options=-c%20timezone%3DAsia%2FShanghai
+APP_DATABASE_URL=postgresql://pdca_app:<密码>@10.53.52.10:5432/pdca?options=-c%20timezone%3DAsia%2FShanghai
+AUTH_DATABASE_URL=postgresql://pdca_auth:<密码>@10.53.52.10:5432/pdca?options=-c%20timezone%3DAsia%2FShanghai
+
+BETTER_AUTH_SECRET=<至少 32 位随机串>
+BETTER_AUTH_URL=https://<DOMAIN>
+
+BOOTSTRAP_ADMIN_EMAIL=admin@pdca.local
+BOOTSTRAP_ADMIN_PASSWORD=<首次建号密码>
+```
+
+说明：
+
+- `DATABASE_URL` 是 owner，只给迁移用；运行时只用下面两个。
+- `APP_DATABASE_URL` 必须是 `pdca_app`，用 owner 会让 RLS 失效。
+- `AUTH_DATABASE_URL` 必须是 `pdca_auth`，它需要 BYPASSRLS。
+- 密码含 `#` 或空格时，`EnvironmentFile` 解析会出问题，改用不含这些字符的密码。
+- 测试库连接串只在跑测试时需要，生产机可以不配。
+
+## 5. 数据库准备
+
+### 5.1 使用已有远程库
+
+确认目标库已存在，且三个角色可用。然后在应用机上执行迁移（见第 6 节）。若角色还没建，在数据库主机上执行 5.2 的建角色语句。
+
+### 5.2 数据库在本机
+
+安装 PostgreSQL 18（使用 PGDG 源）：
+
+```bash
+sudo apt install -y postgresql-common
+sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh
+sudo apt install -y postgresql-18
+```
+
+然后建角色与库：
+
+```bash
+sudo -u postgres psql <<'SQL'
+create role pdca login superuser password '<owner密码>';
+create role pdca_app login nosuperuser nobypassrls password '<app密码>';
+create role pdca_auth login nosuperuser bypassrls password '<auth密码>';
+create database pdca owner pdca;
+create database pdca_test owner pdca;
+SQL
+```
+
+把 `.env.local` 里的主机改为 `127.0.0.1`。防火墙不要放行 5432。
+
+## 6. 迁移与首个管理员
+
+```bash
+cd /opt/pdca
+sudo -u pdca -H bash -lc 'cd /opt/pdca && npm run db:migrate'
+sudo -u pdca -H bash -lc 'cd /opt/pdca && npm run db:bootstrap-admin -w @pdca/server'
+```
+
+- 第一条创建 `app` / `tenancy` / `auth` 三个 schema、全部表与 RLS 策略，并给应用角色授权。
+- 第二条创建首个管理员与个人空间；密码取自 `.env.local`。
+
+## 7. 登录来源配置
+
+Better Auth 会自动信任 `BETTER_AUTH_URL` 的 origin，同时代码已内置信任本地开发地址（`127.0.0.1` 与 `localhost` 的 5173 / 3000 端口）。因此只要第 4 节的 `BETTER_AUTH_URL` 与浏览器地址完全一致（协议 + 主机 + 端口，结尾不加 `/`），登录就能通过，无需改代码。
+
+站点有多个访问地址（例如 IP 与域名并用）时，不必改代码，在 `.env.local` 追加 `EXTRA_TRUSTED_ORIGINS`（逗号分隔）即可：
+
+```dotenv
+EXTRA_TRUSTED_ORIGINS=http://<SERVER_IP>,https://<DOMAIN>
+```
+
+然后重启：
+
+```bash
+sudo systemctl restart pdca
+```
+
+## 8. systemd 托管
+
+创建 `/etc/systemd/system/pdca.service`：
+
+```ini
+[Unit]
+Description=PDCA personal task board
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=pdca
+Group=pdca
+WorkingDirectory=/opt/pdca
+EnvironmentFile=/opt/pdca/.env.local
+Environment=NODE_ENV=production
+ExecStart=/usr/bin/node /opt/pdca/apps/server/dist/index.js
+Restart=always
+RestartSec=3
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=full
+ProtectHome=true
+
+[Install]
+WantedBy=multi-user.target
+```
+
+启动：
+
+```bash
+sudo systemctl daemon-reload
+sudo systemctl enable --now pdca
+sudo systemctl status pdca
+curl http://127.0.0.1:3000/api/health
+```
+
+看到 `{"status":"ok"}` 再继续。若失败：
+
+```bash
+sudo journalctl -u pdca -n 100 --no-pager
+```
+
+## 9. nginx 反向代理
+
+创建 `/etc/nginx/conf.d/pdca.conf`：
+
+```nginx
+server {
+    listen 80;
+    server_name <DOMAIN> <SERVER_IP>;
+
+    root /opt/pdca/apps/web/dist;
+    index index.html;
+    charset utf-8;
+
+    location / {
+        try_files $uri $uri/ /index.html;
+    }
+
+    location /api/ {
+        proxy_pass http://127.0.0.1:3000;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_read_timeout 60s;
+    }
+
+    location = /index.html {
+        add_header Cache-Control "no-store";
+    }
+
+    location ~* \.(js|css|png|svg|woff2)$ {
+        expires 7d;
+        add_header Cache-Control "public";
+    }
+}
+```
+
+检查并重载：
+
+```bash
+sudo nginx -t
+sudo systemctl reload nginx
+sudo chmod o+x /opt/pdca /opt/pdca/apps /opt/pdca/apps/web
+sudo chmod -R o+rX /opt/pdca/apps/web/dist
+```
+
+## 10. HTTPS
+
+```bash
+sudo apt install -y certbot python3-certbot-nginx
+sudo certbot --nginx -d <DOMAIN>
+```
+
+证书自动续期由 certbot 的 timer 负责。完成后：
+
+1. `.env.local` 的 `BETTER_AUTH_URL` 改为 `https://<DOMAIN>`。
+2. `sudo systemctl restart pdca`。
+3. 确认 `X-Forwarded-Proto` 已透传，否则 Cookie 可能不带 `secure`。
+
+## 11. 验收清单
+
+1. `curl https://<DOMAIN>/api/health` 返回 200。
+2. 浏览器打开站点，出现登录页。
+3. 用管理员账号登录成功，刷新后仍保持登录。
+4. 创建一条事项，出现在计划页。
+5. 开始执行、写一条执行记录。
+6. 提交未达成检查，必须填偏差或原因与去向，缺项被拒。
+7. 提交达成检查，必须填实际结果，成功后事项变已完成。
+8. 用另一个账号登录，看不到第一个账号的事项。
+9. 重启机器后，`systemctl status pdca` 仍为 running。
+
+## 12. 日常升级
+
+```bash
+cd /opt/pdca
+sudo -u pdca -H bash -lc 'pg_dump -Fc -h 10.53.52.10 -U pdca -W pdca > /var/backups/pdca-$(date +%F).dump'
+
+sudo systemctl stop pdca
+sudo -u pdca -H bash -lc 'cd /opt/pdca && git pull'
+sudo -u pdca -H bash -lc 'cd /opt/pdca && npm ci'
+sudo -u pdca -H bash -lc 'cd /opt/pdca && npm run build'
+sudo -u pdca -H bash -lc 'cd /opt/pdca && npm run db:migrate'
+sudo systemctl start pdca
+curl http://127.0.0.1:3000/api/health
+```
+
+回滚：
+
+```bash
+cd /opt/pdca
+sudo -u pdca -H bash -lc 'cd /opt/pdca && git checkout <上一个版本> && npm ci && npm run build'
+sudo systemctl restart pdca
+# 数据库结构变更需用备份恢复
+```
+
+## 13. 备份与恢复
+
+每日备份（放在 root 的 crontab 或独立备份机）：
+
+```bash
+pg_dump -Fc -h 10.53.52.10 -U pdca pdca > /var/backups/pdca-$(date +%F).dump
+```
+
+恢复：
+
+```bash
+pg_restore -h 10.53.52.10 -U pdca -d pdca --clean --if-exists /var/backups/pdca-2026-11-25.dump
+```
+
+备份不要只留在同一台机器上，单机部署时这是唯一的数据保险。
+
+## 14. 故障排查
+
+1. 502 Bad Gateway：`systemctl status pdca`，再看 `journalctl -u pdca -n 100`。
+2. 登录报 origin / 403：实际访问地址未被信任。确认 `BETTER_AUTH_URL` 与浏览器地址一致，或在 `.env.local` 用 `EXTRA_TRUSTED_ORIGINS` 补充该地址（见第 7 节）。
+3. 登录 500：`AUTH_DATABASE_URL` 缺失，或 `pdca_auth` 没有 BYPASSRLS。
+4. 有数据但页面为空：`APP_DATABASE_URL` 误用了 owner 或认证角色，检查用户名。
+5. 端口被占用：`ss -ltnp | grep 3000`，结束旧进程后 `systemctl restart pdca`。
+6. 时间显示不对：连接串缺少 `options=-c timezone=Asia/Shanghai`。
+7. 日志报 `Rate limiting could not determine a client IP`：代码已信任回环代理并从 `X-Forwarded-For` 解析真实 IP（`advanced.ipAddress`），先确认 nginx 转发了 `X-Forwarded-For` / `X-Real-IP`（见第 9 节）；前面还有公司网关时，限流按最近一层不可信出口 IP 计桶，属预期。
+
+## 15. 已知限制
+
+- 后端监听地址硬编码为 `127.0.0.1`，反向代理必须同机。
+- 单进程运行，不支持多实例水平扩展；个人使用足够。
+- 后端不提供静态文件服务，必须由 nginx 托管 `apps/web/dist`。
+- `BETTER_AUTH_URL` 必须与访问地址一致；多地址场景才需要扩展 `trustedOrigins`，见第 7 节。

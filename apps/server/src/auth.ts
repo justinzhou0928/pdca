@@ -52,6 +52,15 @@ export async function ensurePersonalOrganization(userId: string): Promise<string
   });
 }
 
+// 信任来源：BETTER_AUTH_URL 自身 + 本地开发地址。
+// 127.0.0.1 与 localhost 是同一台机器的两种写法，都要信任，
+// 否则浏览器用 localhost 打开时登录 POST 会被 403 INVALID_ORIGIN 拒绝。
+// 多地址部署（IP / 域名并用）用 EXTRA_TRUSTED_ORIGINS（逗号分隔）扩展，不必改代码。
+const extraTrustedOrigins = (process.env.EXTRA_TRUSTED_ORIGINS ?? "")
+  .split(",")
+  .map((origin) => origin.trim())
+  .filter(Boolean);
+
 export const auth = betterAuth({
   database: drizzleAdapter(db, { provider: "pg", schema }),
   emailAndPassword: {
@@ -77,5 +86,22 @@ export const auth = betterAuth({
   // 纯个人空间：不启用组织/邀请插件，避免暴露团队相关接口。
   // organization / member 表仍作为租户边界由领域代码直接读写。
   plugins: [admin()],
-  trustedOrigins: ["http://127.0.0.1:5173", "http://127.0.0.1:3000"],
+  // 生产环境限流按客户端 IP 计桶。Node 只监听 127.0.0.1，前面是同机 nginx，
+  // 因此信任回环代理：从 XFF 链右侧跳过 127.0.0.1 取真实客户端 IP，
+  // 多跳代理（公司网关）场景也能解析；不配这项时多值 XFF 会被判不可信，
+  // 限流退化为全站共享桶（登录 3 次/10 秒所有人共用）。
+  advanced: {
+    ipAddress: {
+      ipAddressHeaders: ["x-forwarded-for", "x-real-ip"],
+      trustedProxies: ["127.0.0.1/32", "::1/128"],
+    },
+  },
+  trustedOrigins: [
+    process.env.BETTER_AUTH_URL ?? "http://127.0.0.1:3000",
+    "http://127.0.0.1:5173",
+    "http://localhost:5173",
+    "http://127.0.0.1:3000",
+    "http://localhost:3000",
+    ...extraTrustedOrigins,
+  ],
 });

@@ -141,6 +141,7 @@ Schema 边界：
 
 ## 9. 部署与数据
 
+- 部署手册见 `docs/DEPLOY.md`（Linux 单机 + systemd + nginx）
 - 连接串在 `.env.local`：owner、应用、认证三个角色分开
 - 迁移用 `npm run db:migrate`，不在启动时自动跑 DDL
 - 默认监听 `127.0.0.1`；公网必须反向代理 + HTTPS + 访问控制

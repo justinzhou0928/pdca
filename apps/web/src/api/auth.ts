@@ -27,13 +27,19 @@ async function authFetch<T>(
 
   const record = payload as Record<string, unknown> | null;
   const err = record?.error as { message?: string } | undefined;
+  // Better Auth 的错误是扁平结构 { message, code }，不是 { error: {...} }
+  const flat = record as { message?: string; code?: string } | null;
 
   if (!res.ok) {
+    let message = err?.message ?? flat?.message ?? `认证服务返回 ${res.status}`;
+    if (flat?.code === "INVALID_ORIGIN") {
+      message = "当前访问地址未被服务端信任，请改用正确地址访问，或联系管理员将该地址加入信任列表";
+    }
     return {
       ok: false,
       status: res.status,
       data: null,
-      message: err?.message ?? `认证服务返回 ${res.status}`,
+      message,
     };
   }
 

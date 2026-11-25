@@ -17,6 +17,7 @@ npm-debug.log*
 dom-*.html
 shots/
 .agent/shots*/
+.agent/audit*.json
 test-results/
 playwright-report/
 blob-report/
