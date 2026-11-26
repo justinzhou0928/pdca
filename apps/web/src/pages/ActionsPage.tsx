@@ -89,8 +89,8 @@ export function ActionsPage() {
       ) : visible.length === 0 ? (
         <p className="section__empty">
           {tab === "open"
-            ? "没有待转化的改进项。提交检查时填写“下一步”即可生成。"
-            : "还没有改进项被转为事项。"}
+            ? "暂无待转化的改进项。在检查中填写“下一步”即可生成。"
+            : "暂无已转化的改进项。"}
         </p>
       ) : (
         <div className="action-lines">

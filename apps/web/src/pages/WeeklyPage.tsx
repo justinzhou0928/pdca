@@ -64,7 +64,7 @@ export function WeeklyPage() {
         </header>
 
         {data.reviews.length === 0 ? (
-          <p className="section__empty">本周还没有检查。先做，再回来看。</p>
+          <p className="section__empty">本周暂无检查记录。</p>
         ) : (
           <div className="review-list">
             {data.reviews.map((entry) => (
@@ -125,8 +125,7 @@ export function WeeklyPage() {
 
       {data.openActions > 0 && (
         <p className="weekly-foot">
-          还有 {data.openActions} 条改进项没有转成事项，
-          <Link to="/act">去处理</Link>。
+          还有 {data.openActions} 条改进项尚未转化为事项，<Link to="/act">前往处理</Link>。
         </p>
       )}
     </div>

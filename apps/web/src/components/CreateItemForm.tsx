@@ -70,12 +70,12 @@ export function CreateItemForm() {
           className="composer__input"
           value={title}
           onChange={(event) => setTitle(event.target.value)}
-          placeholder="写下一件要做的事"
+          placeholder="输入事项标题"
           aria-label="事项标题"
           autoComplete="off"
         />
         <button type="submit" className="btn btn--solid composer__submit" disabled={mutation.isPending}>
-          {mutation.isPending ? "记入中" : "记入"}
+          {mutation.isPending ? "添加中" : "添加"}
         </button>
       </div>
 
@@ -102,7 +102,7 @@ export function CreateItemForm() {
               id="new-goal"
               value={goal}
               onChange={(event) => setGoal(event.target.value)}
-              placeholder="做到什么程度算完成"
+              placeholder="完成标准（可选）"
               autoComplete="off"
             />
           </div>

@@ -23,7 +23,7 @@ export function ItemCard({
 
   return (
     <article className="row">
-      <div>
+      <div className="row__body">
         <Link to={`/items/${item.id}`} className="row__title">
           {item.title}
         </Link>

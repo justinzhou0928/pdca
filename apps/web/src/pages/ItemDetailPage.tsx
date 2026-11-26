@@ -2,12 +2,18 @@ import { useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "../api/client";
+import { CycleSteps } from "../components/CycleSteps";
 import { LogForm } from "../components/LogForm";
 import { ReviewForm } from "../components/ReviewForm";
 import { formatDue, formatMinutes, formatTime } from "../lib/format";
 import { OUTCOME_TEXT, PRIORITY_TEXT, STATUS_TEXT } from "../lib/labels";
 import { useItemActions } from "../lib/item-actions";
 
+/**
+ * 任务详情 = 一个任务的完整戴明环。
+ * 顶部循环进度条定位当前步,下面 P 预期 / D 记录 / C 检查 / A 改进四段依次展开,
+ * 当前段高亮。不再用左右分栏把同一个任务切碎。
+ */
 export function ItemDetailPage() {
   const params = useParams<{ id: string }>();
   const itemId = Number(params.id ?? "");
@@ -30,9 +36,7 @@ export function ItemDetailPage() {
     return (
       <div className="page">
         <p className="state-text">事项不存在。</p>
-        <Link to="/" className="back">
-          返回今日
-        </Link>
+        <Link to="/" className="back">返回今日</Link>
       </div>
     );
   }
@@ -49,9 +53,7 @@ export function ItemDetailPage() {
     return (
       <div className="page">
         <p className="state-text">{detail.error.message}</p>
-        <Link to="/" className="back">
-          返回今日
-        </Link>
+        <Link to="/" className="back">返回今日</Link>
       </div>
     );
   }
@@ -59,20 +61,31 @@ export function ItemDetailPage() {
   const item = detail.data;
   const due = formatDue(item.dueAt);
   const archived = item.archivedAt !== null;
+  const hasOpenAction = item.actions.some((action) => action.convertedToItemId === null);
+  const current = archived
+    ? -1
+    : item.status === "plan"
+      ? 0
+      : item.status === "doing"
+        ? 1
+        : hasOpenAction
+          ? 3
+          : 2;
 
   const reviewDisabledHint = archived
     ? "已归档事项不可检查。"
     : item.status === "plan"
-      ? "先开始执行，再来检查。"
+      ? "需先开始执行，再提交检查。"
       : item.status === "done"
-        ? "事项已完成，无需再次检查。"
+        ? "事项已完成,无需再次检查。"
         : undefined;
 
+  const sectionClass = (index: number): string =>
+    index === current ? "cycle-section cycle-section--on" : "cycle-section";
+
   return (
-    <div className="page">
-      <Link to="/" className="back">
-        ← 今日
-      </Link>
+    <div className="page page--detail">
+      <Link to="/" className="back">← 今日</Link>
 
       <header className="item-head">
         <h1 className="item-head__title">{item.title}</h1>
@@ -84,8 +97,7 @@ export function ItemDetailPage() {
           <span className="mono">创建于 {formatTime(item.createdAt)}</span>
           {item.carriedFromItemId !== null && (
             <span className="mono">
-              承接自{" "}
-              <Link to={`/items/${item.carriedFromItemId}`}>#{item.carriedFromItemId}</Link>
+              承接自 <Link to={`/items/${item.carriedFromItemId}`}>#{item.carriedFromItemId}</Link>
             </span>
           )}
           {item.tags.length > 0 && (
@@ -93,13 +105,6 @@ export function ItemDetailPage() {
           )}
           {archived && <span>已归档</span>}
         </div>
-
-        {item.goal && (
-          <div className="goal">
-            <span className="goal__label">预期结果</span>
-            <p>{item.goal}</p>
-          </div>
-        )}
 
         <div className="item-head__actions">
           {item.status === "plan" && !archived && (
@@ -112,7 +117,6 @@ export function ItemDetailPage() {
               {startMutation.isPending ? "启动中" : "开始执行"}
             </button>
           )}
-
           {!archived && item.status !== "done" && (
             <button
               type="button"
@@ -123,7 +127,6 @@ export function ItemDetailPage() {
               {archiveMutation.isPending ? "归档中" : "归档"}
             </button>
           )}
-
           {archived && (
             <button
               type="button"
@@ -139,31 +142,41 @@ export function ItemDetailPage() {
         {actionError && <p className="error">{actionError}</p>}
       </header>
 
-      <div className="split">
-        <section className="split__col">
-          <div className="block-head">
-            <h2 className="block-head__title">执行记录</h2>
-            <span className="block-head__count">
-              {String(item.logs.length).padStart(2, "0")}
-            </span>
-          </div>
+      <CycleSteps current={current} />
 
+      <section className={sectionClass(0)}>
+        <header className="cycle-section__head">
+          <span className="cycle-section__letter">P</span>
+          <h2 className="cycle-section__title">预期结果</h2>
+        </header>
+        <div className="cycle-section__body">
+          {item.goal ? (
+            <p className="goal-text">{item.goal}</p>
+          ) : (
+            <p className="section__empty">未填写预期结果。建议在计划阶段明确完成标准，便于检查时对照。</p>
+          )}
+        </div>
+      </section>
+
+      <section className={sectionClass(1)}>
+        <header className="cycle-section__head">
+          <span className="cycle-section__letter">D</span>
+          <h2 className="cycle-section__title">执行记录</h2>
+          <span className="cycle-section__count">{String(item.logs.length).padStart(2, "0")}</span>
+        </header>
+        <div className="cycle-section__body">
           {archived ? (
-            <p className="section__empty">已归档，执行记录已封存。</p>
+            <p className="section__empty">已归档,执行记录已封存。</p>
           ) : item.status === "doing" ? (
             <LogForm itemId={item.id} />
           ) : item.status === "plan" ? (
-            <p className="section__empty">先开始执行，才能记录执行记录。</p>
+            <p className="section__empty">事项开始执行后方可添加执行记录。</p>
           ) : (
-            <p className="section__empty">事项已完成，执行记录已封存。</p>
+            <p className="section__empty">事项已完成,执行记录已封存。</p>
           )}
 
-          {item.logs.length === 0 ? (
-            !archived && item.status !== "done" ? (
-              <p className="section__empty">还没有执行记录。</p>
-            ) : null
-          ) : (
-            <div>
+          {item.logs.length > 0 && (
+            <div className="log-list">
               {item.logs.map((log) => (
                 <article key={log.id} className="log-entry">
                   <time className="log-entry__time">{formatTime(log.createdAt)}</time>
@@ -175,16 +188,19 @@ export function ItemDetailPage() {
               ))}
             </div>
           )}
-        </section>
+        </div>
+      </section>
 
-        <section className="split__col">
-          <div className="block-head">
-            <h2 className="block-head__title">检查</h2>
-            <span className="block-head__count">
-              {String(item.reviews.length).padStart(2, "0")}
-            </span>
-          </div>
-
+      <section className={sectionClass(2)}>
+        <header className="cycle-section__head">
+          <span className="cycle-section__letter">C</span>
+          <h2 className="cycle-section__title">检查</h2>
+          {due.overdue && item.status === "doing" && !archived && (
+            <span className="flag">已逾期，待检查</span>
+          )}
+          <span className="cycle-section__count">{String(item.reviews.length).padStart(2, "0")}</span>
+        </header>
+        <div className="cycle-section__body">
           <ReviewForm
             item={item}
             disabled={reviewDisabledHint !== undefined}
@@ -212,58 +228,38 @@ export function ItemDetailPage() {
                     </span>
                     <time className="review-entry__time">{formatTime(review.createdAt)}</time>
                   </header>
-                  {review.gap && (
-                    <p>
-                      <strong>偏差：</strong>
-                      {review.gap}
-                    </p>
-                  )}
-                  {review.evidence && (
-                    <p>
-                      <strong>实际结果：</strong>
-                      {review.evidence}
-                    </p>
-                  )}
-                  {review.reason && (
-                    <p>
-                      <strong>原因：</strong>
-                      {review.reason}
-                    </p>
-                  )}
-                  {review.nextAction && (
-                    <p>
-                      <strong>下一步：</strong>
-                      {review.nextAction}
-                    </p>
-                  )}
+                  {review.gap && (<p><strong>偏差：</strong>{review.gap}</p>)}
+                  {review.evidence && (<p><strong>实际结果：</strong>{review.evidence}</p>)}
+                  {review.reason && (<p><strong>原因：</strong>{review.reason}</p>)}
+                  {review.nextAction && (<p><strong>下一步：</strong>{review.nextAction}</p>)}
                 </article>
               ))}
             </div>
           )}
+        </div>
+      </section>
 
-        </section>
-      </div>
-
-      {item.actions.length > 0 && (
-        <section className="action-section">
-          <div className="block-head">
-            <h2 className="block-head__title">改进项</h2>
-            <span className="block-head__count">
-              {String(item.actions.length).padStart(2, "0")}
-            </span>
-          </div>
-          <div>
-            {item.actions.map((action) => (
+      <section className={sectionClass(3)}>
+        <header className="cycle-section__head">
+          <span className="cycle-section__letter">A</span>
+          <h2 className="cycle-section__title">改进项</h2>
+          <span className="cycle-section__count">{String(item.actions.length).padStart(2, "0")}</span>
+        </header>
+        <div className="cycle-section__body">
+          {item.actions.length === 0 ? (
+            <p className="section__empty">检查中填写的下一步将汇总为改进项，可转为新事项。</p>
+          ) : (
+            item.actions.map((action) => (
               <div key={action.id} className="action-row">
                 <span>{action.content}</span>
                 <span className="action-row__state">
                   {action.convertedToItemId === null ? "待转换" : "已转为事项"}
                 </span>
               </div>
-            ))}
-          </div>
-        </section>
-      )}
+            ))
+          )}
+        </div>
+      </section>
     </div>
   );
 }

@@ -61,18 +61,20 @@ export function ClosureRail() {
         </div>
       </div>
 
-      <p className="closure-rate">本周达成率 {achievement}</p>
+      <p className="closure-rate">
+        本周达成率 {achievement} · <Link to="/weekly">明细</Link>
+      </p>
 
       <section className="rail-block">
         <header className="rail-block__head">
-          <h3 className="rail-block__title">C 缺记录或已逾期</h3>
+          <h3 className="rail-block__title">逾期或缺少记录</h3>
           <span className="rail-block__count">
             {String(data.needsCloseCount).padStart(2, "0")}
           </span>
         </header>
 
         {data.needsClose.length === 0 ? (
-          <p className="rail-block__empty">执行中的事项都已检查或有记录。</p>
+          <p className="rail-block__empty">执行中事项均已检查或有执行记录。</p>
         ) : (
           data.needsClose.map((entry) => (
             <Link
@@ -117,7 +119,7 @@ export function ClosureRail() {
         )}
       </section>
 
-      <p className="rail__note">检查里写下的下一步，会沉淀到这里，成为下一轮计划的来源。</p>
+      <p className="rail__note">检查中记录的下一步在此汇总，可转为新事项。</p>
     </aside>
   );
 }

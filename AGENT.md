@@ -7,6 +7,7 @@
 - 纯个人空间：一个账号对应一个个人空间，不提供团队、邀请、成员角色或事项共享。
 - 不做评审实体：检查提交本身就是确认。达成看实际结果，未达成必须填完去向。
 - 单用户回路优先：Plan 定标准，Do 留记录，Check 判达成，Act 沉淀改进项。
+- 任务中心 IA：一个事项自带 P→D→C→A 完整循环；阶段是事项列表的透镜而非独立页面；改进池是跨任务的外环。
 
 非目标：计费、权限矩阵、复杂报表、拖拽看板、消息推送、移动端原生 App、微服务、GraphQL、tRPC。
 
@@ -86,7 +87,7 @@ Schema 边界：
 
 - `GET /api/dashboard/stages`：四阶段计数
 - `GET /api/dashboard/execution`：执行板
-- `GET /api/dashboard/check-queue`：检查队列
+- `GET /api/dashboard/check-queue`：检查队列，只收「今天到期」或「已逾期」的执行中事项（提前完成走详情页检查）
 - `GET /api/dashboard/today`：逾期、今日到期、进行中
 - `GET /api/dashboard/closure`：本周闭环摘要
 - `GET /api/dashboard/weekly?week=YYYY-Www`：本周检查明细
@@ -100,11 +101,12 @@ Schema 边界：
 
 路由：
 
-- `/plan` 计划、`/do` 执行、`/check` 检查、`/act` 改进
-- `/today` 今日看板、`/items` 全部事项、`/items/:id` 详情
-- `/admin/users` 账号管理；`/actions` 与 `/weekly` 重定向到新路由
+- `/today` 今日驾驶舱（默认首页）：逾期 / 该检查了 / 今日到期 / 执行中 + 快速新增
+- `/items` 唯一事项列表，`?stage=plan|doing|check|done|archived` 阶段透镜；`/items/:id` 详情（四段循环）
+- `/act` 改进池（跨任务外环）；`/weekly` 本周回顾；`/admin/users` 账号管理
+- `/plan`、`/do`、`/check` 重定向到 `/items` 对应透镜；`/actions` 重定向到 `/act`
 
-组件：`PdcaRail`、`WheelMark`、`ClosureRail`、`ItemCard`、`ItemGroup`、`CreateItemForm`、`LogForm`、`ReviewForm`、`QueryState`。
+组件：`PdcaRail`、`WheelMark`、`CycleSteps`、`ClosureRail`、`ItemCard`、`ItemGroup`、`CreateItemForm`、`LogForm`、`ReviewForm`、`QueryState`。
 
 视觉：设计 token 集中在 `index.css` 的 `:root`（冷灰面 + 松绿主色，四阶段色 P蓝/D绿/C金/A砖红），圆角 8/12/16、两级阴影、8pt 间距；暗色主题由 `prefers-color-scheme` 自动切换；状态用带圆点的胶囊而非竖色线；`WheelMark` 四轮环为全站唯一标志性元素（阶段切换时拨动 90°）；动效均遵循 `prefers-reduced-motion`。评审记录见 `docs/DESIGN-V2.md` 与 `docs/design-audit/`。
 
@@ -112,7 +114,9 @@ Schema 边界：
 
 - TanStack Query 管请求与缓存失效，失效范围集中在 `lib/cache.ts`
 - 检查表单：选达成显示“实际结果”；选未达成显示偏差/原因/去向
-- 执行记录统一在事项详情页填写（含执行时间与用时）；Do 页整行可点进入详情（标题是真链接，铺满整行的点击层），列表不内嵌输入、也不额外放入口按钮
+- 任务中心：P·D·C 不再是独立页面，而是事项列表的阶段透镜；详情页按 P 预期 / D 记录 / C 检查 / A 改进四段展开，顶部循环进度条定位当前步
+- 执行记录统一在详情页填写（含执行时间与用时）；事项行整行可点进入详情
+- “该检查了”透镜与今日页分组共用同一口径（今天到期/已逾期的执行中事项）；本周报表独立在 `/weekly`
 - 表单错误就近展示；空状态给明确下一步；界面中文
 
 ## 7. 目录

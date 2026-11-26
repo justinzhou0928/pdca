@@ -1,5 +1,11 @@
 import { and, asc, eq, isNull, sql } from "drizzle-orm";
-import { isPastDue, type ExecutionEntry, type StageCounts } from "@pdca/shared";
+import {
+  DAY_MS,
+  isPastDue,
+  startOfLocalDay,
+  type ExecutionEntry,
+  type StageCounts,
+} from "@pdca/shared";
 import type { PgDb } from "../db/pg/client.js";
 import { items } from "../db/pg/schema.js";
 import { countOf, toItem } from "../lib/dto.js";
@@ -9,6 +15,10 @@ import { countOf, toItem } from "../lib/dto.js";
  * 用 filter 聚合成单条 SQL，避免为每个阶段各扫一次表；RLS 仍在事务内生效。
  */
 export async function getStageCounts(db: PgDb): Promise<StageCounts> {
+  // 待检查口径与 getCheckQueue 一致：已逾期，或今天到期。
+  const dayStartMs = startOfLocalDay(Date.now());
+  const startOfDay = new Date(dayStartMs);
+  const endOfDay = new Date(dayStartMs + DAY_MS - 1);
   // 一条 SQL 拿齐六个计数：两个聚合子查询 + 一个相关子查询。
   // 注意相关子查询必须写全表名，否则 "id" 会被解析成内部表的列。
   const result = await db.execute<{
@@ -28,7 +38,7 @@ export async function getStageCounts(db: PgDb): Promise<StageCounts> {
           and app.items.archived_at is null
           and (
             app.items.due_at < now()
-            or exists (select 1 from app.logs where app.logs.item_id = app.items.id)
+            or (app.items.due_at >= ${startOfDay} and app.items.due_at <= ${endOfDay})
           )) as reviewable,
       (select count(*) from app.actions where app.actions.converted_to_item_id is null) as open,
       (select count(*) from app.actions where app.actions.converted_to_item_id is not null) as converted
@@ -74,19 +84,26 @@ export async function getExecutionBoard(
 }
 
 /**
- * 检查队列：执行中事项里已经具备检查条件的那部分。
- * 条件只有两个：已过截止时间，或至少留下过一条执行记录。
- * 没有动过的事项留在执行板，不提前进检查。
+ * 检查队列：到点该判达成的执行中事项。
+ * 条件：已逾期，或今天到期。还在执行、截止未到的事项留在执行板；
+ * 提前完成的事项直接在详情页提交检查，不提前进队列催检查。
  */
 export async function getCheckQueue(
   db: PgDb,
   now: number = Date.now(),
 ): Promise<ExecutionEntry[]> {
   const board = await getExecutionBoard(db, now);
+  const dayStartMs = startOfLocalDay(now);
+  const dayEndMs = dayStartMs + DAY_MS - 1;
+  const isDueToday = (dueAt: number | null): boolean =>
+    dueAt !== null && dueAt >= dayStartMs && dueAt <= dayEndMs;
+
   return board
-    .filter((entry) => entry.overdue || entry.logCount > 0)
+    .filter((entry) => entry.overdue || isDueToday(entry.item.dueAt))
     .sort((left, right) => {
       if (left.overdue !== right.overdue) return left.overdue ? -1 : 1;
-      return (left.lastLogAt ?? 0) - (right.lastLogAt ?? 0);
+      const leftDue = left.item.dueAt ?? Number.MAX_SAFE_INTEGER;
+      const rightDue = right.item.dueAt ?? Number.MAX_SAFE_INTEGER;
+      return leftDue - rightDue;
     });
 }

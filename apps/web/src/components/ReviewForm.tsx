@@ -214,7 +214,7 @@ export function ReviewForm({ item, disabled = false, disabledHint }: ReviewFormP
               rows={2}
               value={evidence}
               onChange={(event) => setEvidence(event.target.value)}
-              placeholder="做到了什么，能拿什么证明"
+              placeholder="填写实际完成的结果与证据"
             />
           </div>
           <p className="hint">
@@ -234,7 +234,7 @@ export function ReviewForm({ item, disabled = false, disabledHint }: ReviewFormP
               rows={2}
               value={gap}
               onChange={(event) => setGap(event.target.value)}
-              placeholder="实际结果和预期的差距"
+              placeholder="实际结果与预期的差距"
             />
           </div>
 
@@ -247,7 +247,7 @@ export function ReviewForm({ item, disabled = false, disabledHint }: ReviewFormP
               rows={2}
               value={reason}
               onChange={(event) => setReason(event.target.value)}
-              placeholder="为什么会这样"
+              placeholder="分析造成偏差的原因"
             />
           </div>
 
@@ -260,7 +260,7 @@ export function ReviewForm({ item, disabled = false, disabledHint }: ReviewFormP
               rows={2}
               value={nextAction}
               onChange={(event) => setNextAction(event.target.value)}
-              placeholder="写成改进项，之后可转为新事项"
+              placeholder="可沉淀为改进项，后续转为新事项"
             />
           </div>
 
@@ -315,7 +315,7 @@ export function ReviewForm({ item, disabled = false, disabledHint }: ReviewFormP
                       id={`review-task-${task.key}`}
                       value={task.title}
                       onChange={(event) => updateTask(task.key, { title: event.target.value })}
-                      placeholder="下一轮要做什么"
+                      placeholder="下一轮事项标题"
                     />
                   </div>
 
@@ -327,7 +327,7 @@ export function ReviewForm({ item, disabled = false, disabledHint }: ReviewFormP
                       id={`review-task-goal-${task.key}`}
                       value={task.goal}
                       onChange={(event) => updateTask(task.key, { goal: event.target.value })}
-                      placeholder="做到什么程度算完成"
+                      placeholder="完成标准（可选）"
                     />
                   </div>
 
@@ -360,7 +360,7 @@ export function ReviewForm({ item, disabled = false, disabledHint }: ReviewFormP
             <p className="hint">提交后原事项会归档，执行记录与检查历史保留。</p>
           )}
 
-          <p className="hint">未达成时，偏差与原因至少填写一项。下一步会沉淀为改进项。</p>
+          <p className="hint">未达成时，偏差与原因至少填写一项；下一步将汇总为改进项。</p>
         </>
       )}
 

@@ -14,6 +14,11 @@ export function TodayPage() {
     queryFn: api.today,
   });
 
+  const checkQueue = useQuery({
+    queryKey: ["dashboard", "check-queue"],
+    queryFn: api.checkQueue,
+  });
+
   const startMutation = useMutation({
     mutationFn: api.startItem,
     onSuccess: () => {
@@ -59,7 +64,7 @@ export function TodayPage() {
       <header>
         <h1 className="page__title">今日总览</h1>
         <p className="page__note">
-          四阶段之外的一张横切视图：逾期排在最前，其次是今天到期和正在推进的事。
+          汇总需要处理的事项：逾期、待检查、今日到期与执行中。
         </p>
       </header>
 
@@ -92,16 +97,22 @@ export function TodayPage() {
           startingId={startingId}
         />
         <ItemGroup
+          title="待检查"
+          tone="alert"
+          items={(checkQueue.data ?? []).map((entry) => entry.item)}
+          emptyText="暂无到期待检查的事项。"
+        />
+        <ItemGroup
           title="今日到期"
           items={data.dueToday}
-          emptyText="今天没有到期事项。"
+          emptyText="今日无到期事项。"
           onStart={(id) => startMutation.mutate(id)}
           startingId={startingId}
         />
         <ItemGroup
           title="执行中"
           items={data.doing}
-          emptyText="没有正在推进的事项。"
+          emptyText="暂无执行中事项。"
         />
       </div>
     </div>
