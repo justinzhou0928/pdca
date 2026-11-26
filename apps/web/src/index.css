@@ -787,60 +787,8 @@ button {
   margin-top: 16px;
 }
 
-.goal {
-  margin-top: 16px;
-}
-
-.goal__label {
-  font-size: 11.5px;
-  color: var(--ink-3);
-}
-
-.goal p {
-  margin: 3px 0 0;
-  font-size: 13.5px;
-  color: var(--ink);
-  white-space: pre-wrap;
-}
-
 .item-head .error {
   margin-top: 12px;
-}
-
-.split {
-  display: grid;
-  grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr);
-  gap: 28px;
-  margin-top: 28px;
-}
-
-.split__col {
-  min-width: 0;
-}
-
-.split__col + .split__col {
-  padding-left: 28px;
-  border-left: 1px solid var(--line);
-}
-
-.block-head {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  padding-bottom: 8px;
-  margin-bottom: 6px;
-  border-bottom: 1px solid var(--line);
-}
-
-.block-head__title {
-  font-size: 13px;
-  font-weight: 650;
-}
-
-.block-head__count {
-  font-size: 12px;
-  color: var(--ink-3);
-  font-variant-numeric: tabular-nums;
 }
 
 /* ---------- 执行记录：时间轴 ---------- */
@@ -1451,17 +1399,6 @@ button {
     display: none;
   }
 
-  .split {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
-  .split__col + .split__col {
-    padding-left: 0;
-    margin-top: 26px;
-    padding-top: 22px;
-    border-left: none;
-    border-top: 1px solid var(--line);
-  }
 }
 
 @media (max-width: 860px) {
@@ -1810,122 +1747,6 @@ button {
   color: var(--ink-3);
 }
 
-.pdca__wheel {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.pdca__item {
-  border-radius: var(--r-md);
-}
-
-.pdca-stage {
-  display: grid;
-  grid-template-columns: 30px minmax(0, 1fr);
-  gap: 10px;
-  padding: 9px 10px 4px;
-  border-radius: var(--r-md);
-  color: var(--ink-2);
-  transition: background 0.15s var(--ease), color 0.15s var(--ease);
-}
-
-.pdca-stage:hover {
-  color: var(--ink);
-  text-decoration: none;
-  background: var(--surface-2);
-}
-
-.pdca-stage--on {
-  color: var(--ink);
-  background: var(--accent-soft);
-}
-
-.pdca-stage--on:hover {
-  background: var(--accent-soft);
-}
-
-.pdca-stage__letter {
-  display: grid;
-  place-items: center;
-  width: 30px;
-  height: 30px;
-  border-radius: 9px;
-  background: transparent;
-  font-size: 16px;
-  font-weight: 700;
-  color: var(--ink-3);
-  transition: background 0.15s var(--ease), color 0.15s var(--ease);
-}
-
-.pdca-stage--on .pdca-stage__letter {
-  background: var(--accent);
-  color: #fff;
-}
-
-.pdca-stage__body {
-  display: block;
-  min-width: 0;
-}
-
-.pdca-stage__en {
-  display: block;
-  font-size: 9.5px;
-  font-weight: 600;
-  letter-spacing: 0.14em;
-  color: var(--ink-3);
-}
-
-.pdca-stage__cn {
-  display: block;
-  font-size: 14px;
-  line-height: 1.4;
-}
-
-.pdca-stage--on .pdca-stage__cn {
-  font-weight: 650;
-}
-
-.pdca-stage__desc {
-  display: none;
-  margin-top: 2px;
-  font-size: 11px;
-  line-height: 1.5;
-  color: var(--ink-3);
-}
-
-.pdca-stage--on .pdca-stage__desc {
-  display: block;
-}
-
-.pdca-stage__foot {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 8px;
-  padding: 0 10px 8px 50px;
-}
-
-.pdca-stage__link {
-  font-size: 11.5px;
-  color: var(--ink-2);
-}
-
-.pdca-stage__link:hover {
-  color: var(--accent);
-  text-decoration: none;
-}
-
-.pdca-stage__count {
-  font-size: 11px;
-  color: var(--ink-3);
-  white-space: nowrap;
-  font-variant-numeric: tabular-nums;
-}
-
 .pdca__tools {
   display: flex;
   flex-direction: column;
@@ -1964,100 +1785,6 @@ button {
   color: var(--ink-3);
 }
 
-.stage-cards {
-  margin-top: 6px;
-}
-
-.stage-card {
-  position: relative;
-  display: block;
-  padding: 16px 40px 16px 14px;
-  margin: 0 -14px;
-  border-radius: var(--r-md);
-  transition: background 0.15s var(--ease);
-}
-
-.stage-card:hover {
-  background: var(--surface-2);
-}
-
-/* 整行可点：标题是真链接，伪元素把点击区铺满整行（不嵌套锚点，键盘与读屏仍走标题链接） */
-.stage-card__title::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  border-radius: var(--r-md);
-}
-
-.stage-card__title:focus-visible {
-  outline: none;
-}
-
-.stage-card__title:focus-visible::after {
-  outline: 2px solid var(--accent);
-  outline-offset: -2px;
-}
-
-/* 悬停时才浮现的“可进入”提示 */
-.stage-card::before {
-  content: "›";
-  position: absolute;
-  top: 16px;
-  right: 15px;
-  font-size: 20px;
-  line-height: 1.2;
-  color: var(--ink-3);
-  opacity: 0;
-  transition: opacity 0.15s var(--ease), transform 0.15s var(--ease);
-  pointer-events: none;
-}
-
-.stage-card:hover::before {
-  opacity: 1;
-  transform: translateX(2px);
-}
-
-.stage-card__title {
-  font-size: 15px;
-  font-weight: 600;
-  color: var(--ink);
-}
-
-.stage-card__title:hover {
-  color: var(--accent);
-  text-decoration: none;
-}
-
-.stage-card__meta {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 10px;
-  margin-top: 4px;
-  font-size: 12px;
-  color: var(--ink-3);
-}
-
-.stage-card__goal {
-  margin: 6px 0 0;
-  font-size: 12.5px;
-  color: var(--ink-2);
-}
-
-.stage-card__logs {
-  padding: 1px 9px;
-  border-radius: 999px;
-  background: var(--surface-2);
-  font-size: 11.5px;
-  color: var(--ink-2);
-  font-variant-numeric: tabular-nums;
-}
-
-.stage-weekly {
-  margin-top: 36px;
-  padding-top: 6px;
-  border-top: 1px solid var(--line);
-}
-
 .page > header + .section {
   margin-top: 18px;
 }
@@ -2093,15 +1820,6 @@ button {
   .pdca {
     position: static;
     max-height: none;
-  }
-
-  .pdca__wheel {
-    flex-direction: row;
-    overflow-x: auto;
-  }
-
-  .pdca__item {
-    min-width: 168px;
   }
 
   .pdca__tools {

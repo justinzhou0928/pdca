@@ -164,7 +164,7 @@ export function ItemsPage() {
             : "没有符合条件的事项，可调整筛选条件或清空搜索。"}
         </p>
       ) : lens === "check" ? (
-        <div className="stage-cards">
+        <div>
           {items.map((item) => (
             <ItemCard key={item.id} item={item} showStatus />
           ))}

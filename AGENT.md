@@ -86,7 +86,6 @@ Schema 边界：
 看板：
 
 - `GET /api/dashboard/stages`：四阶段计数
-- `GET /api/dashboard/execution`：执行板
 - `GET /api/dashboard/check-queue`：检查队列，只收「今天到期」或「已逾期」的执行中事项（提前完成走详情页检查）
 - `GET /api/dashboard/today`：逾期、今日到期、进行中
 - `GET /api/dashboard/closure`：本周闭环摘要
@@ -108,7 +107,7 @@ Schema 边界：
 
 组件：`PdcaRail`、`WheelMark`、`CycleSteps`、`ClosureRail`、`ItemCard`、`ItemGroup`、`CreateItemForm`、`LogForm`、`ReviewForm`、`QueryState`。
 
-视觉：设计 token 集中在 `index.css` 的 `:root`（冷灰面 + 松绿主色，四阶段色 P蓝/D绿/C金/A砖红），圆角 8/12/16、两级阴影、8pt 间距；暗色主题由 `prefers-color-scheme` 自动切换；状态用带圆点的胶囊而非竖色线；`WheelMark` 四轮环为全站唯一标志性元素（阶段切换时拨动 90°）；动效均遵循 `prefers-reduced-motion`。评审记录见 `docs/DESIGN-V2.md` 与 `docs/design-audit/`。
+视觉：设计 token 集中在 `index.css` 的 `:root`（冷灰面 + 松绿主色，四阶段色 P蓝/D绿/C金/A砖红），圆角 8/12/16、两级阴影、8pt 间距；暗色主题由 `prefers-color-scheme` 自动切换；状态用带圆点的胶囊而非竖色线；`WheelMark` 四轮环为全站唯一标志性元素（阶段切换时拨动 90°）；动效均遵循 `prefers-reduced-motion`。
 
 交互：
 
