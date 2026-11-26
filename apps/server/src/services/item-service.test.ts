@@ -211,3 +211,24 @@ describe("item service：查询与更新", () => {
     });
   });
 });
+
+describe("item service：执行记录时间", () => {
+  it("可补记过去时间，省略时记当前时间", async () => {
+    const t = await createTestContext();
+    await t.inTenant(async (db, ctx) => {
+      const item = await createItem(db, ctx.tenantId, { title: "补记执行" });
+      await startItem(db, item.id);
+
+      const past = Date.now() - 2 * 24 * 60 * 60 * 1000;
+      const backfilled = await addLog(db, ctx.tenantId, item.id, {
+        content: "前天做的",
+        createdAt: past,
+      });
+      expect(backfilled.createdAt).toBe(past);
+
+      const before = Date.now();
+      const current = await addLog(db, ctx.tenantId, item.id, { content: "刚做的" });
+      expect(current.createdAt).toBeGreaterThanOrEqual(before);
+    });
+  });
+});

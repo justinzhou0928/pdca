@@ -67,12 +67,14 @@ Schema 边界：
 
 统一前缀 `/api`。错误响应 `{ "error": { "code", "message" } }`。
 
+认证：`/api/auth/*` 由 Better Auth 处理；业务接口无会话一律 401。会话闲置 12 小时过期，活跃期间自动续期（最多每小时一次）。
+
 事项：
 
 - `GET /api/items`：筛选 `status`、`tag`、`due=today`、`archived`、`q`、`from`、`to`、`limit`、`cursor`；键集分页，返回 `{ items, nextCursor }`
 - `POST /api/items`、`GET/PATCH /api/items/:id`
 - `POST /api/items/:id/start|archive|restore`
-- `POST/GET /api/items/:id/logs`
+- `POST/GET /api/items/:id/logs`：POST 可选 `createdAt`（Unix 毫秒，补记执行时间，拒绝未来时间），省略记当前时间
 - `POST /api/items/:id/reviews`
 
 改进项：

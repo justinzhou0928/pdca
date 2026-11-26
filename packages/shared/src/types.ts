@@ -191,6 +191,8 @@ export interface UpdateItemInput {
 export interface CreateLogInput {
   content: string;
   minutes?: number | null;
+  /** 执行时间（Unix 毫秒）：补记过去做的事；省略记当前时间，不允许未来时间。 */
+  createdAt?: number;
 }
 
 export interface SubmitReviewAchievedInput {

@@ -1,20 +1,25 @@
 import { useState, type FormEvent } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
+import dayjs from "dayjs";
 import { ApiError, api } from "../api/client";
 import { invalidateItemViews } from "../lib/cache";
+
+const nowLocal = (): string => dayjs().format("YYYY-MM-DDTHH:mm");
 
 export function LogForm({ itemId }: { itemId: number }) {
   const queryClient = useQueryClient();
   const [content, setContent] = useState("");
   const [minutes, setMinutes] = useState("");
+  const [when, setWhen] = useState(nowLocal);
   const [error, setError] = useState<string | null>(null);
 
   const mutation = useMutation({
-    mutationFn: (input: { content: string; minutes: number | null }) =>
+    mutationFn: (input: { content: string; minutes: number | null; createdAt?: number }) =>
       api.addLog(itemId, input),
     onSuccess: () => {
       setContent("");
       setMinutes("");
+      setWhen(nowLocal());
       setError(null);
       invalidateItemViews(queryClient, itemId);
     },
@@ -40,7 +45,21 @@ export function LogForm({ itemId }: { itemId: number }) {
       minutesValue = parsed;
     }
 
-    mutation.mutate({ content: content.trim(), minutes: minutesValue });
+    let createdAt: number | undefined;
+    if (when.trim().length > 0) {
+      const ms = new Date(when).getTime();
+      if (!Number.isFinite(ms)) {
+        setError("执行时间不合法");
+        return;
+      }
+      if (ms > Date.now()) {
+        setError("执行时间不能晚于当前时间");
+        return;
+      }
+      createdAt = ms;
+    }
+
+    mutation.mutate({ content: content.trim(), minutes: minutesValue, createdAt });
   }
 
   return (
@@ -59,6 +78,18 @@ export function LogForm({ itemId }: { itemId: number }) {
       </div>
 
       <div className="log-form__foot">
+        <div className="field field--when">
+          <label className="field__label" htmlFor="log-when">
+            执行时间
+          </label>
+          <input
+            id="log-when"
+            type="datetime-local"
+            value={when}
+            onChange={(event) => setWhen(event.target.value)}
+          />
+        </div>
+
         <div className="field field--minutes">
           <label className="field__label" htmlFor="log-minutes">
             用时（分钟）

@@ -219,6 +219,31 @@ describe("API：事项纵向切片", () => {
     expect(res.body.error.code).toBe("ARCHIVED_ITEM");
   });
 
+  it("执行记录可指定过去时间，未来时间返回 400", async () => {
+    const { app } = await createTestContext();
+    const created = await requestJson<Item>(app, "/api/items", {
+      method: "POST",
+      body: { title: "补记执行" },
+    });
+    const id = created.body.id;
+    await requestJson<Item>(app, `/api/items/${id}/start`, { method: "POST" });
+
+    const past = Date.now() - 24 * 60 * 60 * 1000;
+    const ok = await requestJson<Log>(app, `/api/items/${id}/logs`, {
+      method: "POST",
+      body: { content: "昨天做的", createdAt: past },
+    });
+    expect(ok.status).toBe(201);
+    expect(ok.body.createdAt).toBe(past);
+
+    const future = await requestJson<ApiErrorPayload>(app, `/api/items/${id}/logs`, {
+      method: "POST",
+      body: { content: "明天做的事", createdAt: Date.now() + 60 * 60 * 1000 },
+    });
+    expect(future.status).toBe(400);
+    expect(future.body.error.code).toBe("VALIDATION_ERROR");
+  });
+
   it("不存在的 ID 返回 404", async () => {
     const { app } = await createTestContext();
     const res = await requestJson<ApiErrorPayload>(app, "/api/items/99999999");

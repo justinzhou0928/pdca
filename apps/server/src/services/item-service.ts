@@ -270,7 +270,7 @@ export async function addLog(
       itemId,
       content: input.content,
       minutes: input.minutes ?? null,
-      createdAt: new Date(),
+      createdAt: input.createdAt !== undefined ? new Date(input.createdAt) : new Date(),
     })
     .returning();
 
