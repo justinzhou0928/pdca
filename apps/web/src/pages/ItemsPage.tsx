@@ -14,7 +14,7 @@ const LENSES: Array<{ value: Lens; label: string }> = [
   { value: "all", label: "全部" },
   { value: "plan", label: "P 计划中" },
   { value: "doing", label: "D 执行中" },
-  { value: "check", label: "C 该检查了" },
+  { value: "check", label: "C 待检查" },
   { value: "done", label: "已完成" },
   { value: "archived", label: "已归档" },
 ];
@@ -108,7 +108,7 @@ export function ItemsPage() {
       <header>
         <h1 className="page__title">全部事项</h1>
         <p className="page__note">
-          一个列表看全部任务，用阶段透镜切换 P·D·C 视角；按最近改动排序，可搜索标题与预期结果。
+          所有事项集中于此，可按阶段切换视角；按最近修改排序，支持搜索标题与预期结果。
         </p>
       </header>
 
@@ -160,8 +160,8 @@ export function ItemsPage() {
       ) : items.length === 0 ? (
         <p className="section__empty">
           {lens === "check"
-            ? "现在没有到期的事项。执行中的事项到了截止日会自动出现在这里。"
-            : "没有符合条件的事项。试试放宽时间范围，或清空搜索。"}
+            ? "暂无到期事项。执行中事项到达截止日后将进入待检查。"
+            : "没有符合条件的事项，可调整筛选条件或清空搜索。"}
         </p>
       ) : lens === "check" ? (
         <div className="stage-cards">

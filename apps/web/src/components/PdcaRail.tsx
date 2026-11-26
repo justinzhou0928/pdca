@@ -62,7 +62,7 @@ export function PdcaRail() {
         </Link>
         <Link to="/items?stage=check" className={lensClass("check")}>
           <span className="pdca-lens__letter">C</span>
-          <span className="pdca-lens__label">该检查了</span>
+          <span className="pdca-lens__label">待检查</span>
           <span className="pdca-lens__count">{counts ? counts.reviewable : "—"}</span>
         </Link>
       </div>
@@ -79,7 +79,7 @@ export function PdcaRail() {
       </div>
 
       <p className="pdca__note">
-        一个任务走完 P→D→C→A 一轮；改进项回到计划，环才闭合。
+        事项按 P→D→C→A 循环推进；改进项可转为新的计划。
       </p>
     </nav>
   );

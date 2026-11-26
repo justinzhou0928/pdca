@@ -33,7 +33,7 @@ test("创建事项、开始执行并记录日志", async ({ page }) => {
   const title = `E2E 比价 ${Date.now()}`;
 
   await page.getByLabel("事项标题").fill(title);
-  await page.getByRole("button", { name: "记入" }).click();
+  await page.getByRole("button", { name: "添加" }).click();
 
   const row = page.locator(".row", { hasText: title });
   await expect(row).toBeVisible();
@@ -48,8 +48,8 @@ test("创建事项、开始执行并记录日志", async ({ page }) => {
     .click();
 
   await expect(page.locator(".item-head__meta").getByText("执行中")).toBeVisible();
-  await page.getByLabel("记录一次执行").fill("完成首轮询价");
-  await page.getByRole("button", { name: "记一笔" }).click();
+  await page.getByLabel("执行记录").fill("完成首轮询价");
+  await page.getByRole("button", { name: "添加记录" }).click();
   await expect(page.locator(".log-entry")).toContainText("完成首轮询价");
 
   await page.getByRole("link", { name: "全部" }).click();
@@ -64,7 +64,7 @@ test("未达成顺延到下一轮，并转换改进项", async ({ page }) => {
   const marker = `E2E 改进项 ${Date.now()}`;
 
   await page.getByLabel("事项标题").fill(title);
-  await page.getByRole("button", { name: "记入" }).click();
+  await page.getByRole("button", { name: "添加" }).click();
   await page
     .locator(".row", { hasText: title })
     .getByRole("link", { name: title, exact: true })
@@ -102,7 +102,7 @@ test("达成必须填写实际结果，填完才能完成", async ({ page }) => 
 
   const title = `E2E 达成 ${Date.now()}`;
   await page.getByLabel("事项标题").fill(title);
-  await page.getByRole("button", { name: "记入" }).click();
+  await page.getByRole("button", { name: "添加" }).click();
   await page
     .locator(".row", { hasText: title })
     .getByRole("link", { name: title, exact: true })
@@ -170,7 +170,7 @@ test("切换账号不泄漏上一个账号的查询缓存", async ({ page }) => 
   await page.getByRole("button", { name: "登录" }).click();
   await page.locator(".nav").waitFor();
   await page.getByLabel("事项标题").fill(marker);
-  await page.getByRole("button", { name: "记入" }).click();
+  await page.getByRole("button", { name: "添加" }).click();
   await expect(page.locator(".row", { hasText: marker })).toBeVisible();
 
   // 3) 切回管理员：旧账号的事项绝不能出现在新会话里（缓存未清时会因 staleTime 短暂可见）
@@ -222,7 +222,7 @@ test("管理员重置密码、禁用并删除账号", async ({ page }) => {
 
   const itemTitle = `E2E 待删除 ${Date.now()}`;
   await page.getByLabel("事项标题").fill(itemTitle);
-  await page.getByRole("button", { name: "记入" }).click();
+  await page.getByRole("button", { name: "添加" }).click();
   await expect(page.locator(".row", { hasText: itemTitle })).toBeVisible();
 
   await page.getByRole("button", { name: "退出" }).click();

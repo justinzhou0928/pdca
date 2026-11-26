@@ -31,7 +31,7 @@ export function LogForm({ itemId }: { itemId: number }) {
   function handleSubmit(event: FormEvent<HTMLFormElement>): void {
     event.preventDefault();
     if (content.trim().length === 0) {
-      setError("记录内容不能为空");
+      setError("执行记录不能为空");
       return;
     }
 
@@ -66,14 +66,14 @@ export function LogForm({ itemId }: { itemId: number }) {
     <form className="log-form" onSubmit={handleSubmit}>
       <div className="field">
         <label className="field__label" htmlFor="log-content">
-          记录一次执行
+          执行记录
         </label>
         <textarea
           id="log-content"
           rows={2}
           value={content}
           onChange={(event) => setContent(event.target.value)}
-          placeholder="做了什么，进展到哪一步"
+          placeholder="记录执行内容与进展"
         />
       </div>
 
@@ -104,7 +104,7 @@ export function LogForm({ itemId }: { itemId: number }) {
         </div>
 
         <button type="submit" className="btn btn--solid" disabled={mutation.isPending}>
-          {mutation.isPending ? "保存中" : "记一笔"}
+          {mutation.isPending ? "保存中" : "添加记录"}
         </button>
       </div>
 

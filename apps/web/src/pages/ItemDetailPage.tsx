@@ -11,7 +11,7 @@ import { useItemActions } from "../lib/item-actions";
 
 /**
  * 任务详情 = 一个任务的完整戴明环。
- * 顶部循环进度条定位当前步，下面 P 预期 / D 记录 / C 检查 / A 改进四段依次展开，
+ * 顶部循环进度条定位当前步,下面 P 预期 / D 记录 / C 检查 / A 改进四段依次展开,
  * 当前段高亮。不再用左右分栏把同一个任务切碎。
  */
 export function ItemDetailPage() {
@@ -75,9 +75,9 @@ export function ItemDetailPage() {
   const reviewDisabledHint = archived
     ? "已归档事项不可检查。"
     : item.status === "plan"
-      ? "先开始执行，再来检查。"
+      ? "需先开始执行，再提交检查。"
       : item.status === "done"
-        ? "事项已完成，无需再次检查。"
+        ? "事项已完成,无需再次检查。"
         : undefined;
 
   const sectionClass = (index: number): string =>
@@ -153,7 +153,7 @@ export function ItemDetailPage() {
           {item.goal ? (
             <p className="goal-text">{item.goal}</p>
           ) : (
-            <p className="section__empty">还没写预期结果。计划时写清"做到什么程度算完成"，检查才有对照。</p>
+            <p className="section__empty">未填写预期结果。建议在计划阶段明确完成标准，便于检查时对照。</p>
           )}
         </div>
       </section>
@@ -166,13 +166,13 @@ export function ItemDetailPage() {
         </header>
         <div className="cycle-section__body">
           {archived ? (
-            <p className="section__empty">已归档，执行记录已封存。</p>
+            <p className="section__empty">已归档,执行记录已封存。</p>
           ) : item.status === "doing" ? (
             <LogForm itemId={item.id} />
           ) : item.status === "plan" ? (
-            <p className="section__empty">先开始执行，才能记录执行记录。</p>
+            <p className="section__empty">事项开始执行后方可添加执行记录。</p>
           ) : (
-            <p className="section__empty">事项已完成，执行记录已封存。</p>
+            <p className="section__empty">事项已完成,执行记录已封存。</p>
           )}
 
           {item.logs.length > 0 && (
@@ -196,7 +196,7 @@ export function ItemDetailPage() {
           <span className="cycle-section__letter">C</span>
           <h2 className="cycle-section__title">检查</h2>
           {due.overdue && item.status === "doing" && !archived && (
-            <span className="flag">已逾期，该检查了</span>
+            <span className="flag">已逾期，待检查</span>
           )}
           <span className="cycle-section__count">{String(item.reviews.length).padStart(2, "0")}</span>
         </header>
@@ -247,7 +247,7 @@ export function ItemDetailPage() {
         </header>
         <div className="cycle-section__body">
           {item.actions.length === 0 ? (
-            <p className="section__empty">检查里写下的"下一步"会沉淀成改进项，再变回下一轮计划。</p>
+            <p className="section__empty">检查中填写的下一步将汇总为改进项，可转为新事项。</p>
           ) : (
             item.actions.map((action) => (
               <div key={action.id} className="action-row">

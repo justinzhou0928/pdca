@@ -97,7 +97,7 @@ function Shell() {
           </main>
 
           <footer className="foot">
-            一轮 PDCA：计划 → 执行 → 检查 → 改进，再回到计划。数据按租户隔离在 PostgreSQL 中。
+            PDCA 循环：计划、执行、检查、改进。数据按账号隔离存储。
           </footer>
         </div>
 
