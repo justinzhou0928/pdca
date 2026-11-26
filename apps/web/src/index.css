@@ -1969,11 +1969,9 @@ button {
 }
 
 .stage-card {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 150px;
-  gap: 26px;
-  align-items: start;
-  padding: 16px 14px;
+  position: relative;
+  display: block;
+  padding: 16px 40px 16px 14px;
   margin: 0 -14px;
   border-radius: var(--r-md);
   transition: background 0.15s var(--ease);
@@ -1981,6 +1979,42 @@ button {
 
 .stage-card:hover {
   background: var(--surface-2);
+}
+
+/* 整行可点：标题是真链接，伪元素把点击区铺满整行（不嵌套锚点，键盘与读屏仍走标题链接） */
+.stage-card__title::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: var(--r-md);
+}
+
+.stage-card__title:focus-visible {
+  outline: none;
+}
+
+.stage-card__title:focus-visible::after {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+/* 悬停时才浮现的“可进入”提示 */
+.stage-card::before {
+  content: "›";
+  position: absolute;
+  top: 16px;
+  right: 15px;
+  font-size: 20px;
+  line-height: 1.2;
+  color: var(--ink-3);
+  opacity: 0;
+  transition: opacity 0.15s var(--ease), transform 0.15s var(--ease);
+  pointer-events: none;
+}
+
+.stage-card:hover::before {
+  opacity: 1;
+  transform: translateX(2px);
 }
 
 .stage-card__title {
@@ -2009,18 +2043,6 @@ button {
   color: var(--ink-2);
 }
 
-.stage-card__side {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-end;
-  gap: 10px;
-  min-width: 0;
-}
-
-.stage-card__side .btn {
-  width: 96px;
-}
-
 .stage-card__logs {
   padding: 1px 9px;
   border-radius: 999px;
@@ -2028,16 +2050,6 @@ button {
   font-size: 11.5px;
   color: var(--ink-2);
   font-variant-numeric: tabular-nums;
-}
-
-.stage-card__review {
-  font-size: 12px;
-  color: var(--ink-2);
-}
-
-.stage-card__review:hover {
-  color: var(--accent);
-  text-decoration: none;
 }
 
 .stage-weekly {
@@ -2070,13 +2082,6 @@ button {
 
   .rail {
     display: none;
-  }
-}
-
-@media (max-width: 980px) {
-  .stage-card {
-    grid-template-columns: minmax(0, 1fr);
-    gap: 10px;
   }
 }
 

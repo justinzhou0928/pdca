@@ -25,7 +25,7 @@ export function DoPage() {
       <header>
         <h1 className="page__title">D · 执行</h1>
         <p className="page__note">
-          执行中事项的全景。做完一段就当场记一条执行记录，检查阶段才有依据；没有记录的执行，等于没发生。
+          执行中事项的全景。点开事项就能记一条执行记录，检查阶段才有依据；没有记录的执行，等于没发生。
         </p>
       </header>
 
@@ -85,15 +85,6 @@ export function DoPage() {
                   </div>
 
                   {item.goal && <p className="stage-card__goal">{item.goal}</p>}
-                </div>
-
-                <div className="stage-card__side">
-                  <Link to={`/items/${item.id}?log=1`} className="btn btn--solid btn--sm">
-                    记一笔
-                  </Link>
-                  <Link to={`/items/${item.id}`} className="stage-card__review">
-                    提交检查
-                  </Link>
                 </div>
               </article>
             );
