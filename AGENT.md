@@ -67,12 +67,14 @@ Schema 边界：
 
 统一前缀 `/api`。错误响应 `{ "error": { "code", "message" } }`。
 
+认证：`/api/auth/*` 由 Better Auth 处理；业务接口无会话一律 401。会话闲置 12 小时过期，活跃期间自动续期（最多每小时一次）。
+
 事项：
 
 - `GET /api/items`：筛选 `status`、`tag`、`due=today`、`archived`、`q`、`from`、`to`、`limit`、`cursor`；键集分页，返回 `{ items, nextCursor }`
 - `POST /api/items`、`GET/PATCH /api/items/:id`
 - `POST /api/items/:id/start|archive|restore`
-- `POST/GET /api/items/:id/logs`
+- `POST/GET /api/items/:id/logs`：POST 可选 `createdAt`（Unix 毫秒，补记执行时间，拒绝未来时间），省略记当前时间
 - `POST /api/items/:id/reviews`
 
 改进项：
@@ -102,12 +104,15 @@ Schema 边界：
 - `/today` 今日看板、`/items` 全部事项、`/items/:id` 详情
 - `/admin/users` 账号管理；`/actions` 与 `/weekly` 重定向到新路由
 
-组件：`PdcaRail`、`ClosureRail`、`ItemCard`、`ItemGroup`、`CreateItemForm`、`LogForm`、`QuickLog`、`ReviewForm`、`QueryState`。
+组件：`PdcaRail`、`WheelMark`、`ClosureRail`、`ItemCard`、`ItemGroup`、`CreateItemForm`、`LogForm`、`ReviewForm`、`QueryState`。
+
+视觉：设计 token 集中在 `index.css` 的 `:root`（冷灰面 + 松绿主色，四阶段色 P蓝/D绿/C金/A砖红），圆角 8/12/16、两级阴影、8pt 间距；暗色主题由 `prefers-color-scheme` 自动切换；状态用带圆点的胶囊而非竖色线；`WheelMark` 四轮环为全站唯一标志性元素（阶段切换时拨动 90°）；动效均遵循 `prefers-reduced-motion`。评审记录见 `docs/DESIGN-V2.md` 与 `docs/design-audit/`。
 
 交互：
 
 - TanStack Query 管请求与缓存失效，失效范围集中在 `lib/cache.ts`
 - 检查表单：选达成显示“实际结果”；选未达成显示偏差/原因/去向
+- 执行记录统一在事项详情页填写（含执行时间与用时）；Do 页整行可点进入详情（标题是真链接，铺满整行的点击层），列表不内嵌输入、也不额外放入口按钮
 - 表单错误就近展示；空状态给明确下一步；界面中文
 
 ## 7. 目录

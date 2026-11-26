@@ -61,6 +61,13 @@ export const createLogSchema = z.object({
     .max(1440, "花费分钟数不能超过 1440")
     .nullable()
     .optional(),
+  // 执行时间可选：补记过去做的事；省略记当前时间，拒绝未来时间。
+  createdAt: z
+    .number({ invalid_type_error: "执行时间必须是 Unix 毫秒时间戳" })
+    .int("执行时间必须是整数时间戳")
+    .positive("执行时间不合法")
+    .refine((value) => value <= Date.now(), "执行时间不能晚于当前时间")
+    .optional(),
 });
 
 /** 查询串里的空值视为未传，避免 `?status=&tag=` 直接触发校验错误 */

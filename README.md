@@ -7,7 +7,7 @@
 - Node.js 22+ + TypeScript strict
 - npm workspaces（`apps/server`、`apps/web`、`packages/shared`）
 - 后端：Hono + Drizzle ORM + PostgreSQL 18 + pg + Zod
-- 认证：Better Auth（邮箱密码、会话、admin 插件）
+- 认证：Better Auth（邮箱密码、会话、admin 插件）；会话闲置 12 小时过期，活跃期间自动续期
 - 前端：Vite + React + TanStack Query + React Router + dayjs
 - 测试：Vitest（service 单测 + Hono 集成测试，跑在 PG 测试库）+ Playwright（端到端）
 

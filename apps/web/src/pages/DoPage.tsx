@@ -2,7 +2,6 @@ import { Link } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import type { ExecutionEntry } from "@pdca/shared";
 import { api } from "../api/client";
-import { QuickLog } from "../components/QuickLog";
 import { formatDue, formatTime } from "../lib/format";
 import { PRIORITY_TEXT } from "../lib/labels";
 import { QueryState } from "../components/QueryState";
@@ -26,7 +25,7 @@ export function DoPage() {
       <header>
         <h1 className="page__title">D · 执行</h1>
         <p className="page__note">
-          执行中事项的全景。做完一段就当场记一条执行记录，检查阶段才有依据；没有记录的执行，等于没发生。
+          执行中事项的全景。点开事项就能记一条执行记录，检查阶段才有依据；没有记录的执行，等于没发生。
         </p>
       </header>
 
@@ -71,11 +70,13 @@ export function DoPage() {
                     <span>
                       优先级 {PRIORITY_TEXT[item.priority]}
                     </span>
-                    <span>
-                      {logCount === 0
-                        ? "还没有执行记录"
-                        : `执行记录 ${logCount} 条 · 最后 ${formatTime(lastLogAt ?? 0)}`}
-                    </span>
+                    {logCount === 0 ? (
+                      <span className="flag">还没有执行记录</span>
+                    ) : (
+                      <span className="stage-card__logs">
+                        执行记录 {logCount} 条 · 最后 {formatTime(lastLogAt ?? 0)}
+                      </span>
+                    )}
                     {item.tags.length > 0 && (
                       <span className="tags">
                         {item.tags.map((tag) => `#${tag}`).join("  ")}
@@ -84,13 +85,6 @@ export function DoPage() {
                   </div>
 
                   {item.goal && <p className="stage-card__goal">{item.goal}</p>}
-                </div>
-
-                <div className="stage-card__side">
-                  <QuickLog itemId={item.id} />
-                  <Link to={`/items/${item.id}`} className="stage-card__review">
-                    提交检查 →
-                  </Link>
                 </div>
               </article>
             );

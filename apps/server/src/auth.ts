@@ -83,6 +83,13 @@ export const auth = betterAuth({
       },
     },
   },
+  // 会话策略：闲置超时（OWASP idle timeout 的常规做法）。
+  // 连续 12 小时不操作即失效，需要重新登录；活跃期间最多每小时续期一次，
+  // 持续使用不被打断。默认值是 7 天 + 滑动续期，对每天使用的账号等于永不过期，故显式收紧。
+  session: {
+    expiresIn: 60 * 60 * 12,
+    updateAge: 60 * 60,
+  },
   // 纯个人空间：不启用组织/邀请插件，避免暴露团队相关接口。
   // organization / member 表仍作为租户边界由领域代码直接读写。
   plugins: [admin()],
