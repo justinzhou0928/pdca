@@ -17,7 +17,6 @@ import type {
   SubmitReviewInput,
   SubmitReviewResult,
   TodayDashboard,
-  UpdateItemInput,
   WeeklyDashboard,
 } from "@pdca/shared";
 
@@ -77,10 +76,6 @@ export const api = {
     return request<StageCounts>("/dashboard/stages");
   },
 
-  execution(): Promise<ExecutionEntry[]> {
-    return request<ExecutionEntry[]>("/dashboard/execution");
-  },
-
   checkQueue(): Promise<ExecutionEntry[]> {
     return request<ExecutionEntry[]>("/dashboard/check-queue");
   },
@@ -133,13 +128,6 @@ export const api = {
   convertAction(id: number): Promise<{ action: Action; item: Item }> {
     return request<{ action: Action; item: Item }>(`/actions/${id}/convert`, {
       method: "POST",
-    });
-  },
-
-  updateItem(id: number, input: UpdateItemInput): Promise<Item> {
-    return request<Item>(`/items/${id}`, {
-      method: "PATCH",
-      body: JSON.stringify(input),
     });
   },
 

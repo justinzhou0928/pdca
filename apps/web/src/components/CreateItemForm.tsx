@@ -6,7 +6,7 @@ import { ApiError, api } from "../api/client";
 import { invalidateItemViews } from "../lib/cache";
 import { PRIORITY_TEXT } from "../lib/labels";
 
-/** 默认值摘要：让「不填就走默认」不再隐形。 */
+/** 默认值摘要：展示未填写字段的默认取值。 */
 function summarize(due: string, priority: Priority, tags: string): string {
   const day = due ? (dayjs(due).isSame(dayjs(), "day") ? "今日到期" : `${dayjs(due).format("M月D日")}到期`) : "不设截止";
   const tagHint = tags.trim() ? ` · #${tags.trim().split(/[,，、\s]+/).filter(Boolean).join(" #")}` : "";
@@ -20,7 +20,7 @@ export function CreateItemForm() {
   const [due, setDue] = useState(dayjs().format("YYYY-MM-DD"));
   const [priority, setPriority] = useState<Priority>(2);
   const [tags, setTags] = useState("");
-  const [detailsOpen, setDetailsOpen] = useState(false);
+  const [detailsOpen, setDetailsOpen] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
   const mutation = useMutation({
