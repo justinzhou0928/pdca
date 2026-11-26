@@ -6,12 +6,9 @@ import { ClosureRail } from "./components/ClosureRail";
 import { PdcaRail } from "./components/PdcaRail";
 import { ActionsPage } from "./pages/ActionsPage";
 import { AdminUsersPage } from "./pages/AdminUsersPage";
-import { CheckPage } from "./pages/CheckPage";
-import { DoPage } from "./pages/DoPage";
 import { ItemDetailPage } from "./pages/ItemDetailPage";
 import { ItemsPage } from "./pages/ItemsPage";
 import { LoginPage } from "./pages/LoginPage";
-import { PlanPage } from "./pages/PlanPage";
 import { TodayPage } from "./pages/TodayPage";
 import { WeeklyPage } from "./pages/WeeklyPage";
 import { useAuth } from "./lib/auth";
@@ -84,17 +81,17 @@ function Shell() {
 
           <main className="main-body">
             <Routes>
-              <Route path="/" element={<PlanPage />} />
-              <Route path="/plan" element={<PlanPage />} />
-              <Route path="/do" element={<DoPage />} />
-              <Route path="/check" element={<CheckPage />} />
-              <Route path="/act" element={<ActionsPage />} />
+              <Route path="/" element={<TodayPage />} />
               <Route path="/today" element={<TodayPage />} />
               <Route path="/items" element={<ItemsPage />} />
               <Route path="/items/:id" element={<ItemDetailPage />} />
-              <Route path="/actions" element={<Navigate to="/act" replace />} />
+              <Route path="/act" element={<ActionsPage />} />
               <Route path="/weekly" element={<WeeklyPage />} />
               <Route path="/admin/users" element={<AdminUsersPage />} />
+              <Route path="/plan" element={<Navigate to="/items?stage=plan" replace />} />
+              <Route path="/do" element={<Navigate to="/items?stage=doing" replace />} />
+              <Route path="/check" element={<Navigate to="/items?stage=check" replace />} />
+              <Route path="/actions" element={<Navigate to="/act" replace />} />
               <Route path="*" element={<Navigate to="/" replace />} />
             </Routes>
           </main>

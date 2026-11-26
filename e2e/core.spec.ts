@@ -40,10 +40,10 @@ test("创建事项、开始执行并记录日志", async ({ page }) => {
 
   await row.getByRole("button", { name: "开始" }).click();
 
-  // 开始执行后，事项从 Plan 段移到 Do 段；从侧栏进入 Do 再打开它。
-  await page.locator(".nav").getByRole("link", { name: "执行中事项", exact: true }).click();
+  // 开始执行后，从侧栏进入“执行中”透镜再打开该事项。
+  await page.locator(".nav").getByRole("link", { name: "执行中" }).click();
   await page
-    .locator(".stage-card", { hasText: title })
+    .locator(".row", { hasText: title })
     .getByRole("link", { name: title, exact: true })
     .click();
 

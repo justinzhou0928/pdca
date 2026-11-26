@@ -14,6 +14,11 @@ export function TodayPage() {
     queryFn: api.today,
   });
 
+  const checkQueue = useQuery({
+    queryKey: ["dashboard", "check-queue"],
+    queryFn: api.checkQueue,
+  });
+
   const startMutation = useMutation({
     mutationFn: api.startItem,
     onSuccess: () => {
@@ -90,6 +95,12 @@ export function TodayPage() {
           emptyText="没有逾期事项。"
           onStart={(id) => startMutation.mutate(id)}
           startingId={startingId}
+        />
+        <ItemGroup
+          title="该检查了"
+          tone="alert"
+          items={(checkQueue.data ?? []).map((entry) => entry.item)}
+          emptyText="没有到期待检查的事项。"
         />
         <ItemGroup
           title="今日到期"
