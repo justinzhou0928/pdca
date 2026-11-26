@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import dayjs from "dayjs";
 import { ApiError, api } from "../api/client";
@@ -6,12 +6,29 @@ import { invalidateItemViews } from "../lib/cache";
 
 const nowLocal = (): string => dayjs().format("YYYY-MM-DDTHH:mm");
 
-export function LogForm({ itemId }: { itemId: number }) {
+export function LogForm({
+  itemId,
+  autoFocus = false,
+}: {
+  itemId: number;
+  autoFocus?: boolean;
+}) {
   const queryClient = useQueryClient();
+  const textareaRef = useRef<HTMLTextAreaElement>(null);
   const [content, setContent] = useState("");
   const [minutes, setMinutes] = useState("");
   const [when, setWhen] = useState(nowLocal);
   const [error, setError] = useState<string | null>(null);
+
+  // 从 Do 页「记一笔」跳转进来（?log=1）：直接聚焦记录框，省一次手动点击
+  useEffect(() => {
+    if (!autoFocus) return;
+    const el = textareaRef.current;
+    if (!el) return;
+    el.focus();
+    const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    el.scrollIntoView({ block: "center", behavior: reduce ? "auto" : "smooth" });
+  }, [autoFocus]);
 
   const mutation = useMutation({
     mutationFn: (input: { content: string; minutes: number | null; createdAt?: number }) =>
@@ -70,6 +87,7 @@ export function LogForm({ itemId }: { itemId: number }) {
         </label>
         <textarea
           id="log-content"
+          ref={textareaRef}
           rows={2}
           value={content}
           onChange={(event) => setContent(event.target.value)}
@@ -103,7 +121,7 @@ export function LogForm({ itemId }: { itemId: number }) {
           />
         </div>
 
-        <button type="submit" className="btn btn--line btn--sm" disabled={mutation.isPending}>
+        <button type="submit" className="btn btn--solid" disabled={mutation.isPending}>
           {mutation.isPending ? "保存中" : "记一笔"}
         </button>
       </div>

@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Link, useParams } from "react-router-dom";
+import { Link, useParams, useSearchParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "../api/client";
 import { LogForm } from "../components/LogForm";
@@ -10,6 +10,7 @@ import { useItemActions } from "../lib/item-actions";
 
 export function ItemDetailPage() {
   const params = useParams<{ id: string }>();
+  const [searchParams] = useSearchParams();
   const itemId = Number(params.id ?? "");
   const validId = Number.isInteger(itemId) && itemId > 0;
   const [actionError, setActionError] = useState<string | null>(null);
@@ -151,7 +152,7 @@ export function ItemDetailPage() {
           {archived ? (
             <p className="section__empty">已归档，执行记录已封存。</p>
           ) : item.status === "doing" ? (
-            <LogForm itemId={item.id} />
+            <LogForm itemId={item.id} autoFocus={searchParams.get("log") === "1"} />
           ) : item.status === "plan" ? (
             <p className="section__empty">先开始执行，才能记录执行记录。</p>
           ) : (

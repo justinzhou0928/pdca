@@ -2,7 +2,6 @@ import { Link } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import type { ExecutionEntry } from "@pdca/shared";
 import { api } from "../api/client";
-import { QuickLog } from "../components/QuickLog";
 import { formatDue, formatTime } from "../lib/format";
 import { PRIORITY_TEXT } from "../lib/labels";
 import { QueryState } from "../components/QueryState";
@@ -71,11 +70,13 @@ export function DoPage() {
                     <span>
                       优先级 {PRIORITY_TEXT[item.priority]}
                     </span>
-                    <span>
-                      {logCount === 0
-                        ? "还没有执行记录"
-                        : `执行记录 ${logCount} 条 · 最后 ${formatTime(lastLogAt ?? 0)}`}
-                    </span>
+                    {logCount === 0 ? (
+                      <span className="flag">还没有执行记录</span>
+                    ) : (
+                      <span className="stage-card__logs">
+                        执行记录 {logCount} 条 · 最后 {formatTime(lastLogAt ?? 0)}
+                      </span>
+                    )}
                     {item.tags.length > 0 && (
                       <span className="tags">
                         {item.tags.map((tag) => `#${tag}`).join("  ")}
@@ -87,9 +88,11 @@ export function DoPage() {
                 </div>
 
                 <div className="stage-card__side">
-                  <QuickLog itemId={item.id} />
+                  <Link to={`/items/${item.id}?log=1`} className="btn btn--solid btn--sm">
+                    记一笔
+                  </Link>
                   <Link to={`/items/${item.id}`} className="stage-card__review">
-                    提交检查 →
+                    提交检查
                   </Link>
                 </div>
               </article>

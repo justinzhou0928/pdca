@@ -24,6 +24,7 @@
   --r-lg: 16px;
   --sh-1: 0 1px 2px rgb(18 22 26 / 5%), 0 2px 10px rgb(18 22 26 / 6%);
   --sh-2: 0 12px 32px -8px rgb(18 22 26 / 22%);
+  --ring: 0 0 0 3px rgb(31 107 76 / 26%);
   --ease: cubic-bezier(0.2, 0.8, 0.3, 1);
   --chev: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12'%3E%3Cpath d='M2.5 4.5 6 8l3.5-3.5' fill='none' stroke='%236f767e' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
   --search: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 14 14'%3E%3Ccircle cx='6' cy='6' r='4' fill='none' stroke='%236f767e' stroke-width='1.5'/%3E%3Cpath d='M9.2 9.2 12 12' stroke='%236f767e' stroke-width='1.5' stroke-linecap='round'/%3E%3C/svg%3E");
@@ -50,6 +51,7 @@
     --st-a: #cd7c60;
     --sh-1: 0 1px 2px rgb(0 0 0 / 30%), 0 2px 10px rgb(0 0 0 / 28%);
     --sh-2: 0 12px 32px -8px rgb(0 0 0 / 50%);
+    --ring: 0 0 0 3px rgb(71 169 124 / 32%);
   }
 
   :root {
@@ -636,7 +638,7 @@ button {
 
 .field textarea {
   resize: vertical;
-  min-height: 44px;
+  min-height: 64px;
 }
 
 .field input::placeholder,
@@ -649,7 +651,7 @@ button {
 .field textarea:focus {
   outline: none;
   border-color: var(--accent);
-  box-shadow: 0 0 0 3px var(--accent-soft);
+  box-shadow: var(--ring);
 }
 
 .field--minutes {
@@ -1123,7 +1125,7 @@ button {
 .filters__search:focus {
   outline: none;
   border-color: var(--accent);
-  box-shadow: 0 0 0 3px var(--accent-soft);
+  box-shadow: var(--ring);
 }
 
 .filters__select {
@@ -1143,7 +1145,7 @@ button {
 .filters__select:focus {
   outline: none;
   border-color: var(--accent);
-  box-shadow: 0 0 0 3px var(--accent-soft);
+  box-shadow: var(--ring);
 }
 
 .filters__count {
@@ -1968,7 +1970,7 @@ button {
 
 .stage-card {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 280px;
+  grid-template-columns: minmax(0, 1fr) 150px;
   gap: 26px;
   align-items: start;
   padding: 16px 14px;
@@ -2008,26 +2010,34 @@ button {
 }
 
 .stage-card__side {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 10px;
   min-width: 0;
 }
 
-.stage-card__review {
-  display: inline-block;
-  margin-top: 6px;
+.stage-card__side .btn {
+  width: 96px;
+}
+
+.stage-card__logs {
+  padding: 1px 9px;
+  border-radius: 999px;
+  background: var(--surface-2);
   font-size: 11.5px;
+  color: var(--ink-2);
+  font-variant-numeric: tabular-nums;
 }
 
-.quick-log.log-form {
-  padding: 0;
-  border-bottom: 0;
+.stage-card__review {
+  font-size: 12px;
+  color: var(--ink-2);
 }
 
-.quick-log .field__label {
-  font-size: 11px;
-}
-
-.quick-log .log-form__foot {
-  margin-top: 8px;
+.stage-card__review:hover {
+  color: var(--accent);
+  text-decoration: none;
 }
 
 .stage-weekly {
