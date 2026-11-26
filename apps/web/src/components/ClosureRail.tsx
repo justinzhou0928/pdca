@@ -61,7 +61,9 @@ export function ClosureRail() {
         </div>
       </div>
 
-      <p className="closure-rate">本周达成率 {achievement}</p>
+      <p className="closure-rate">
+        本周达成率 {achievement} · <Link to="/weekly">明细</Link>
+      </p>
 
       <section className="rail-block">
         <header className="rail-block__head">

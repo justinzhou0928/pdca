@@ -86,7 +86,7 @@ Schema 边界：
 
 - `GET /api/dashboard/stages`：四阶段计数
 - `GET /api/dashboard/execution`：执行板
-- `GET /api/dashboard/check-queue`：检查队列
+- `GET /api/dashboard/check-queue`：检查队列，只收「今天到期」或「已逾期」的执行中事项（提前完成走详情页检查）
 - `GET /api/dashboard/today`：逾期、今日到期、进行中
 - `GET /api/dashboard/closure`：本周闭环摘要
 - `GET /api/dashboard/weekly?week=YYYY-Www`：本周检查明细
@@ -102,7 +102,7 @@ Schema 边界：
 
 - `/plan` 计划、`/do` 执行、`/check` 检查、`/act` 改进
 - `/today` 今日看板、`/items` 全部事项、`/items/:id` 详情
-- `/admin/users` 账号管理；`/actions` 与 `/weekly` 重定向到新路由
+- `/admin/users` 账号管理；`/actions` 重定向到 `/act`；`/weekly` 是独立的本周检查明细页
 
 组件：`PdcaRail`、`WheelMark`、`ClosureRail`、`ItemCard`、`ItemGroup`、`CreateItemForm`、`LogForm`、`ReviewForm`、`QueryState`。
 
@@ -113,6 +113,7 @@ Schema 边界：
 - TanStack Query 管请求与缓存失效，失效范围集中在 `lib/cache.ts`
 - 检查表单：选达成显示“实际结果”；选未达成显示偏差/原因/去向
 - 执行记录统一在事项详情页填写（含执行时间与用时）；Do 页整行可点进入详情（标题是真链接，铺满整行的点击层），列表不内嵌输入、也不额外放入口按钮
+- Check 页只呈现到期队列（整行可点进详情提交检查），不嵌本周报表；本周明细在 `/weekly`，右轴与 Check 页给入口
 - 表单错误就近展示；空状态给明确下一步；界面中文
 
 ## 7. 目录

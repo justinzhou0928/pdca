@@ -13,6 +13,7 @@ import { ItemsPage } from "./pages/ItemsPage";
 import { LoginPage } from "./pages/LoginPage";
 import { PlanPage } from "./pages/PlanPage";
 import { TodayPage } from "./pages/TodayPage";
+import { WeeklyPage } from "./pages/WeeklyPage";
 import { useAuth } from "./lib/auth";
 
 function ExportButton() {
@@ -92,7 +93,7 @@ function Shell() {
               <Route path="/items" element={<ItemsPage />} />
               <Route path="/items/:id" element={<ItemDetailPage />} />
               <Route path="/actions" element={<Navigate to="/act" replace />} />
-              <Route path="/weekly" element={<Navigate to="/check" replace />} />
+              <Route path="/weekly" element={<WeeklyPage />} />
               <Route path="/admin/users" element={<AdminUsersPage />} />
               <Route path="*" element={<Navigate to="/" replace />} />
             </Routes>
