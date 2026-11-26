@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from "react";
 import { useAuth } from "../lib/auth";
+import { WheelMark } from "../components/WheelMark";
 
 export function LoginPage() {
   const { signInWith } = useAuth();
@@ -24,6 +25,7 @@ export function LoginPage() {
     <div className="login">
       <div className="login__card">
         <div className="wordmark">
+          <WheelMark active={-1} size={40} />
           <span className="wordmark__name">PDCA</span>
           <span className="wordmark__sub">登录个人工作台</span>
         </div>

@@ -8,11 +8,21 @@ interface QueryStateProps {
 
 /**
  * 只负责「加载中 / 加载失败」两种状态，内容仍由页面自己渲染。
- * 页面不再各写一套 <p className="state-text">。
+ * 加载中给三行骨架屏（reduced-motion 下自动静态），文案保留给读屏器。
  */
 export function QueryState({ query, loading, errorPrefix = "加载失败：" }: QueryStateProps) {
   if (query.isPending) {
-    return <p className="state-text">{loading}</p>;
+    return (
+      <div className="skeleton-list" role="status">
+        <p className="sr-only">{loading}</p>
+        {[0, 1, 2].map((row) => (
+          <div key={row} className="skeleton-row" aria-hidden="true">
+            <span className="skeleton skeleton__title" />
+            <span className="skeleton skeleton__meta" />
+          </div>
+        ))}
+      </div>
+    );
   }
 
   if (query.isError) {

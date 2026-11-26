@@ -104,7 +104,9 @@ Schema 边界：
 - `/today` 今日看板、`/items` 全部事项、`/items/:id` 详情
 - `/admin/users` 账号管理；`/actions` 与 `/weekly` 重定向到新路由
 
-组件：`PdcaRail`、`ClosureRail`、`ItemCard`、`ItemGroup`、`CreateItemForm`、`LogForm`、`QuickLog`、`ReviewForm`、`QueryState`。
+组件：`PdcaRail`、`WheelMark`、`ClosureRail`、`ItemCard`、`ItemGroup`、`CreateItemForm`、`LogForm`、`QuickLog`、`ReviewForm`、`QueryState`。
+
+视觉：设计 token 集中在 `index.css` 的 `:root`（冷灰面 + 松绿主色，四阶段色 P蓝/D绿/C金/A砖红），圆角 8/12/16、两级阴影、8pt 间距；暗色主题由 `prefers-color-scheme` 自动切换；状态用带圆点的胶囊而非竖色线；`WheelMark` 四轮环为全站唯一标志性元素（阶段切换时拨动 90°）；动效均遵循 `prefers-reduced-motion`。评审记录见 `docs/DESIGN-V2.md` 与 `docs/design-audit/`。
 
 交互：
 

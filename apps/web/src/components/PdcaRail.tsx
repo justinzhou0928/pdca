@@ -1,7 +1,8 @@
-import { Link, NavLink } from "react-router-dom";
+import { Link, NavLink, useLocation } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "../api/client";
 import { useAuth } from "../lib/auth";
+import { WheelMark } from "./WheelMark";
 
 interface StageBlockProps {
   to: string;
@@ -61,6 +62,10 @@ function StageBlock({
  */
 export function PdcaRail() {
   const { user } = useAuth();
+  const location = useLocation();
+  const stageIndex = ["/plan", "/do", "/check", "/act"].findIndex((path) =>
+    location.pathname.startsWith(path),
+  );
   const stages = useQuery({
     queryKey: ["dashboard", "stages"],
     queryFn: api.stages,
@@ -75,8 +80,11 @@ export function PdcaRail() {
   return (
     <nav className="nav pdca" aria-label="PDCA 戴明环">
       <header className="pdca__head">
-        <span className="pdca__mark">PDCA</span>
-        <span className="pdca__sub">戴明环工作台</span>
+        <WheelMark active={stageIndex} size={44} />
+        <div className="pdca__ident">
+          <span className="pdca__mark">PDCA</span>
+          <span className="pdca__sub">戴明环工作台</span>
+        </div>
       </header>
 
       <ol className="pdca__wheel">
