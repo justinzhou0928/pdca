@@ -3,9 +3,10 @@ import { useNavigate } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ApiError, api } from "../api/client";
 import { ItemGroup } from "../components/ItemGroup";
+import { PageHeader } from "../components/PageHeader";
 import { invalidateItemViews } from "../lib/cache";
 
-export function TodayPage() {
+export function TodayPage({ onQuickAdd }: { onQuickAdd: () => void }) {
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const [actionError, setActionError] = useState<string | null>(null);
@@ -86,12 +87,11 @@ export function TodayPage() {
 
   return (
     <div className="page">
-      <header>
-        <h1 className="page__title">今日总览</h1>
-        <p className="page__note">
-          先处理逾期与待检查；随时按 N 新建事项。
-        </p>
-      </header>
+      <PageHeader
+        title="今日总览"
+        note="先处理逾期与待检查；需要时新建事项。"
+        onQuickAdd={onQuickAdd}
+      />
 
       <div className={`today-summary${data.overdue.length > 0 ? " today-summary--alert" : ""}`}>
         <span>

@@ -7,6 +7,7 @@ import { api } from "../api/client";
 import { formatTime } from "../lib/format";
 import { OUTCOME_TEXT } from "../lib/labels";
 import { QueryState } from "../components/QueryState";
+import { PageHeader } from "../components/PageHeader";
 
 dayjs.extend(isoWeek);
 
@@ -20,7 +21,7 @@ function toWeekParam(ms: number): string {
   return `${day.isoWeekYear()}-W${String(day.isoWeek()).padStart(2, "0")}`;
 }
 
-export function WeeklyPage() {
+export function WeeklyPage({ onQuickAdd }: { onQuickAdd: () => void }) {
   const [week, setWeek] = useState<string | undefined>(undefined);
   const query = useQuery({
     queryKey: ["dashboard", "weekly", week ?? "current"],
@@ -51,13 +52,11 @@ export function WeeklyPage() {
 
   return (
     <div className="weekly">
-      <header>
-        <h1 className="page__title">周回顾</h1>
-        <p className="page__note">
-          {data.week} · {periodStart.format("MM.DD")} 至{" "}
-          {dayjs(data.period.to).format("MM.DD")}
-        </p>
-      </header>
+      <PageHeader
+        title="周回顾"
+        note={`${data.week} · ${periodStart.format("MM.DD")} 至 ${dayjs(data.period.to).format("MM.DD")}`}
+        onQuickAdd={onQuickAdd}
+      />
 
       <div className="week-nav" aria-label="切换回顾周">
         <button

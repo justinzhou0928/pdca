@@ -103,14 +103,14 @@ Schema 边界：
 
 路由：
 
-- `/today` 今日总览（默认首页）：逾期 / 待检查 / 未排期 / 今日到期 / 执行中，同一事项只出现一次；桌面页头右侧 / 移动端底部中央 + 全局新建（N），快速新建默认只填标题
+- `/today` 今日总览（默认首页）：逾期 / 待检查 / 未排期 / 今日到期 / 执行中，同一事项只出现一次；桌面页面头部右侧（今日 / 全部 / 改进 / 周回顾）或移动端底部中央 + 新建（桌面快捷键 N），快速新建默认只填标题
 - `/items` 唯一事项列表，`?stage=plan|doing|check|done|archived` 阶段筛选；`/items/:id` 详情（四段循环，可编辑/改期）
 - `/act` 改进池（跨任务外环）；`/weekly` 本周回顾；`/admin/users` 账号管理
 - `/plan`、`/do`、`/check` 重定向到 `/items` 对应透镜；`/actions` 重定向到 `/act`
 
-组件：`PdcaRail`、`MobileTabs`、`WheelMark`、`CycleSteps`、`ItemCard`、`ItemGroup`、`QuickAddDialog`、`ItemEditDialog`、`ItemForm`、`LogForm`、`LogList`、`ReviewForm`、`AdminAuditPanel`、`Modal`、`QueryState`。
+组件：`PdcaRail`、`MobileTabs`、`PageHeader`、`WheelMark`、`CycleSteps`、`ItemCard`、`ItemGroup`、`QuickAddDialog`、`ItemEditDialog`、`ItemForm`、`LogForm`、`LogList`、`ReviewForm`、`AdminAuditPanel`、`AdminUserDialogs`、`Modal`、`QueryState`。
 
-视觉：设计 token 集中在 `index.css` 的 `:root`（冷灰面 + 松绿主色，四阶段色 P蓝/D绿/C金/A砖红），圆角 8/12/16、两级阴影、8pt 间距；暗色主题由 `prefers-color-scheme` 自动切换；状态用带圆点的胶囊而非竖色线；`WheelMark` 四轮环为全站唯一标志性元素（阶段切换时拨动 90°）；动效均遵循 `prefers-reduced-motion`。
+视觉：设计 token 集中在 `index.css` 的 `:root`（冷灰面 + 松绿主色，四阶段色 P蓝/D绿/C金/A砖红），圆角 4/8/12/16 + 胶囊、两级阴影、8pt 间距；暗色主题由 `prefers-color-scheme` 自动切换；状态用带圆点的胶囊而非竖色线；`WheelMark` 四轮环为全站唯一标志性元素（阶段切换时拨动 90°）；动效均遵循 `prefers-reduced-motion`。
 
 交互：
 
@@ -147,7 +147,7 @@ Schema 边界：
 
 另外：
 
-- `npm run test:e2e`：9 条主链路，需要本机 Chrome 与测试库
+- `npm run test:e2e`：10 条主链路，需要本机 Chrome 与测试库
 - 覆盖率只统计 `apps/server/src/services/**`，不为 UI 追数字
 
 ## 9. 部署与数据

@@ -16,6 +16,8 @@ npm-debug.log*
 *-tmp.mjs
 dom-*.html
 shots/
+screenshots/
+.cowork-temp/
 .agent/shots*/
 .agent/audit*.json
 test-results/

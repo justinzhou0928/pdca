@@ -60,16 +60,6 @@ function Shell() {
             <div className="masthead__inner">
               <div className="masthead__meta">
                 <span className="masthead__date">{dayjs().format("YYYY.MM.DD")}</span>
-                <button
-                  type="button"
-                  className="btn btn--line btn--sm quick-add"
-                  onClick={() => setQuickOpen(true)}
-                  aria-keyshortcuts="N"
-                  title="新建事项（快捷键 N）"
-                >
-                  <span>＋ 新建事项</span>
-                  <kbd aria-hidden="true">N</kbd>
-                </button>
                 <UserMenu />
               </div>
             </div>
@@ -78,11 +68,11 @@ function Shell() {
           <main className="main-body" id="main">
             <Routes>
               <Route path="/" element={<Navigate to="/today" replace />} />
-              <Route path="/today" element={<TodayPage />} />
-              <Route path="/items" element={<ItemsPage />} />
+              <Route path="/today" element={<TodayPage onQuickAdd={() => setQuickOpen(true)} />} />
+              <Route path="/items" element={<ItemsPage onQuickAdd={() => setQuickOpen(true)} />} />
               <Route path="/items/:id" element={<ItemDetailPage />} />
-              <Route path="/act" element={<ActionsPage />} />
-              <Route path="/weekly" element={<WeeklyPage />} />
+              <Route path="/act" element={<ActionsPage onQuickAdd={() => setQuickOpen(true)} />} />
+              <Route path="/weekly" element={<WeeklyPage onQuickAdd={() => setQuickOpen(true)} />} />
               <Route path="/admin/users" element={<AdminUsersPage />} />
               <Route path="/plan" element={<Navigate to="/items?stage=plan" replace />} />
               <Route path="/do" element={<Navigate to="/items?stage=doing" replace />} />

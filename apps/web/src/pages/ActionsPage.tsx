@@ -5,10 +5,11 @@ import { ApiError, api } from "../api/client";
 import { formatTime } from "../lib/format";
 import { invalidateActionViews } from "../lib/cache";
 import { QueryState } from "../components/QueryState";
+import { PageHeader } from "../components/PageHeader";
 
 type Tab = "open" | "converted";
 
-export function ActionsPage() {
+export function ActionsPage({ onQuickAdd }: { onQuickAdd: () => void }) {
   const queryClient = useQueryClient();
   const [tab, setTab] = useState<Tab>("open");
   const [error, setError] = useState<string | null>(null);
@@ -52,12 +53,11 @@ export function ActionsPage() {
 
   return (
     <div className="page">
-      <header>
-        <h1 className="page__title">改进项</h1>
-        <p className="page__note">
-          检查里写下的“经验 / 下一步”会沉淀在这里；转成事项后回到计划，循环才算闭上。
-        </p>
-      </header>
+      <PageHeader
+        title="改进项"
+        note="检查里写下的“经验 / 下一步”会沉淀在这里；转成事项后回到计划，循环才算闭上。"
+        onQuickAdd={onQuickAdd}
+      />
 
       <div className="tabs">
         <button
