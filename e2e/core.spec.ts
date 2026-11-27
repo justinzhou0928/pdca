@@ -18,7 +18,7 @@ async function login(page: Page): Promise<void> {
   await page.getByLabel("邮箱").fill(email);
   await page.getByLabel("密码", { exact: true }).fill(password);
   await page.getByRole("button", { name: "登录" }).click();
-  await expect(page.locator(".nav")).toBeVisible();
+  await expect(page.getByRole("button", { name: "退出" })).toBeVisible();
 }
 
 /** 全局新建事项：页头按钮 → 弹窗 → 创建。 */
@@ -80,6 +80,20 @@ test("编辑事项并改期", async ({ page }) => {
 
   await expect(page.locator("h1")).toHaveText(`${title} 改`);
   await expect(page.locator(".item-head__meta")).toContainText("12-31");
+});
+
+test("移动端底部新建入口默认只展示标题", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await login(page);
+
+  const title = `E2E 移动新建 ${Date.now()}`;
+  await page.locator(".mobile-tabs__add").click();
+  await expect(page.getByLabel("标题")).toBeVisible();
+  await expect(page.getByLabel("截止")).toBeHidden();
+
+  await page.getByLabel("标题").fill(title);
+  await page.getByRole("button", { name: "创建事项" }).click();
+  await expect(page.locator(".row", { hasText: title })).toBeVisible();
 });
 
 test("周回顾与账号管理导航有 active 反馈", async ({ page }) => {

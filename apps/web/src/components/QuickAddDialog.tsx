@@ -24,9 +24,10 @@ export function QuickAddDialog({ onClose }: { onClose: () => void }) {
   });
 
   return (
-    <Modal title="新建事项" onClose={onClose} wide>
-      <p className="modal__note">先记下要做的事；预期结果、截止与优先级可以稍后补。</p>
+    <Modal title="新建事项" onClose={onClose}>
+      <p className="modal__note">先记下标题。预期结果、截止、优先级和标签都在“更多设置”里。</p>
       <ItemForm
+        compact
         submitLabel="创建事项"
         busy={create.isPending}
         error={error}
