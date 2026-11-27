@@ -1,7 +1,10 @@
 import { useState } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import dayjs from "dayjs";
 import { adminListUsers, adminUnbanUser, type AdminUserRow } from "../api/auth";
 import { QueryState } from "../components/QueryState";
+import { AdminAuditPanel } from "../components/AdminAuditPanel";
+import { useDebouncedValue } from "../lib/hooks";
 import {
   BanUserDialog,
   CreateUserDialog,
@@ -22,12 +25,14 @@ type Feedback = { kind: "ok" | "error"; text: string } | null;
  */
 export function AdminUsersPage() {
   const [search, setSearch] = useState("");
+  const debouncedSearch = useDebouncedValue(search);
   const [dialog, setDialog] = useState<DialogState>(null);
   const [feedback, setFeedback] = useState<Feedback>(null);
+  const queryClient = useQueryClient();
 
   const users = useQuery({
-    queryKey: ["admin-users", search],
-    queryFn: () => adminListUsers(search.trim() || undefined),
+    queryKey: ["admin-users", debouncedSearch],
+    queryFn: () => adminListUsers(debouncedSearch.trim() || undefined),
   });
 
   const rows = users.data?.users ?? [];
@@ -39,13 +44,17 @@ export function AdminUsersPage() {
     setFeedback(
       error ? { kind: "error", text: error } : { kind: "ok", text: `已启用 ${row.email}` },
     );
-    if (!error) void users.refetch();
+    if (!error) {
+      void users.refetch();
+      void queryClient.invalidateQueries({ queryKey: ["admin-audit"] });
+    }
   }
 
   function done(text: string): void {
     setDialog(null);
     setFeedback({ kind: "ok", text });
     void users.refetch();
+    void queryClient.invalidateQueries({ queryKey: ["admin-audit"] });
   }
 
   return (
@@ -116,6 +125,7 @@ export function AdminUsersPage() {
             />
           ))}
         </section>
+        <AdminAuditPanel />
       </div>
 
       {dialog?.kind === "create" && (
@@ -146,25 +156,52 @@ function AdminRow({
   onDelete: () => void;
 }) {
   return (
-    <div className={row.banned ? "row row--banned" : "row"}>
+    <div className={row.banned ? "row row--banned admin-row" : "row admin-row"}>
       <div className="row__main">
         <p className="row__title">{row.name}</p>
         <p className="row__meta">
           <span className="admin-email">{row.email}</span>
           {row.role === "admin" && <span className="flag flag--admin">平台管理员</span>}
           {row.banned && <span className="flag">已禁用</span>}
+          {row.createdAt && (
+            <span className="admin-created">加入于 {dayjs(row.createdAt).format("YYYY.MM.DD")}</span>
+          )}
         </p>
       </div>
       <div className="row__actions">
-        <button type="button" className="btn btn--text" onClick={onReset}>
-          重置密码
-        </button>
-        <button type="button" className="btn btn--text" onClick={onToggleBan}>
-          {row.banned ? "启用" : "禁用"}
-        </button>
-        <button type="button" className="btn btn--text btn--danger" onClick={onDelete}>
-          删除
-        </button>
+        <details className="row-menu">
+          <summary className="btn btn--text">更多</summary>
+          <div className="row-menu__list">
+            <button
+              type="button"
+              onClick={(event) => {
+                event.currentTarget.closest("details")?.removeAttribute("open");
+                onReset();
+              }}
+            >
+              重置密码
+            </button>
+            <button
+              type="button"
+              onClick={(event) => {
+                event.currentTarget.closest("details")?.removeAttribute("open");
+                onToggleBan();
+              }}
+            >
+              {row.banned ? "启用账号" : "禁用账号"}
+            </button>
+            <button
+              type="button"
+              className="row-menu__danger"
+              onClick={(event) => {
+                event.currentTarget.closest("details")?.removeAttribute("open");
+                onDelete();
+              }}
+            >
+              删除账号
+            </button>
+          </div>
+        </details>
       </div>
     </div>
   );

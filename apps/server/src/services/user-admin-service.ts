@@ -5,6 +5,7 @@ import { member, organization, user } from "../db/pg/auth-schema.js";
 import { actions, items, logs, reviews } from "../db/pg/schema.js";
 import { conflict, notFound } from "../lib/errors.js";
 import { countOf } from "../lib/dto.js";
+import { recordAdminAudit } from "./admin-audit-service.js";
 
 export interface DeletionCounts {
   items: number;
@@ -145,6 +146,7 @@ export async function deleteUser(
   actorId: string,
   targetId: string,
   force: boolean,
+  actorEmail = "system",
 ): Promise<DeleteUserResult> {
   return withPlatformAdmin(pool, actorId, async (db) => {
     const state = await loadDeletionState(db, actorId, targetId);
@@ -178,6 +180,18 @@ export async function deleteUser(
 
     // user 删除会级联 session / account / verification / member
     await db.delete(user).where(eq(user.id, targetId));
+
+    await recordAdminAudit(db, {
+      actorId,
+      actorEmail,
+      action: "user.delete",
+      targetUserId: targetId,
+      targetEmail: state.target.email,
+      detail: {
+        organizations: tenantIds.length,
+        counts: state.counts,
+      },
+    });
 
     return {
       userId: targetId,

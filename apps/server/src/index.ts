@@ -1,7 +1,11 @@
 import { serve } from "@hono/node-server";
 import { createApp } from "./app.js";
-import { getAppPool } from "./db/pg/client.js";
+import { getAppPool, type PgPool } from "./db/pg/client.js";
 import { loadLocalEnv } from "./lib/env.js";
+
+// 业务日界线（今日/本周）按进程本地时区计算；默认锁定到业务时区，
+// 避免部署机是 UTC 时“今天”整体偏 8 小时。
+process.env.TZ = process.env.TZ ?? "Asia/Shanghai";
 
 loadLocalEnv();
 
@@ -24,12 +28,69 @@ if (/^(postgres|postgresql):\/\/[^@/]*super/i.test(appUrl)) {
 }
 
 const pool = getAppPool();
+
+/**
+ * 启动即验证运行角色。租户隔离依赖“应用角色不是超级用户、也没有 BYPASSRLS”，
+ * 只靠连接串正则无法识别 owner 角色（部署手册里的 pdca 就是 superuser）。
+ * 校验失败直接拒绝启动，避免 RLS 静默失效。
+ */
+async function assertAppRole(target: PgPool): Promise<void> {
+  const result = await target.query<{
+    current_user: string;
+    rolsuper: boolean;
+    rolbypassrls: boolean;
+  }>("select current_user, rolsuper, rolbypassrls from pg_roles where rolname = current_user");
+  const role = result.rows[0];
+  if (!role) {
+    throw new Error("无法读取当前数据库角色");
+  }
+  if (role.rolsuper || role.rolbypassrls) {
+    console.error(
+      `[pdca] 拒绝启动：运行角色 ${role.current_user} 具有 superuser/BYPASSRLS，RLS 会被绕过。`,
+    );
+    console.error("[pdca] 请把 APP_DATABASE_URL 换成 pdca_app（非超级用户、无 BYPASSRLS）。");
+    process.exit(1);
+  }
+  console.log(`[pdca] 运行角色 ${role.current_user} 已确认受 RLS 约束`);
+}
+
+try {
+  await assertAppRole(pool);
+} catch (error) {
+  console.error(`[pdca] 数据库连接或角色校验失败：${(error as Error).message}`);
+  process.exit(1);
+}
+
 const app = createApp({ pool });
 
 const server = serve({ fetch: app.fetch, hostname, port }, (info) => {
   console.log(`[pdca] 服务已启动：http://${hostname}:${info.port}/api/health`);
   console.log(`[pdca] 认证入口：http://${hostname}:${info.port}/api/auth/sign-in/email`);
 });
+
+let shuttingDown = false;
+async function shutdown(signal: string): Promise<void> {
+  if (shuttingDown) return;
+  shuttingDown = true;
+  console.log(`[pdca] 收到 ${signal}，停止接收新请求`);
+  server.close(async (error) => {
+    if (error) console.error(`[pdca] 关闭 HTTP 服务失败：${error.message}`);
+    try {
+      await pool.end();
+    } catch (poolError) {
+      console.error(`[pdca] 关闭连接池失败：${(poolError as Error).message}`);
+    }
+    process.exit(error ? 1 : 0);
+  });
+  setTimeout(() => {
+    console.error("[pdca] 优雅停机超时，强制退出");
+    process.exit(1);
+  }, 10_000).unref();
+}
+
+process.on("SIGTERM", () => void shutdown("SIGTERM"));
+process.on("SIGINT", () => void shutdown("SIGINT"));
+
 
 server.on("error", (error: Error) => {
   const code = (error as NodeJS.ErrnoException).code;

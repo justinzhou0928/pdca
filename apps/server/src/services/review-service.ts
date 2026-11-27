@@ -46,17 +46,18 @@ export async function submitReview(
   input: SubmitReviewInput,
   now: Date = new Date(),
 ): Promise<SubmitReviewResult> {
-  // 达成时只保留实际结果；偏差、原因、下一步即使客户端传了也不落库，避免污染审计数据
+  // 达成时保留实际结果与可选的经验沉淀；偏差/原因只属于未达成。
   const evidence = input.achieved ? input.evidence.trim() : null;
   const gap = input.achieved ? null : normalizeText(input.gap);
   const reason = input.achieved ? null : normalizeText(input.reason);
-  const nextAction = input.achieved ? null : normalizeText(input.nextAction);
+  const nextAction = normalizeText(input.nextAction);
 
   const currentRows = await db
     .select()
     .from(items)
     .where(eq(items.id, itemId))
-    .limit(1);
+    .limit(1)
+    .for("update");
   const current = currentRows[0];
 
   if (!current) throw notFound("事项不存在");

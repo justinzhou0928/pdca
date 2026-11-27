@@ -17,6 +17,7 @@ import type {
   SubmitReviewInput,
   SubmitReviewResult,
   TodayDashboard,
+  UpdateItemInput,
   WeeklyDashboard,
 } from "@pdca/shared";
 
@@ -24,6 +25,8 @@ export interface ListItemsParams {
   status?: ItemStatus;
   tag?: string;
   q?: string;
+  priority?: 1 | 2 | 3;
+  sort?: "updated" | "due" | "priority";
   from?: number;
   to?: number;
   archived?: "exclude" | "include" | "only";
@@ -106,6 +109,8 @@ export const api = {
     if (params.status) search.set("status", params.status);
     if (params.tag) search.set("tag", params.tag);
     if (params.q) search.set("q", params.q);
+    if (params.priority !== undefined) search.set("priority", String(params.priority));
+    if (params.sort) search.set("sort", params.sort);
     if (params.from !== undefined) search.set("from", String(params.from));
     if (params.to !== undefined) search.set("to", String(params.to));
     if (params.archived) search.set("archived", params.archived);
@@ -114,6 +119,10 @@ export const api = {
 
     const suffix = search.toString();
     return request<PageResult<Item>>(`/items${suffix ? `?${suffix}` : ""}`);
+  },
+
+  updateItem(id: number, input: UpdateItemInput): Promise<Item> {
+    return request<Item>(`/items/${id}`, { method: "PATCH", body: JSON.stringify(input) });
   },
 
   actionsPage(
@@ -148,6 +157,21 @@ export const api = {
       method: "POST",
       body: JSON.stringify(input),
     });
+  },
+
+  updateLog(
+    itemId: number,
+    logId: number,
+    input: { content?: string; minutes?: number | null; createdAt?: number },
+  ): Promise<Log> {
+    return request<Log>(`/items/${itemId}/logs/${logId}`, {
+      method: "PATCH",
+      body: JSON.stringify(input),
+    });
+  },
+
+  deleteLog(itemId: number, logId: number): Promise<{ id: number }> {
+    return request<{ id: number }>(`/items/${itemId}/logs/${logId}`, { method: "DELETE" });
   },
 
   submitReview(itemId: number, input: SubmitReviewInput): Promise<SubmitReviewResult> {

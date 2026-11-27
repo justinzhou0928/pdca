@@ -76,6 +76,7 @@ BOOTSTRAP_ADMIN_PASSWORD=<首次建号密码>
 - `AUTH_DATABASE_URL` 必须是 `pdca_auth`，它需要 BYPASSRLS。
 - 密码含 `#` 或空格时，`EnvironmentFile` 解析会出问题，改用不含这些字符的密码。
 - 测试库连接串只在跑测试时需要，生产机可以不配。
+- 数据库不在本机时，连接串追加 `&sslmode=verify-full` 并配置 CA（`PGSSLROOTCERT`）；默认 `prefer` 可能明文传输，也验证不了证书。
 
 ## 5. 数据库准备
 
@@ -151,6 +152,7 @@ Group=pdca
 WorkingDirectory=/opt/pdca
 EnvironmentFile=/opt/pdca/.env.local
 Environment=NODE_ENV=production
+Environment=TZ=Asia/Shanghai
 ExecStart=/usr/bin/node /opt/pdca/apps/server/dist/index.js
 Restart=always
 RestartSec=3
@@ -186,6 +188,12 @@ sudo journalctl -u pdca -n 100 --no-pager
 server {
     listen 80;
     server_name <DOMAIN> <SERVER_IP>;
+
+    server_tokens off;
+    add_header X-Content-Type-Options "nosniff" always;
+    add_header X-Frame-Options "DENY" always;
+    add_header Referrer-Policy "strict-origin-when-cross-origin" always;
+    add_header Permissions-Policy "camera=(), microphone=(), geolocation=()" always;
 
     root /opt/pdca/apps/web/dist;
     index index.html;
@@ -237,6 +245,11 @@ sudo certbot --nginx -d <DOMAIN>
 1. `.env.local` 的 `BETTER_AUTH_URL` 改为 `https://<DOMAIN>`。
 2. `sudo systemctl restart pdca`。
 3. 确认 `X-Forwarded-Proto` 已透传，否则 Cookie 可能不带 `secure`。
+4. 若 certbot 未自动加 HSTS，在 HTTPS server 块补：
+
+```nginx
+add_header Strict-Transport-Security "max-age=31536000; includeSubDomains" always;
+```
 
 ## 11. 验收清单
 
@@ -249,12 +262,13 @@ sudo certbot --nginx -d <DOMAIN>
 7. 提交达成检查，必须填实际结果，成功后事项变已完成。
 8. 用另一个账号登录，看不到第一个账号的事项。
 9. 重启机器后，`systemctl status pdca` 仍为 running。
+10. 管理员创建或删除账号后，“操作日志”出现对应记录。
 
 ## 12. 日常升级
 
 ```bash
 cd /opt/pdca
-sudo -u pdca -H bash -lc 'pg_dump -Fc -h 10.53.52.10 -U pdca -W pdca > /var/backups/pdca-$(date +%F).dump'
+# 升级前确认外部 Flink / DataX 备份或快照已完成
 
 sudo systemctl stop pdca
 sudo -u pdca -H bash -lc 'cd /opt/pdca && git pull'
@@ -271,26 +285,10 @@ curl http://127.0.0.1:3000/api/health
 cd /opt/pdca
 sudo -u pdca -H bash -lc 'cd /opt/pdca && git checkout <上一个版本> && npm ci && npm run build'
 sudo systemctl restart pdca
-# 数据库结构变更需用备份恢复
+# 数据库结构变更需用外部备份快照恢复
 ```
 
-## 13. 备份与恢复
-
-每日备份（放在 root 的 crontab 或独立备份机）：
-
-```bash
-pg_dump -Fc -h 10.53.52.10 -U pdca pdca > /var/backups/pdca-$(date +%F).dump
-```
-
-恢复：
-
-```bash
-pg_restore -h 10.53.52.10 -U pdca -d pdca --clean --if-exists /var/backups/pdca-2026-11-25.dump
-```
-
-备份不要只留在同一台机器上，单机部署时这是唯一的数据保险。
-
-## 14. 故障排查
+## 13. 故障排查
 
 1. 502 Bad Gateway：`systemctl status pdca`，再看 `journalctl -u pdca -n 100`。
 2. 登录报 origin / 403：实际访问地址未被信任。确认 `BETTER_AUTH_URL` 与浏览器地址一致，或在 `.env.local` 用 `EXTRA_TRUSTED_ORIGINS` 补充该地址（见第 7 节）。
@@ -300,9 +298,10 @@ pg_restore -h 10.53.52.10 -U pdca -d pdca --clean --if-exists /var/backups/pdca-
 6. 时间显示不对：连接串缺少 `options=-c timezone=Asia/Shanghai`。
 7. 日志报 `Rate limiting could not determine a client IP`：代码已信任回环代理并从 `X-Forwarded-For` 解析真实 IP（`advanced.ipAddress`），先确认 nginx 转发了 `X-Forwarded-For` / `X-Real-IP`（见第 9 节）；前面还有公司网关时，限流按最近一层不可信出口 IP 计桶，属预期。
 
-## 15. 已知限制
+## 14. 已知限制
 
 - 后端监听地址硬编码为 `127.0.0.1`，反向代理必须同机。
 - 单进程运行，不支持多实例水平扩展；个人使用足够。
 - 后端不提供静态文件服务，必须由 nginx 托管 `apps/web/dist`。
 - `BETTER_AUTH_URL` 必须与访问地址一致；多地址场景才需要扩展 `trustedOrigins`，见第 7 节。
+- 数据库备份与同步由外部 Flink / DataX 负责，应用本身不提供备份任务。

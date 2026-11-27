@@ -3,10 +3,11 @@ import {
   asc,
   desc,
   eq,
+  gt,
   gte,
+  ilike,
   isNotNull,
   isNull,
-  like,
   lte,
   ne,
   or,
@@ -18,7 +19,6 @@ import type {
   CreateItemInput,
   Item,
   ItemDetail,
-  Log,
   PageResult,
   UpdateItemInput,
 } from "@pdca/shared";
@@ -32,8 +32,8 @@ import {
 } from "../db/pg/schema.js";
 import { toItem, toLog, toReview } from "../lib/dto.js";
 import { listActionsByReviewIds } from "./action-service.js";
-import { conflict, invalidTransition, notFound } from "../lib/errors.js";
-import type { CreateLogBody, ListItemsQuery } from "../lib/validation.js";
+import { conflict, invalidTransition, notFound, badRequest } from "../lib/errors.js";
+import type { ListItemsQuery } from "../lib/validation.js";
 import {
   decodeCursor,
   encodeCursor,
@@ -44,6 +44,19 @@ import {
 
 export async function requireItemRow(db: PgDb, itemId: number): Promise<ItemRow> {
   const rows = await db.select().from(items).where(eq(items.id, itemId)).limit(1);
+  const row = rows[0];
+  if (!row) throw notFound("事项不存在");
+  return row;
+}
+
+/** 写操作先锁事项行，避免检查/归档/记录互相踩状态。 */
+async function requireItemRowForUpdate(db: PgDb, itemId: number): Promise<ItemRow> {
+  const rows = await db
+    .select()
+    .from(items)
+    .where(eq(items.id, itemId))
+    .limit(1)
+    .for("update");
   const row = rows[0];
   if (!row) throw notFound("事项不存在");
   return row;
@@ -93,6 +106,9 @@ function buildItemConditions(query: ListItemsQuery): SQL[] {
   if (query.status) {
     conditions.push(eq(items.status, query.status));
   }
+  if (query.priority) {
+    conditions.push(eq(items.priority, query.priority));
+  }
   if (query.tag) {
     conditions.push(sql`${items.tags} @> ${JSON.stringify([query.tag])}::jsonb`);
   }
@@ -102,8 +118,9 @@ function buildItemConditions(query: ListItemsQuery): SQL[] {
     conditions.push(isNotNull(items.dueAt), gte(items.dueAt, start), lte(items.dueAt, end));
   }
   if (query.q) {
-    const keyword = `%${query.q}%`;
-    const search = or(like(items.title, keyword), like(items.goal, keyword));
+    const escaped = query.q.replace(/[\\%_]/g, "\\$&");
+    const keyword = `%${escaped}%`;
+    const search = or(ilike(items.title, keyword), ilike(items.goal, keyword));
     if (search) conditions.push(search);
   }
   if (query.from !== undefined) conditions.push(gte(items.updatedAt, new Date(query.from)));
@@ -112,9 +129,89 @@ function buildItemConditions(query: ListItemsQuery): SQL[] {
   return conditions;
 }
 
+type ItemSort = NonNullable<ListItemsQuery["sort"]>;
+
+function itemOrderBy(sort: ItemSort): SQL[] {
+  if (sort === "due") return [asc(items.dueAt), asc(items.id)];
+  if (sort === "priority") return [asc(items.priority), asc(items.id)];
+  return [desc(items.updatedAt), desc(items.id)];
+}
+
+interface ItemPageCursor {
+  id: number;
+  sort: ItemSort;
+  time?: number;
+  due?: number | null;
+  priority?: number;
+}
+
+function encodeItemCursor(sort: ItemSort, item: Item): string {
+  if (sort === "due") {
+    const due = item.dueAt === null ? "null" : String(item.dueAt);
+    return Buffer.from(`due:${due}:${item.id}`, "utf8").toString("base64url");
+  }
+  if (sort === "priority") {
+    return Buffer.from(`priority:${item.priority}:${item.id}`, "utf8").toString("base64url");
+  }
+  return encodeCursor(item.updatedAt, item.id);
+}
+
+function decodeItemCursor(sort: ItemSort, raw: string | undefined): ItemPageCursor | null {
+  if (!raw) return null;
+
+  if (sort === "updated") {
+    const cursor = decodeCursor(raw);
+    return cursor ? { ...cursor, sort } : null;
+  }
+
+  const text = Buffer.from(raw, "base64url").toString("utf8");
+  if (sort === "due") {
+    const match = /^due:(null|\d{10,16}):(\d+)$/.exec(text);
+    if (!match) throw badRequest("VALIDATION_ERROR", "分页游标不合法");
+    const due = match[1] === "null" ? null : Number(match[1]);
+    const id = Number(match[2]);
+    if (!Number.isSafeInteger(id) || (due !== null && !Number.isSafeInteger(due))) {
+      throw badRequest("VALIDATION_ERROR", "分页游标不合法");
+    }
+    return { sort, due, id };
+  }
+
+  const match = /^priority:([1-3]):(\d+)$/.exec(text);
+  if (!match) throw badRequest("VALIDATION_ERROR", "分页游标不合法");
+  const priority = Number(match[1]);
+  const id = Number(match[2]);
+  if (!Number.isSafeInteger(id)) throw badRequest("VALIDATION_ERROR", "分页游标不合法");
+  return { sort, priority, id };
+}
+
+function itemCursorCondition(
+  sort: ItemSort,
+  cursor: ItemPageCursor | null,
+): SQL | undefined {
+  if (!cursor) return undefined;
+  if (sort === "updated") {
+    return keysetCondition(items.updatedAt, items.id, { time: cursor.time!, id: cursor.id });
+  }
+  if (sort === "priority") {
+    return or(
+      gt(items.priority, cursor.priority!),
+      and(eq(items.priority, cursor.priority!), gt(items.id, cursor.id)),
+    );
+  }
+  if (cursor.due === null || cursor.due === undefined) {
+    return and(isNull(items.dueAt), gt(items.id, cursor.id));
+  }
+  const at = new Date(cursor.due);
+  return or(
+    and(isNotNull(items.dueAt), gt(items.dueAt, at)),
+    and(eq(items.dueAt, at), gt(items.id, cursor.id)),
+    isNull(items.dueAt),
+  );
+}
+
 /**
- * 分页列表：按 updatedAt + id 做键集分页，禁止偏移分页带来的重复与漏行。
- * 多取一条用于判断是否存在下一页，total 用同一组筛选条件单独统计。
+ * 分页列表：默认按 updatedAt + id 键集分页；截止/优先级排序使用各自的游标。
+ * 多取一条用于判断是否存在下一页。
  */
 export async function listItemsPage(
   db: PgDb,
@@ -122,9 +219,10 @@ export async function listItemsPage(
 ): Promise<PageResult<Item>> {
   const conditions = buildItemConditions(query);
   const limit = resolveLimit(query.limit);
-  const cursor = decodeCursor(query.cursor);
+  const sort: ItemSort = query.sort ?? "updated";
+  const cursor = decodeItemCursor(sort, query.cursor);
 
-  const cursorCondition = keysetCondition(items.updatedAt, items.id, cursor);
+  const cursorCondition = itemCursorCondition(sort, cursor);
 
   const pageConditions =
     cursorCondition === undefined ? conditions : [...conditions, cursorCondition];
@@ -134,13 +232,13 @@ export async function listItemsPage(
     .select()
     .from(items)
     .where(where)
-    .orderBy(desc(items.updatedAt), desc(items.id))
+    .orderBy(...itemOrderBy(sort))
     .limit(limit + 1);
 
   return toPage(
     rows.map(toItem),
     limit,
-    (item) => encodeCursor(item.updatedAt, item.id),
+    (item) => encodeItemCursor(sort, item),
   );
 }
 
@@ -174,7 +272,7 @@ export async function updateItem(
   itemId: number,
   input: UpdateItemInput,
 ): Promise<Item> {
-  const current = await requireItemRow(db, itemId);
+  const current = await requireItemRowForUpdate(db, itemId);
   assertNotArchived(current);
 
   if (current.status === "done") {
@@ -203,7 +301,7 @@ export async function updateItem(
 
 /** Plan -> Do */
 export async function startItem(db: PgDb, itemId: number): Promise<Item> {
-  const current = await requireItemRow(db, itemId);
+  const current = await requireItemRowForUpdate(db, itemId);
   assertNotArchived(current);
 
   if (current.status !== "plan") {
@@ -223,7 +321,7 @@ export async function startItem(db: PgDb, itemId: number): Promise<Item> {
 
 /** 任意非 done 状态可归档 */
 export async function archiveItem(db: PgDb, itemId: number): Promise<Item> {
-  const current = await requireItemRow(db, itemId);
+  const current = await requireItemRowForUpdate(db, itemId);
 
   if (current.archivedAt !== null) {
     throw conflict("ALREADY_ARCHIVED", "事项已归档");
@@ -244,54 +342,9 @@ export async function archiveItem(db: PgDb, itemId: number): Promise<Item> {
   return toItem(row);
 }
 
-export async function addLog(
-  db: PgDb,
-  tenantId: string,
-  itemId: number,
-  input: CreateLogBody,
-): Promise<Log> {
-  const current = await requireItemRow(db, itemId);
-  assertNotArchived(current);
-
-  if (current.status !== "doing") {
-    throw invalidTransition(
-      current.status === "plan"
-        ? "计划中的事项请先开始执行，再记录执行"
-        : current.status === "done"
-          ? "已完成事项的执行记录已封存，不能再添加"
-          : "当前状态不能添加执行记录",
-    );
-  }
-
-  const rows = await db
-    .insert(logs)
-    .values({
-      tenantId,
-      itemId,
-      content: input.content,
-      minutes: input.minutes ?? null,
-      createdAt: input.createdAt !== undefined ? new Date(input.createdAt) : new Date(),
-    })
-    .returning();
-
-  const row = rows[0];
-  if (!row) throw notFound("执行记录创建失败");
-  return toLog(row);
-}
-
-export async function listLogs(db: PgDb, itemId: number): Promise<Log[]> {
-  await requireItemRow(db, itemId);
-  const rows = await db
-    .select()
-    .from(logs)
-    .where(eq(logs.itemId, itemId))
-    .orderBy(asc(logs.createdAt));
-  return rows.map(toLog);
-}
-
 /** 归档恢复：清空 archivedAt，状态回到归档前 */
 export async function restoreItem(db: PgDb, itemId: number): Promise<Item> {
-  const current = await requireItemRow(db, itemId);
+  const current = await requireItemRowForUpdate(db, itemId);
 
   if (current.archivedAt === null) {
     throw invalidTransition("事项未归档，无需恢复");
@@ -311,3 +364,6 @@ export async function restoreItem(db: PgDb, itemId: number): Promise<Item> {
 
 /** 供 dashboard 复用：活跃（未归档且未完成）条件 */
 export const activeItemCondition = and(isNull(items.archivedAt), ne(items.status, "done"));
+
+// 执行记录拆在 log-service，保留原导出面，避免调用方与测试同时改签名。
+export { addLog, deleteLog, listLogs, updateLog } from "./log-service.js";

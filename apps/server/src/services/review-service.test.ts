@@ -42,7 +42,7 @@ describe("review service：检查与处置", () => {
     });
   });
 
-  it("达成时忽略偏差、原因与下一步", async () => {
+  it("达成时保留经验/下一步，忽略偏差与原因", async () => {
     const t = await createTestContext();
     await t.inTenant(async (db, ctx) => {
       const item = await createItem(db, ctx.tenantId, { title: "完成方案评审" });
@@ -53,14 +53,14 @@ describe("review service：检查与处置", () => {
         evidence: "已完成并验证",
         gap: "不该保存",
         reason: "也不该保存",
-        nextAction: "也不该生成改进项",
+        nextAction: "沉淀可复用的评审模板",
       });
 
       expect(result.review.gap).toBeNull();
       expect(result.review.reason).toBeNull();
-      expect(result.review.nextAction).toBeNull();
-      expect(result.action).toBeNull();
-      expect((await getItemDetail(db, item.id)).actions).toHaveLength(0);
+      expect(result.review.nextAction).toBe("沉淀可复用的评审模板");
+      expect(result.action?.content).toBe("沉淀可复用的评审模板");
+      expect((await getItemDetail(db, item.id)).actions).toHaveLength(1);
     });
   });
 

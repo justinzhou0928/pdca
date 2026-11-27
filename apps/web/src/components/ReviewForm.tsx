@@ -4,31 +4,13 @@ import dayjs from "dayjs";
 import type { ItemDetail, ReviewOutcome, SubmitReviewInput } from "@pdca/shared";
 import { ApiError, api } from "../api/client";
 import { invalidateItemViews } from "../lib/cache";
+import { newTaskRow, OUTCOME_OPTIONS, type TaskRow } from "./review-form-data";
 
 interface ReviewFormProps {
   item: ItemDetail;
   disabled?: boolean;
   disabledHint?: string;
 }
-
-interface TaskRow {
-  key: number;
-  title: string;
-  goal: string;
-}
-
-let rowSeed = 0;
-
-function newTaskRow(title = "", goal = ""): TaskRow {
-  rowSeed += 1;
-  return { key: rowSeed, title, goal };
-}
-
-const OUTCOME_OPTIONS: Array<{ value: ReviewOutcome; label: string }> = [
-  { value: "carryOver", label: "安排下一轮" },
-  { value: "continue", label: "继续当前事项" },
-  { value: "abandon", label: "放弃并归档" },
-];
 
 export function ReviewForm({ item, disabled = false, disabledHint }: ReviewFormProps) {
   const itemId = item.id;
@@ -94,7 +76,11 @@ export function ReviewForm({ item, disabled = false, disabledHint }: ReviewFormP
         setError("达成时必须填写实际结果");
         return;
       }
-      mutation.mutate({ achieved: true, evidence: evidence.trim() });
+      mutation.mutate({
+        achieved: true,
+        evidence: evidence.trim(),
+        nextAction: nextAction.trim() || null,
+      });
       return;
     }
 
@@ -163,6 +149,18 @@ export function ReviewForm({ item, disabled = false, disabledHint }: ReviewFormP
     );
   }
 
+  const canSubmit =
+    achieved === true
+      ? evidence.trim().length > 0
+      : achieved === false
+        ? (gap.trim().length > 0 || reason.trim().length > 0) &&
+          outcome !== null &&
+          (outcome === "abandon" ||
+            (due.length > 0 &&
+              dayjs(due).endOf("day").valueOf() > Date.now() &&
+              (outcome !== "carryOver" || tasks.some((task) => task.title.trim().length > 0))))
+        : false;
+
   return (
     <form className="review-form" onSubmit={handleSubmit}>
       <fieldset className="review-form__verdict">
@@ -218,8 +216,21 @@ export function ReviewForm({ item, disabled = false, disabledHint }: ReviewFormP
             />
           </div>
           <p className="hint">
-            达成后事项会标记为完成，实际结果会留在检查历史里。
+            达成后事项会标记为完成。若这次有可复用的做法，可以顺手沉淀成改进项。
           </p>
+
+          <div className="field">
+            <label className="field__label" htmlFor="review-next-achieved">
+              经验 / 下一步（可选）
+            </label>
+            <textarea
+              id="review-next-achieved"
+              rows={2}
+              value={nextAction}
+              onChange={(event) => setNextAction(event.target.value)}
+              placeholder="可复用的做法、标准或下一轮要试的改进"
+            />
+          </div>
         </>
       )}
 
@@ -367,9 +378,14 @@ export function ReviewForm({ item, disabled = false, disabledHint }: ReviewFormP
       {error && <p className="error">{error}</p>}
       {notice && <p className="notice">{notice}</p>}
 
-      <button type="submit" className="btn btn--solid review-form__submit" disabled={mutation.isPending}>
-        {mutation.isPending ? "提交中" : "提交"}
+      <button
+        type="submit"
+        className="btn btn--solid review-form__submit"
+        disabled={mutation.isPending || !canSubmit}
+      >
+        {mutation.isPending ? "提交中" : "提交检查"}
       </button>
+      {!canSubmit && <p className="hint">选好结果并填完必填项后即可提交。</p>}
     </form>
   );
 }

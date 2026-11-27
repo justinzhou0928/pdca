@@ -15,12 +15,22 @@ export interface TenantContext {
 }
 
 export function createPgPool(connectionString: string): PgPool {
-  return new Pool({
+  const pool = new Pool({
     connectionString,
+    application_name: "pdca",
     max: 10,
     idleTimeoutMillis: 30_000,
     connectionTimeoutMillis: 8_000,
+    statement_timeout: 15_000,
+    idle_in_transaction_session_timeout: 30_000,
   });
+
+  // 空闲连接报错若无人监听会直接打崩进程。
+  pool.on("error", (error) => {
+    console.error("[pg] 连接池错误", error.message);
+  });
+
+  return pool;
 }
 
 /** 进程级共享的应用连接池（pdca_app，非超级用户，RLS 生效）。 */

@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState } from "react";
-import { Link, Navigate, Route, Routes, useNavigate } from "react-router-dom";
+import { Navigate, Route, Routes, useNavigate } from "react-router-dom";
 import dayjs from "dayjs";
-import { downloadExport } from "./api/client";
-import { ClosureRail } from "./components/ClosureRail";
+import { MobileTabs } from "./components/MobileTabs";
 import { PdcaRail } from "./components/PdcaRail";
+import { QuickAddDialog } from "./components/QuickAddDialog";
 import { ActionsPage } from "./pages/ActionsPage";
 import { AdminUsersPage } from "./pages/AdminUsersPage";
 import { ItemDetailPage } from "./pages/ItemDetailPage";
@@ -13,41 +13,13 @@ import { TodayPage } from "./pages/TodayPage";
 import { WeeklyPage } from "./pages/WeeklyPage";
 import { useAuth } from "./lib/auth";
 
-function ExportButton() {
-  const [status, setStatus] = useState<"idle" | "busy" | "error">("idle");
-
-  async function handleClick(): Promise<void> {
-    setStatus("busy");
-    try {
-      await downloadExport();
-      setStatus("idle");
-    } catch {
-      setStatus("error");
-    }
-  }
-
-  const label =
-    status === "busy" ? "导出中" : status === "error" ? "导出失败" : "导出 JSON";
-
-  return (
-    <button
-      type="button"
-      className="btn btn--text"
-      onClick={() => void handleClick()}
-      disabled={status === "busy"}
-    >
-      {label}
-    </button>
-  );
-}
-
 function UserMenu() {
   const { user, signOutOf } = useAuth();
   if (!user) return null;
 
   return (
     <span className="user-menu">
-      <span className="masthead__date" title={user.email}>
+      <span className="user-menu__name" title={user.email}>
         {user.name}
       </span>
       <button type="button" className="btn btn--text" onClick={() => void signOutOf()}>
@@ -58,28 +30,53 @@ function UserMenu() {
 }
 
 function Shell() {
+  const [quickOpen, setQuickOpen] = useState(false);
+
+  useEffect(() => {
+    function onKeyDown(event: KeyboardEvent): void {
+      if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey) return;
+      const target = event.target as HTMLElement | null;
+      if (target?.closest("input, textarea, select, [contenteditable='true']")) return;
+      if (event.key.toLowerCase() === "n") {
+        event.preventDefault();
+        setQuickOpen(true);
+      }
+    }
+
+    document.addEventListener("keydown", onKeyDown);
+    return () => document.removeEventListener("keydown", onKeyDown);
+  }, []);
+
   return (
     <div className="app">
+      <a className="skip-link" href="#main">
+        跳到主要内容
+      </a>
+
       <div className="frame">
         <PdcaRail />
 
         <div className="main-col">
           <header className="masthead">
             <div className="masthead__inner">
-              <Link to="/" className="wordmark">
-                <span className="wordmark__name">PDCA</span>
-                <span className="wordmark__sub">戴明环工作台</span>
-              </Link>
+              <button
+                type="button"
+                className="btn btn--solid btn--sm quick-add"
+                onClick={() => setQuickOpen(true)}
+                aria-keyshortcuts="N"
+                title="新建事项（快捷键 N）"
+              >
+                ＋ 新建事项
+              </button>
 
               <div className="masthead__meta">
                 <span className="masthead__date">{dayjs().format("YYYY.MM.DD")}</span>
-                <ExportButton />
                 <UserMenu />
               </div>
             </div>
           </header>
 
-          <main className="main-body">
+          <main className="main-body" id="main">
             <Routes>
               <Route path="/" element={<TodayPage />} />
               <Route path="/today" element={<TodayPage />} />
@@ -95,14 +92,11 @@ function Shell() {
               <Route path="*" element={<Navigate to="/" replace />} />
             </Routes>
           </main>
-
-          <footer className="foot">
-            PDCA 循环：计划、执行、检查、改进。数据按账号隔离存储。
-          </footer>
         </div>
-
-        <ClosureRail />
       </div>
+
+      <MobileTabs />
+      {quickOpen && <QuickAddDialog onClose={() => setQuickOpen(false)} />}
     </div>
   );
 }
@@ -112,8 +106,7 @@ export default function App() {
   const navigate = useNavigate();
   const prevUserId = useRef<string | null>(null);
 
-  // 账号切换/登出时重置路由：SPA 内换账号会保留旧 URL，
-  // 普通账号若落在 /admin/users 会直接看到 403；首次加载不动，保留深链。
+  // 账号切换/登出时重置路由：SPA 内换账号会保留旧 URL。
   useEffect(() => {
     const id = user?.id ?? null;
     if (prevUserId.current !== null && prevUserId.current !== id) {

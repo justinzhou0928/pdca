@@ -13,6 +13,28 @@ const titleSchema = z
   .min(1, "标题不能为空")
   .max(200, "标题最多 200 个字符");
 
+const logContentSchema = z
+  .string({ required_error: "执行记录不能为空" })
+  .trim()
+  .min(1, "执行记录不能为空")
+  .max(2000, "执行记录最多 2000 个字符");
+
+const logMinutesSchema = z
+  .number({ invalid_type_error: "花费分钟数必须是数字" })
+  .int("花费分钟数必须是整数")
+  .min(0, "花费分钟数不能为负")
+  .max(1440, "花费分钟数不能超过 1440")
+  .nullable()
+  .optional();
+
+// 执行时间可选：补记过去做的事；省略记当前时间，拒绝未来时间。
+const logCreatedAtSchema = z
+  .number({ invalid_type_error: "执行时间必须是 Unix 毫秒时间戳" })
+  .int("执行时间必须是整数时间戳")
+  .positive("执行时间不合法")
+  .refine((value) => value <= Date.now(), "执行时间不能晚于当前时间")
+  .optional();
+
 export const itemStatusSchema = z.enum(["plan", "doing", "done"]);
 export const prioritySchema = z.union([z.literal(1), z.literal(2), z.literal(3)], {
   errorMap: () => ({ message: "优先级取值 1-3" }),
@@ -49,26 +71,21 @@ export const updateItemSchema = z
   });
 
 export const createLogSchema = z.object({
-  content: z
-    .string({ required_error: "执行记录不能为空" })
-    .trim()
-    .min(1, "执行记录不能为空")
-    .max(2000, "执行记录最多 2000 个字符"),
-  minutes: z
-    .number({ invalid_type_error: "花费分钟数必须是数字" })
-    .int("花费分钟数必须是整数")
-    .min(0, "花费分钟数不能为负")
-    .max(1440, "花费分钟数不能超过 1440")
-    .nullable()
-    .optional(),
-  // 执行时间可选：补记过去做的事；省略记当前时间，拒绝未来时间。
-  createdAt: z
-    .number({ invalid_type_error: "执行时间必须是 Unix 毫秒时间戳" })
-    .int("执行时间必须是整数时间戳")
-    .positive("执行时间不合法")
-    .refine((value) => value <= Date.now(), "执行时间不能晚于当前时间")
-    .optional(),
+  content: logContentSchema,
+  minutes: logMinutesSchema,
+  createdAt: logCreatedAtSchema,
 });
+
+export const updateLogSchema = z
+  .object({
+    content: logContentSchema,
+    minutes: logMinutesSchema,
+    createdAt: logCreatedAtSchema,
+  })
+  .partial()
+  .refine((value) => Object.keys(value).length > 0, {
+    message: "至少需要提供一个要更新的字段",
+  });
 
 /** 查询串里的空值视为未传，避免 `?status=&tag=` 直接触发校验错误 */
 const emptyToUndefined = <T extends z.ZodTypeAny>(schema: T) =>
@@ -160,6 +177,8 @@ export const listItemsQuerySchema = z
     includeArchived: emptyToUndefined(z.enum(["true", "false"]).optional()),
     archived: emptyToUndefined(z.enum(["exclude", "include", "only"]).optional()),
     q: emptyToUndefined(z.string().trim().min(1).max(100).optional()),
+    priority: emptyToUndefined(z.coerce.number().int().min(1).max(3).optional()),
+    sort: emptyToUndefined(z.enum(["updated", "due", "priority"]).optional()),
     from: emptyToUndefined(z.coerce.number().int().optional()),
     to: emptyToUndefined(z.coerce.number().int().optional()),
     limit: emptyToUndefined(z.coerce.number().int().min(1).max(200).optional()),
@@ -191,5 +210,6 @@ export const weeklyQuerySchema = z.object({
 });
 
 export type CreateLogBody = z.infer<typeof createLogSchema>;
+export type UpdateLogBody = z.infer<typeof updateLogSchema>;
 export type ListItemsQuery = z.infer<typeof listItemsQuerySchema>;
 export type ListActionsQuery = z.infer<typeof listActionsQuerySchema>;

@@ -5,7 +5,7 @@ import { defineConfig } from "@playwright/test";
 /**
  * e2e 跑在 PG 测试库（pdca_test）上：
  * - 服务端注入 APP_DATABASE_URL = APP_DATABASE_URL_TEST；
- * - 登录账号用 .env.local 里的 BOOTSTRAP_ADMIN_EMAIL / BOOTSTRAP_ADMIN_PASSWORD；
+ * - 登录账号用 .env.local 或 CI 环境变量里的 BOOTSTRAP_ADMIN_EMAIL / BOOTSTRAP_ADMIN_PASSWORD；
  * - 用例通过 /login 页面登录，数据按 admin 个人租户隔离累积，可重复运行。
  */
 const envFile = path.resolve(".env.local");
@@ -26,13 +26,15 @@ for (const [key, value] of Object.entries(env)) {
 
 const appTestUrl = env.APP_DATABASE_URL_TEST ?? process.env.APP_DATABASE_URL_TEST;
 if (!appTestUrl) {
-  throw new Error("e2e 需要 .env.local 中的 APP_DATABASE_URL_TEST（pdca_test）");
+  throw new Error("e2e 需要 APP_DATABASE_URL_TEST（.env.local 或环境变量，指向 pdca_test）");
 }
 const authTestUrl = env.AUTH_DATABASE_URL_TEST ?? process.env.AUTH_DATABASE_URL_TEST;
 if (!authTestUrl) {
-  throw new Error("e2e 需要 .env.local 中的 AUTH_DATABASE_URL_TEST（pdca_auth）");
+  throw new Error("e2e 需要 AUTH_DATABASE_URL_TEST（.env.local 或环境变量，指向 pdca_auth）");
 }
-if (!env.BOOTSTRAP_ADMIN_EMAIL || !env.BOOTSTRAP_ADMIN_PASSWORD) {
+const adminEmail = env.BOOTSTRAP_ADMIN_EMAIL ?? process.env.BOOTSTRAP_ADMIN_EMAIL;
+const adminPassword = env.BOOTSTRAP_ADMIN_PASSWORD ?? process.env.BOOTSTRAP_ADMIN_PASSWORD;
+if (!adminEmail || !adminPassword) {
   throw new Error("e2e 需要 BOOTSTRAP_ADMIN_EMAIL / BOOTSTRAP_ADMIN_PASSWORD");
 }
 
@@ -46,7 +48,8 @@ export default defineConfig({
   reporter: [["list"]],
   use: {
     baseURL: "http://127.0.0.1:5173",
-    channel: "chrome",
+    // 本机用已安装的 Chrome；CI 用 Playwright 自带 Chromium，避免 runner 没有 Chrome。
+    channel: process.env.CI ? undefined : "chrome",
     trace: "retain-on-failure",
     screenshot: "only-on-failure",
   },

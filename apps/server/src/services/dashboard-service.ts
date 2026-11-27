@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, gte, isNotNull, lt, lte } from "drizzle-orm";
+import { and, asc, desc, eq, gte, isNotNull, isNull, lt, lte } from "drizzle-orm";
 import { DAY_MS, startOfLocalDay, type TodayDashboard } from "@pdca/shared";
 import dayjs from "dayjs";
 import type { PgDb } from "../db/pg/client.js";
@@ -53,15 +53,24 @@ export async function getTodayDashboard(
     .where(and(activeItemCondition, eq(items.status, "doing")))
     .orderBy(desc(items.updatedAt), desc(items.id));
 
+  // 快速新建但还没排期的计划：给它们一个“未安排”入口，避免创建后从今日页消失。
+  const unscheduled = await db
+    .select()
+    .from(items)
+    .where(and(activeItemCondition, eq(items.status, "plan"), isNull(items.dueAt)))
+    .orderBy(desc(items.updatedAt), desc(items.id));
+
   return {
     date: dayjs(now).format("YYYY-MM-DD"),
     overdue: overdue.map(toItem),
     dueToday: dueToday.map(toItem),
     doing: doing.map(toItem),
+    unscheduled: unscheduled.map(toItem),
     counts: {
       overdue: overdue.length,
       dueToday: dueToday.length,
       doing: doing.length,
+      unscheduled: unscheduled.length,
     },
   };
 }

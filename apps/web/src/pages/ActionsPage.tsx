@@ -53,9 +53,9 @@ export function ActionsPage() {
   return (
     <div className="page">
       <header>
-        <h1 className="page__title">A · 改进</h1>
+        <h1 className="page__title">改进项</h1>
         <p className="page__note">
-          Check 里写下的下一步沉淀在这里。转成事项后回到 Plan，环才算闭上。
+          检查里写下的“经验 / 下一步”会沉淀在这里；转成事项后回到计划，循环才算闭上。
         </p>
       </header>
 
@@ -87,11 +87,26 @@ export function ActionsPage() {
       {query.isPending || query.isError ? (
         <QueryState query={query} loading="正在加载改进项。" />
       ) : visible.length === 0 ? (
-        <p className="section__empty">
-          {tab === "open"
-            ? "暂无待转化的改进项。在检查中填写“下一步”即可生成。"
-            : "暂无已转化的改进项。"}
-        </p>
+        <div className="empty-state">
+          <p className="section__empty">
+            {tab === "open"
+              ? "暂无待转化的改进项。在检查中填写“经验 / 下一步”即可生成。"
+              : "暂无已转化的改进项。"}
+          </p>
+          {tab === "open" ? (
+            <Link className="btn btn--line btn--sm empty-state__action" to="/items?stage=doing">
+              去执行中事项
+            </Link>
+          ) : (
+            <button
+              type="button"
+              className="btn btn--line btn--sm empty-state__action"
+              onClick={() => setTab("open")}
+            >
+              查看待转化
+            </button>
+          )}
+        </div>
       ) : (
         <div className="action-lines">
           {visible.map((action) => (

@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent, type ReactNode } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import {
   adminBanUser,
   adminCreateUser,
@@ -8,35 +8,7 @@ import {
   type AdminUserRow,
   type UserDeletionPreview,
 } from "../api/auth";
-
-/** 账号维护弹窗的统一外壳：遮罩、Esc 关闭、焦点语义与既有 admin-modal 样式一致。 */
-function Modal({
-  title,
-  children,
-  onClose,
-}: {
-  title: string;
-  children: ReactNode;
-  onClose: () => void;
-}) {
-  useEffect(() => {
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape") onClose();
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [onClose]);
-
-  return (
-    <div className="admin-modal" role="dialog" aria-modal="true" aria-label={title}>
-      <button type="button" className="admin-modal__backdrop" aria-label="关闭" onClick={onClose} />
-      <div className="admin-modal__panel">
-        <h2 className="admin-modal__title">{title}</h2>
-        {children}
-      </div>
-    </div>
-  );
-}
+import { Modal } from "./Modal";
 
 /** 创建账号：低频操作收进弹窗，不再常驻页面顶部。 */
 export function CreateUserDialog({

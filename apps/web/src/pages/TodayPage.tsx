@@ -1,12 +1,13 @@
 import { useState } from "react";
+import { useNavigate } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ApiError, api } from "../api/client";
-import { CreateItemForm } from "../components/CreateItemForm";
 import { ItemGroup } from "../components/ItemGroup";
 import { invalidateItemViews } from "../lib/cache";
 
 export function TodayPage() {
   const queryClient = useQueryClient();
+  const navigate = useNavigate();
   const [actionError, setActionError] = useState<string | null>(null);
 
   const dashboard = useQuery({
@@ -27,6 +28,18 @@ export function TodayPage() {
     },
     onError: (error) => {
       setActionError(error instanceof ApiError ? error.message : "操作失败，请重试");
+    },
+  });
+
+  const dueMutation = useMutation({
+    mutationFn: (input: { id: number; dueAt: number | null }) =>
+      api.updateItem(input.id, { dueAt: input.dueAt }),
+    onSuccess: () => {
+      setActionError(null);
+      invalidateItemViews(queryClient);
+    },
+    onError: (error) => {
+      setActionError(error instanceof ApiError ? error.message : "改期失败，请重试");
     },
   });
 
@@ -56,65 +69,107 @@ export function TodayPage() {
   }
 
   const data = dashboard.data;
-  const overdueClass =
-    data.counts.overdue > 0 ? "ledger__value ledger__value--alert" : "ledger__value";
+  const checkItems = (checkQueue.data ?? []).map((entry) => entry.item);
+  const checkIds = new Set(checkItems.map((item) => item.id));
+  // 同一条执行中事项不能既出现在“待检查”又出现在“执行中”。
+  const doingOnly = data.doing.filter((item) => !checkIds.has(item.id));
+
+  const totalToday =
+    data.overdue.length +
+    checkItems.length +
+    data.dueToday.length +
+    data.unscheduled.length +
+    doingOnly.length;
+  const onTag = (tag: string): void => {
+    navigate(`/items?tag=${encodeURIComponent(tag)}`);
+  };
 
   return (
     <div className="page">
       <header>
         <h1 className="page__title">今日总览</h1>
         <p className="page__note">
-          汇总需要处理的事项：逾期、待检查、今日到期与执行中。
+          先处理逾期与待检查；随时按 N 新建事项。
         </p>
       </header>
 
-      <div className="ledger">
-        <div className="ledger__cell">
-          <span className={overdueClass}>{data.counts.overdue}</span>
-          <span className="ledger__label">逾期</span>
-        </div>
-        <div className="ledger__cell">
-          <span className="ledger__value">{data.counts.dueToday}</span>
-          <span className="ledger__label">今日到期</span>
-        </div>
-        <div className="ledger__cell">
-          <span className="ledger__value">{data.counts.doing}</span>
-          <span className="ledger__label">执行中</span>
-        </div>
+      <div className={`today-summary${data.overdue.length > 0 ? " today-summary--alert" : ""}`}>
+        <span>
+          <strong>{data.overdue.length}</strong> 逾期
+        </span>
+        <span>
+          <strong>{checkItems.length}</strong> 待检查
+        </span>
+        <span>
+          <strong>{data.dueToday.length}</strong> 今日到期
+        </span>
+        <span>
+          <strong>{doingOnly.length}</strong> 执行中
+        </span>
+        <span>
+          <strong>{data.unscheduled.length}</strong> 未排期
+        </span>
+        <span className="today-summary__total">{totalToday} 条今日待办</span>
       </div>
-
-      <CreateItemForm />
 
       {actionError && <p className="error">{actionError}</p>}
+      {checkQueue.isError && <p className="error">待检查列表加载失败：{checkQueue.error.message}</p>}
 
-      <div className="sections">
-        <ItemGroup
-          title="逾期"
-          tone="alert"
-          items={data.overdue}
-          emptyText="没有逾期事项。"
-          onStart={(id) => startMutation.mutate(id)}
-          startingId={startingId}
-        />
-        <ItemGroup
-          title="待检查"
-          tone="alert"
-          items={(checkQueue.data ?? []).map((entry) => entry.item)}
-          emptyText="暂无到期待检查的事项。"
-        />
-        <ItemGroup
-          title="今日到期"
-          items={data.dueToday}
-          emptyText="今日无到期事项。"
-          onStart={(id) => startMutation.mutate(id)}
-          startingId={startingId}
-        />
-        <ItemGroup
-          title="执行中"
-          items={data.doing}
-          emptyText="暂无执行中事项。"
-        />
-      </div>
+      {totalToday === 0 ? (
+        <div className="today-empty">
+          <p className="section__empty">今天没有到期或待检查的事项。</p>
+          <p className="hint">用上方「＋ 新建事项」记下下一件事，或按 N。</p>
+        </div>
+      ) : (
+        <div className="sections">
+          <ItemGroup
+            title="逾期"
+            tone="alert"
+            items={data.overdue}
+            emptyText="没有逾期事项。"
+            onStart={(id) => startMutation.mutate(id)}
+            startingId={startingId}
+            onEditDue={(id, dueAt) => dueMutation.mutate({ id, dueAt })}
+            onTag={onTag}
+          />
+          <ItemGroup
+            title="待检查"
+            tone="alert"
+            items={checkItems}
+            emptyText="暂无到期待检查的事项。"
+            showCheck
+            onEditDue={(id, dueAt) => dueMutation.mutate({ id, dueAt })}
+            onTag={onTag}
+          />
+          <ItemGroup
+            title="未排期"
+            items={data.unscheduled}
+            emptyText="没有未排期的计划事项。"
+            onStart={(id) => startMutation.mutate(id)}
+            startingId={startingId}
+            onEditDue={(id, dueAt) => dueMutation.mutate({ id, dueAt })}
+            onTag={onTag}
+          />
+          <ItemGroup
+            title="今日到期"
+            items={data.dueToday}
+            emptyText="今日无到期事项。"
+            onStart={(id) => startMutation.mutate(id)}
+            startingId={startingId}
+            onEditDue={(id, dueAt) => dueMutation.mutate({ id, dueAt })}
+            onTag={onTag}
+          />
+          <ItemGroup
+            title="执行中"
+            items={doingOnly}
+            emptyText="暂无执行中事项。"
+            showCheck
+            showLog
+            onEditDue={(id, dueAt) => dueMutation.mutate({ id, dueAt })}
+            onTag={onTag}
+          />
+        </div>
+      )}
     </div>
   );
 }

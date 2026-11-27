@@ -1,86 +1,93 @@
-import { Link, NavLink, useLocation, useSearchParams } from "react-router-dom";
-import { useQuery } from "@tanstack/react-query";
-import { api } from "../api/client";
+import { useState } from "react";
+import { NavLink, useLocation } from "react-router-dom";
+import { downloadExport } from "../api/client";
 import { useAuth } from "../lib/auth";
 import { WheelMark } from "./WheelMark";
 
+function ExportTool() {
+  const [state, setState] = useState<"idle" | "busy" | "error">("idle");
+
+  async function handleClick(): Promise<void> {
+    setState("busy");
+    try {
+      await downloadExport();
+      setState("idle");
+    } catch {
+      setState("error");
+    }
+  }
+
+  return (
+    <button
+      type="button"
+      className="pdca__tool pdca__tool--button"
+      onClick={() => void handleClick()}
+      disabled={state === "busy"}
+    >
+      {state === "busy" ? "导出中" : state === "error" ? "导出失败，重试" : "导出数据"}
+    </button>
+  );
+}
+
 /**
- * 任务中心导航：今日 / 全部事项 / 改进项三个主面，
- * P·D·C 降级为事项页的"阶段透镜"（筛选），A 是跨任务的改进池。
- * 戴明环签名元素保留在顶部，随当前透镜点亮对应弧段。
+ * 桌面侧栏只保留一层主导航：今日 / 全部事项 / 改进项。
+ * 阶段筛选留在事项页内，避免同一个概念在侧栏和页内出现两套入口。
  */
 export function PdcaRail() {
   const { user } = useAuth();
-  const location = useLocation();
-  const [searchParams] = useSearchParams();
-  const stages = useQuery({
-    queryKey: ["dashboard", "stages"],
-    queryFn: api.stages,
-  });
-
-  const counts = stages.data;
-  const stage = location.pathname === "/items" ? searchParams.get("stage") : null;
-  const wheelActive =
-    stage === "plan" ? 0 : stage === "doing" ? 1 : stage === "check" ? 2 : location.pathname === "/act" ? 3 : -1;
-
-  const lensClass = (value: string): string =>
-    stage === value ? "pdca-lens pdca-lens--on" : "pdca-lens";
+  const { pathname } = useLocation();
+  const active = pathname === "/today" ? 0 : pathname.startsWith("/items") ? 1 : pathname === "/act" ? 3 : -1;
 
   return (
     <nav className="nav pdca" aria-label="主导航">
       <header className="pdca__head">
-        <WheelMark active={wheelActive} size={44} />
+        <WheelMark active={active} size={44} />
         <div className="pdca__ident">
           <span className="pdca__mark">PDCA</span>
-          <span className="pdca__sub">戴明环工作台</span>
+          <span className="pdca__sub">个人工作台</span>
         </div>
       </header>
 
       <div className="pdca__nav">
-        <NavLink to="/today" className={({ isActive }) => (isActive ? "pdca-nav pdca-nav--on" : "pdca-nav")}>
+        <NavLink
+          to="/today"
+          className={({ isActive }) => (isActive ? "pdca-nav pdca-nav--on" : "pdca-nav")}
+        >
           今日总览
         </NavLink>
-        <NavLink to="/items" className={({ isActive }) => (isActive ? "pdca-nav pdca-nav--on" : "pdca-nav")}>
+        <NavLink
+          to="/items"
+          className={({ isActive }) => (isActive ? "pdca-nav pdca-nav--on" : "pdca-nav")}
+        >
           全部事项
         </NavLink>
-        <NavLink to="/act" className={({ isActive }) => (isActive ? "pdca-nav pdca-nav--on" : "pdca-nav")}>
+        <NavLink
+          to="/act"
+          className={({ isActive }) => (isActive ? "pdca-nav pdca-nav--on" : "pdca-nav")}
+        >
           改进项
         </NavLink>
       </div>
 
-      <div className="pdca__lenses">
-        <span className="pdca__lenses-title">阶段透镜</span>
-        <Link to="/items?stage=plan" className={lensClass("plan")}>
-          <span className="pdca-lens__letter">P</span>
-          <span className="pdca-lens__label">计划中</span>
-          <span className="pdca-lens__count">{counts ? counts.plan : "—"}</span>
-        </Link>
-        <Link to="/items?stage=doing" className={lensClass("doing")}>
-          <span className="pdca-lens__letter">D</span>
-          <span className="pdca-lens__label">执行中</span>
-          <span className="pdca-lens__count">{counts ? counts.doing : "—"}</span>
-        </Link>
-        <Link to="/items?stage=check" className={lensClass("check")}>
-          <span className="pdca-lens__letter">C</span>
-          <span className="pdca-lens__label">待检查</span>
-          <span className="pdca-lens__count">{counts ? counts.reviewable : "—"}</span>
-        </Link>
-      </div>
-
       <div className="pdca__tools">
-        <Link to="/weekly" className="pdca__tool">
-          本周回顾
-        </Link>
+        <NavLink
+          to="/weekly"
+          className={({ isActive }) => (isActive ? "pdca__tool pdca__tool--on" : "pdca__tool")}
+        >
+          周回顾
+        </NavLink>
+        <ExportTool />
         {user?.role === "admin" && (
-          <Link to="/admin/users" className="pdca__tool">
-            账号
-          </Link>
+          <NavLink
+            to="/admin/users"
+            className={({ isActive }) => (isActive ? "pdca__tool pdca__tool--on" : "pdca__tool")}
+          >
+            账号管理
+          </NavLink>
         )}
       </div>
 
-      <p className="pdca__note">
-        事项按 P→D→C→A 循环推进；改进项可转为新的计划。
-      </p>
+      <p className="pdca__note">个人空间 · 数据按账号隔离</p>
     </nav>
   );
 }

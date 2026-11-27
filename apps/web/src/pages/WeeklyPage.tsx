@@ -1,21 +1,37 @@
+import { useState } from "react";
 import { Link } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import dayjs from "dayjs";
+import isoWeek from "dayjs/plugin/isoWeek.js";
 import { api } from "../api/client";
 import { formatTime } from "../lib/format";
 import { OUTCOME_TEXT } from "../lib/labels";
 import { QueryState } from "../components/QueryState";
 
+dayjs.extend(isoWeek);
+
+const REASON_TEXT: Record<string, string> = {
+  overdue: "已过期",
+  noLog: "无执行记录",
+};
+
+function toWeekParam(ms: number): string {
+  const day = dayjs(ms);
+  return `${day.isoWeekYear()}-W${String(day.isoWeek()).padStart(2, "0")}`;
+}
+
 export function WeeklyPage() {
+  const [week, setWeek] = useState<string | undefined>(undefined);
   const query = useQuery({
-    queryKey: ["dashboard", "weekly"],
-    queryFn: () => api.weekly(),
+    queryKey: ["dashboard", "weekly", week ?? "current"],
+    queryFn: () => api.weekly(week),
   });
+  const closure = useQuery({ queryKey: ["dashboard", "closure"], queryFn: api.closure });
 
   if (query.isPending || query.isError) {
     return (
       <div className="weekly">
-        <QueryState query={query} loading="正在汇总本周检查。" errorPrefix="本周检查加载失败：" />
+        <QueryState query={query} loading="正在汇总本周检查。" errorPrefix="周回顾加载失败：" />
       </div>
     );
   }
@@ -23,18 +39,46 @@ export function WeeklyPage() {
   const data = query.data;
   const rate =
     data.counts.reviews === 0
-      ? "无"
+      ? "0%"
       : `${Math.round((data.counts.achieved / data.counts.reviews) * 100)}%`;
+  const periodStart = dayjs(data.period.from);
+  const previousWeek = periodStart.subtract(7, "day");
+  const nextWeek = periodStart.add(7, "day");
+  const canGoNext = nextWeek.valueOf() <= dayjs().valueOf();
+  const isCurrent = week === undefined;
+  const needsClose = closure.data?.needsClose ?? [];
+  const openActions = closure.data?.openActions ?? [];
 
   return (
     <div className="weekly">
       <header>
-        <h2 className="weekly__title">本周检查</h2>
+        <h1 className="page__title">周回顾</h1>
         <p className="page__note">
-          {data.week} · {dayjs(data.period.from).format("MM.DD")} 至{" "}
+          {data.week} · {periodStart.format("MM.DD")} 至{" "}
           {dayjs(data.period.to).format("MM.DD")}
         </p>
       </header>
+
+      <div className="week-nav" aria-label="切换回顾周">
+        <button
+          type="button"
+          className="btn btn--line btn--sm"
+          onClick={() => setWeek(toWeekParam(previousWeek.valueOf()))}
+        >
+          ← 上一周
+        </button>
+        <button type="button" className="btn btn--text" onClick={() => setWeek(undefined)}>
+          本周
+        </button>
+        <button
+          type="button"
+          className="btn btn--line btn--sm"
+          onClick={() => setWeek(toWeekParam(nextWeek.valueOf()))}
+          disabled={!canGoNext}
+        >
+          下一周 →
+        </button>
+      </div>
 
       <div className="ledger ledger--four">
         <div className="ledger__cell">
@@ -51,9 +95,59 @@ export function WeeklyPage() {
         </div>
         <div className="ledger__cell">
           <span className="ledger__value">{rate}</span>
-          <span className="ledger__label">达成</span>
+          <span className="ledger__label">达成率</span>
         </div>
       </div>
+      {data.counts.reviews === 0 && (
+        <p className="weekly-note">本周还没有检查记录，达成率按 0% 展示。</p>
+      )}
+
+      <section className={isCurrent ? "section" : "section section--hidden"}>
+        <header className="section__head">
+          <h2 className="section__title">需要收口</h2>
+          <span className="section__count">
+            {String(closure.data?.needsCloseCount ?? 0).padStart(2, "0")}
+          </span>
+        </header>
+        {needsClose.length === 0 ? (
+          <p className="section__empty">执行中事项都有记录，也没有逾期未检查的。</p>
+        ) : (
+          <div>
+            {needsClose.map((entry) => (
+              <Link key={entry.item.id} to={`/items/${entry.item.id}`} className="weekly-line">
+                <span>{entry.item.title}</span>
+                <span className="weekly-line__meta">
+                  {entry.reasons.map((reason) => REASON_TEXT[reason]).join(" · ")}
+                </span>
+              </Link>
+            ))}
+          </div>
+        )}
+      </section>
+
+      <section className={isCurrent ? "section" : "section section--hidden"}>
+        <header className="section__head">
+          <h2 className="section__title">A 待转化</h2>
+          <span className="section__count">
+            {String(closure.data?.openActionCount ?? 0).padStart(2, "0")}
+          </span>
+        </header>
+        {openActions.length === 0 ? (
+          <p className="section__empty">没有待转化的改进项。</p>
+        ) : (
+          <div>
+            {openActions.map((action) => (
+              <Link key={action.id} to={`/items/${action.itemId}`} className="weekly-line">
+                <span>{action.content}</span>
+                <span className="weekly-line__meta">来自 {action.itemTitle}</span>
+              </Link>
+            ))}
+            <p className="weekly-foot">
+              还有 {closure.data?.openActionCount ?? 0} 条待处理，<Link to="/act">前往改进项</Link>。
+            </p>
+          </div>
+        )}
+      </section>
 
       <section className="section">
         <header className="section__head">
@@ -64,7 +158,12 @@ export function WeeklyPage() {
         </header>
 
         {data.reviews.length === 0 ? (
-          <p className="section__empty">本周暂无检查记录。</p>
+          <div className="empty-state">
+            <p className="section__empty">本周暂无检查记录。</p>
+            <Link className="btn btn--line btn--sm empty-state__action" to="/items?stage=doing">
+              去执行中事项
+            </Link>
+          </div>
         ) : (
           <div className="review-list">
             {data.reviews.map((entry) => (
@@ -122,12 +221,6 @@ export function WeeklyPage() {
           </div>
         )}
       </section>
-
-      {data.openActions > 0 && (
-        <p className="weekly-foot">
-          还有 {data.openActions} 条改进项尚未转化为事项，<Link to="/act">前往处理</Link>。
-        </p>
-      )}
     </div>
   );
 }
