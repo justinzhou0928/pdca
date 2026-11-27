@@ -34,7 +34,7 @@ pdca/
 │       ├── routes/admin.ts       # 管理员删除账号接口
 │       ├── services/user-admin-service.ts  # 删除预览与事务清理
 │       ├── db/pg/                # schema、RLS 迁移、连接池
-│       ├── services/             # 业务规则（异步）
+│       ├── services/             # 业务规则（item / log 分开）
 │       ├── routes/
 │       └── test/                 # PG 测试辅助与 RLS 测试
 ├── apps/web/                     # React 前端（登录、事项、检查、账号管理）
@@ -86,21 +86,16 @@ npm run test:e2e        # 需要本机 Chrome，自动起 3000/5173
 npm run build
 ```
 
-## 数据库与备份
+## 数据库与外部数据集成
 
 - 迁移与导入用 owner 连接串；应用运行时用 `pdca_app`，它是非超级用户，RLS 才会生效。
 - 身份与租户边界（`auth`、`tenancy`）由 `pdca_auth`（BYPASSRLS）独占；`pdca_app` 在 `auth` 下只有 `auth.user` 的最小权限，读不到会话与凭据表。
 - 迁移为手写 SQL，放在 `apps/server/src/db/pg/migrations`；执行：`npm run db:migrate`。
-- Schema 边界：`auth` 归 Better Auth 身份核心（user / session / account / verification）；`tenancy` 归空间边界（organization / member）；`app` 归业务（items / logs / reviews / actions）。业务 `tenant_id` 指向 `tenancy.organization.id`，删除规则 `RESTRICT`。
+- Schema 边界：`auth` 归 Better Auth 身份核心（user / session / account / verification）；`tenancy` 归空间边界（organization / member）；`app` 归业务（items / logs / reviews / actions / admin_audit_events）。业务 `tenant_id` 指向 `tenancy.organization.id`，删除规则 `RESTRICT`。
 - 不启用 Better Auth 的 organization 插件，邀请流程不存在；`organization` / `member` 由领域代码直接读写。
 - 迁移账本在 `app._migrations`，不再使用 `drizzle` schema；`migrate-cli` 会自动搬迁旧账本。
 - 连接串统一带 `options=-c timezone=Asia/Shanghai`；应用不再在代码里单独设时区，数据库默认时区只用于方便手工查表。
-- 备份使用 PostgreSQL 标准工具：
-
-```bash
-pg_dump "$DATABASE_URL" > pdca-backup.sql
-```
-
+- 全库备份与数据同步由外部 Flink / DataX 管道负责，本项目不内置备份脚本和定时任务。
 - 也可以调用 `GET /api/export` 导出当前租户的 JSON。
 - 不要把应用配置成 owner 连接，超级用户会绕过 RLS。
 
@@ -110,18 +105,19 @@ pg_dump "$DATABASE_URL" > pdca-backup.sql
 - 业务表全部带 `tenant_id`，RLS 强制隔离；每个请求在事务里设置 `app.tenant_id` 与 `app.is_platform_admin`。
 - 业务请求永远只带自己的空间上下文；平台管理员也不例外，不能浏览他人的事项、记录与检查。
 - 跨空间只发生在账号维护：删除账号前统计其数据量并清理，走显式提权路径，不返回业务内容。
+- 账号维护写 `app.admin_audit_events`；审计表强制 RLS，仅平台管理员可读写，不记录密码/新密码。
 - 默认只监听 `127.0.0.1`。公网部署必须在反向代理层加 HTTPS 与访问控制，并设置 `secure` 会话 Cookie。
 - 密码只经 Better Auth 的哈希流程，不落明文。
 
 ## 质量护栏
 
-`npm run verify` 一次跑完类型检查、服务层覆盖率、构建与护栏检查。
+`npm run verify` 一次跑完类型检查、服务层覆盖率、构建与护栏检查；CI 还会跑数据库测试与 e2e。
 
 - 覆盖率：`apps/server/src/services/**` 行/语句/函数 ≥ 90%，分支 ≥ 80%。
 - 文件行数：`apps/*/src`、`packages/*/src` 下单文件 ≤ 400 行（不含测试）。
-- 重复率：jscpd 阈值 1.3%，当前 0.33%。
+- 重复率：jscpd 阈值 1.3%。
 - 迁移账本：SQL 文件名、序号与 `meta/_journal.json` 必须一一对应。
-- CI：`.gitea/workflows/verify.yml` 执行类型检查、构建与护栏；需要仓库配置 Gitea Actions runner。数据库相关测试依赖本地 `.env.local`，不在 CI 内运行。
+- CI：`.gitea/workflows/verify.yml` 在 Postgres service 上跑迁移、单测、构建、护栏与 Playwright；需要仓库配置 Gitea Actions runner。
 
 ## 当前实现范围
 
@@ -129,17 +125,20 @@ pg_dump "$DATABASE_URL" > pdca-backup.sql
 
 - 账号与个人空间：登录、登出、管理员创建账号
 - 管理员禁用/启用账号、重置密码并撤销旧会话；删除有数据的个人空间时，需输入邮箱二次确认后强制清空
-- 事项创建、列表、详情、更新、开始、归档、恢复
-- 执行记录新增与列表
+- 管理员操作审计：创建、禁用/启用、重置密码、撤销会话、删除账号；账号管理页展示最近 30 条
+- 事项创建、列表、详情、编辑（标题/预期结果/优先级/截止/标签）、开始、归档、恢复
+- 全局快速新建（页头按钮 / N），移动端底部导航；列表支持阶段、优先级、标签、时间筛选与截止/优先级排序
+- 执行记录新增、编辑、删除；执行中事项可在列表行内直接去检查或去记录
 - 检查：达成必须填写实际结果并转为完成；未达成必须选继续 / 顺延 / 放弃
-- 今日驾驶舱、阶段透镜列表、任务四段循环详情、右侧闭环栏、周回顾页
-- 全部事项回看（阶段透镜、搜索、时间、归档）
-- 改进项池与一键转为新事项
+- 今日总览（逾期/待检查/未排期/今日到期/执行中，去重展示）、阶段筛选列表、任务四段循环详情、周回顾页
+- 全部事项回看（阶段筛选、优先级/标签/时间、排序、归档）
+- 改进项池与一键转为新事项；达成检查也可沉淀经验/下一步
+- 周回顾支持上一周/下一周切换，并汇总需要收口的事项与待转化改进项
 - RLS 隔离、分页列表、管理员账号维护（不跨空间浏览）
 
 待实现：
 
-- 登录限流、审计日志、部署加固（第二阶段）
+- 生产监控告警、部署加固（第二阶段）；备份与同步由外部 Flink / DataX 负责；登录限流由 Better Auth 默认策略提供
 - JSON 导入、PWA、通知、Docker（可选）
 
 ## 常见问题

@@ -7,7 +7,7 @@
 - 纯个人空间：一个账号对应一个个人空间，不提供团队、邀请、成员角色或事项共享。
 - 不做评审实体：检查提交本身就是确认。达成看实际结果，未达成必须填完去向。
 - 单用户回路优先：Plan 定标准，Do 留记录，Check 判达成，Act 沉淀改进项。
-- 任务中心 IA：一个事项自带 P→D→C→A 完整循环；阶段是事项列表的透镜而非独立页面；改进池是跨任务的外环。
+- 任务中心 IA：一个事项自带 P→D→C→A 完整循环；阶段是事项列表的筛选维度而非独立页面；改进池是跨任务的外环。
 
 非目标：计费、权限矩阵、复杂报表、拖拽看板、消息推送、移动端原生 App、微服务、GraphQL、tRPC。
 
@@ -26,7 +26,7 @@ Schema 边界：
 
 - `auth`：Better Auth 身份核心（user / session / account / verification）
 - `tenancy`：空间边界（organization / member），不启用 organization 插件，由领域代码直读
-- `app`：业务（items / logs / reviews / actions），`tenant_id` 指向 `tenancy.organization.id`，删除规则 `RESTRICT`
+- `app`：业务（items / logs / reviews / actions / admin_audit_events）；前四张表带 `tenant_id`，指向 `tenancy.organization.id`，删除规则 `RESTRICT`；审计表无 `tenant_id`，仅平台管理员读写
 
 `reviews` 关键字段：`achieved`、`evidence`（达成时的实际结果）、`gap`、`reason`、`nextAction`、`outcome`。
 
@@ -39,8 +39,9 @@ Schema 边界：
 隔离规则：
 
 - 业务表全部启用 RLS，策略为 `tenant_id = app.tenant_id` 或显式管理员标记
+- `app.admin_audit_events` 无 `tenant_id`，只允许 `app.is_platform_admin=on` 读写
 - 每个请求在事务里设置 `app.tenant_id`；普通请求的管理员标记固定关闭
-- 平台管理员只在账号删除的计数与清理路径使用提权，不返回业务内容
+- 平台管理员只在账号维护路径（删除计数/清理、审计写入与读取）使用提权，不返回业务内容
 - 迁移账本在 `app._migrations`，SQL 手写，文件名与 `meta/_journal.json` 必须一致
 
 ## 4. 状态机
@@ -57,7 +58,7 @@ Schema 边界：
 规则：
 
 - 只有 `doing` 可提交检查；`plan`、`done`、归档事项一律拒绝
-- 达成必须提供 `evidence`（非空，≤2000 字），事项转 `done`
+- 达成必须提供 `evidence`（非空，≤2000 字），事项转 `done`；可选 `nextAction` 沉淀为改进项
 - 未达成必须提供 `gap` 或 `reason` 至少一项，并选择 `continue` / `carryOver` / `abandon`
 - `continue` 必须给未来 `dueAt`；`carryOver` 必须给 1–5 条下一轮事项，原事项归档
 - `nextAction` 非空时同时生成一条改进项
@@ -72,10 +73,11 @@ Schema 边界：
 
 事项：
 
-- `GET /api/items`：筛选 `status`、`tag`、`due=today`、`archived`、`q`、`from`、`to`、`limit`、`cursor`；键集分页，返回 `{ items, nextCursor }`
+- `GET /api/items`：筛选 `status`、`priority`、`tag`、`due=today`、`archived`、`q`、`from`、`to`、`limit`、`cursor`、`sort=updated|due|priority`；键集分页，返回 `{ items, nextCursor }`
 - `POST /api/items`、`GET/PATCH /api/items/:id`
 - `POST /api/items/:id/start|archive|restore`
 - `POST/GET /api/items/:id/logs`：POST 可选 `createdAt`（Unix 毫秒，补记执行时间，拒绝未来时间），省略记当前时间
+- `PATCH/DELETE /api/items/:id/logs/:logId`：执行中可改内容/用时/执行时间，或删除记录
 - `POST /api/items/:id/reviews`
 
 改进项：
@@ -87,7 +89,7 @@ Schema 边界：
 
 - `GET /api/dashboard/stages`：四阶段计数
 - `GET /api/dashboard/check-queue`：检查队列，只收「今天到期」或「已逾期」的执行中事项（提前完成走详情页检查）
-- `GET /api/dashboard/today`：逾期、今日到期、进行中
+- `GET /api/dashboard/today`：逾期、待检查、未排期、今日到期、执行中
 - `GET /api/dashboard/closure`：本周闭环摘要
 - `GET /api/dashboard/weekly?week=YYYY-Www`：本周检查明细
 
@@ -95,17 +97,18 @@ Schema 边界：
 
 - `GET /api/export`、`GET /api/health`
 - 管理员接口：查看账号、创建账号（自动开通个人空间）、禁用/启用、重置密码、删除（计数与清理）
+- `GET /api/admin/audit?limit=30`：平台管理员审计日志；创建/禁用/启用/重置/撤销会话走 Better Auth 端点后自动补记
 
 ## 6. 前端
 
 路由：
 
-- `/today` 今日驾驶舱（默认首页）：逾期 / 该检查了 / 今日到期 / 执行中 + 快速新增
-- `/items` 唯一事项列表，`?stage=plan|doing|check|done|archived` 阶段透镜；`/items/:id` 详情（四段循环）
+- `/today` 今日总览（默认首页）：逾期 / 待检查 / 未排期 / 今日到期 / 执行中，同一事项只出现一次；页头全局新建（N）
+- `/items` 唯一事项列表，`?stage=plan|doing|check|done|archived` 阶段筛选；`/items/:id` 详情（四段循环，可编辑/改期）
 - `/act` 改进池（跨任务外环）；`/weekly` 本周回顾；`/admin/users` 账号管理
 - `/plan`、`/do`、`/check` 重定向到 `/items` 对应透镜；`/actions` 重定向到 `/act`
 
-组件：`PdcaRail`、`WheelMark`、`CycleSteps`、`ClosureRail`、`ItemCard`、`ItemGroup`、`CreateItemForm`、`LogForm`、`ReviewForm`、`QueryState`。
+组件：`PdcaRail`、`MobileTabs`、`WheelMark`、`CycleSteps`、`ItemCard`、`ItemGroup`、`QuickAddDialog`、`ItemEditDialog`、`ItemForm`、`LogForm`、`LogList`、`ReviewForm`、`AdminAuditPanel`、`Modal`、`QueryState`。
 
 视觉：设计 token 集中在 `index.css` 的 `:root`（冷灰面 + 松绿主色，四阶段色 P蓝/D绿/C金/A砖红），圆角 8/12/16、两级阴影、8pt 间距；暗色主题由 `prefers-color-scheme` 自动切换；状态用带圆点的胶囊而非竖色线；`WheelMark` 四轮环为全站唯一标志性元素（阶段切换时拨动 90°）；动效均遵循 `prefers-reduced-motion`。
 
@@ -113,9 +116,9 @@ Schema 边界：
 
 - TanStack Query 管请求与缓存失效，失效范围集中在 `lib/cache.ts`
 - 检查表单：选达成显示“实际结果”；选未达成显示偏差/原因/去向
-- 任务中心：P·D·C 不再是独立页面，而是事项列表的阶段透镜；详情页按 P 预期 / D 记录 / C 检查 / A 改进四段展开，顶部循环进度条定位当前步
-- 执行记录统一在详情页填写（含执行时间与用时）；事项行整行可点进入详情
-- “该检查了”透镜与今日页分组共用同一口径（今天到期/已逾期的执行中事项）；本周报表独立在 `/weekly`
+- 任务中心：P·D·C 不再是独立页面，而是事项列表的阶段筛选；详情页按 P 预期 / D 记录 / C 检查 / A 改进四段展开，顶部循环进度条定位当前步
+- 执行记录统一在详情页填写（含执行时间与用时），执行中可编辑/删除；事项行整行可点进入详情
+- “待检查”筛选与今日页分组共用同一口径（今天到期/已逾期的执行中事项）；周回顾独立在 `/weekly`，可切上一周/下一周
 - 表单错误就近展示；空状态给明确下一步；界面中文
 
 ## 7. 目录
@@ -124,7 +127,7 @@ Schema 边界：
       app.ts auth.ts bootstrap-admin.ts index.ts
       db/pg/{schema,auth-schema,client,migrate-cli}.ts + migrations/
       routes/{items,logs,reviews,actions,dashboard,data,admin}.ts
-      services/{item,review,action,stage,closure,weekly,week-stats,dashboard,export,user-admin}-service.ts
+      services/{item,log,review,action,stage,closure,weekly,week-stats,dashboard,export,user-admin,admin-audit}-service.ts
       lib/{errors,validation,http,dto,pagination,session,env}.ts
       test/{helpers,boundaries,rls}.ts
     apps/web/src/
@@ -144,7 +147,7 @@ Schema 边界：
 
 另外：
 
-- `npm run test:e2e`：6 条主链路，需要本机 Chrome 与测试库
+- `npm run test:e2e`：9 条主链路，需要本机 Chrome 与测试库
 - 覆盖率只统计 `apps/server/src/services/**`，不为 UI 追数字
 
 ## 9. 部署与数据
@@ -153,7 +156,7 @@ Schema 边界：
 - 连接串在 `.env.local`：owner、应用、认证三个角色分开
 - 迁移用 `npm run db:migrate`，不在启动时自动跑 DDL
 - 默认监听 `127.0.0.1`；公网必须反向代理 + HTTPS + 访问控制
-- `GET /api/export` 导出当前空间 JSON；备份用 `pg_dump`
+- `GET /api/export` 导出当前空间 JSON；全库备份与同步由外部 Flink / DataX 负责，不在应用内实现
 - 不提交 `.env.local`
 
 ## 10. 工作方式

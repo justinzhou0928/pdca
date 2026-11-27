@@ -14,6 +14,7 @@
     "typecheck:e2e": "tsc -p tsconfig.json --noEmit",
     "pretest": "npm run build -w @pdca/shared",
     "test": "npm run test --workspaces --if-present",
+    "pretest:coverage": "npm run build -w @pdca/shared",
     "test:coverage": "npm run test:coverage -w @pdca/server",
     "guard": "node scripts/guard.mjs",
     "verify": "npm run typecheck && npm run test:coverage && npm run build && npm run guard",
@@ -27,7 +28,9 @@
     "dev:web": "npm run dev -w @pdca/web",
     "start": "npm run start -w @pdca/server",
     "db:migrate": "npm run db:migrate -w @pdca/server",
+    "db:migrate:test": "npm run db:migrate:test -w @pdca/server",
     "db:bootstrap-admin": "npm run db:bootstrap-admin -w @pdca/server",
+    "db:bootstrap-admin:test": "npm run db:bootstrap-admin:test -w @pdca/server",
     "db:cleanup:test": "npm run db:cleanup:test -w @pdca/server"
   },
   "engines": {

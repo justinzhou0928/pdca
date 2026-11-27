@@ -85,7 +85,12 @@ export async function convertAction(
   now: Date = new Date(),
 ): Promise<{ action: Action; item: Item }> {
   const current = (
-    await db.select().from(actions).where(eq(actions.id, actionId)).limit(1)
+    await db
+      .select()
+      .from(actions)
+      .where(eq(actions.id, actionId))
+      .limit(1)
+      .for("update")
   )[0];
   if (!current) throw notFound("改进项不存在");
   if (current.convertedToItemId !== null) {

@@ -7,6 +7,28 @@ on:
 jobs:
   verify:
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_USER: pdca
+          POSTGRES_PASSWORD: pdca
+          POSTGRES_DB: pdca_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U pdca -d pdca_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    env:
+      DATABASE_URL_TEST: postgresql://pdca:pdca@127.0.0.1:5432/pdca_test
+      APP_DATABASE_URL_TEST: postgresql://pdca_app:pdca_app@127.0.0.1:5432/pdca_test
+      AUTH_DATABASE_URL_TEST: postgresql://pdca_auth:pdca_auth@127.0.0.1:5432/pdca_test
+      BETTER_AUTH_SECRET: ci-only-secret-at-least-32-characters
+      BETTER_AUTH_URL: http://127.0.0.1:3000
+      BOOTSTRAP_ADMIN_EMAIL: admin@pdca.local
+      BOOTSTRAP_ADMIN_PASSWORD: ci-admin-password
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -14,7 +36,18 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
+      - run: sudo apt-get update && sudo apt-get install -y postgresql-client
+      - name: Create non-superuser roles
+        run: |
+          PGPASSWORD=pdca psql -h 127.0.0.1 -U pdca -d pdca_test -v ON_ERROR_STOP=1 <<'SQL'
+          create role pdca_app login nosuperuser nobypassrls password 'pdca_app';
+          create role pdca_auth login nosuperuser bypassrls password 'pdca_auth';
+          SQL
+      - run: npm run db:migrate:test
       - run: npm run build -w @pdca/shared
       - run: npm run typecheck
       - run: npm run build
       - run: npm run guard
+      - run: npm run test:coverage
+      - run: npx playwright install --with-deps chromium
+      - run: npm run test:e2e

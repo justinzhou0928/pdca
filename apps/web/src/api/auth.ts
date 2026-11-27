@@ -120,7 +120,7 @@ export interface AdminUserRow extends AuthUser {
 export async function adminListUsers(
   searchTerm?: string,
 ): Promise<{ users: AdminUserRow[]; total: number; message: string | null }> {
-  const params = new URLSearchParams({ limit: "50", offset: "0" });
+  const params = new URLSearchParams({ limit: "100", offset: "0" });
   if (searchTerm) {
     params.set("searchValue", searchTerm);
     params.set("searchField", searchTerm.includes("@") ? "email" : "name");
@@ -190,4 +190,28 @@ export async function adminDeleteUser(userId: string, force: boolean): Promise<s
     { method: "DELETE" },
   );
   return res.ok ? null : (res.message ?? "删除失败");
+}
+
+export interface AdminAuditEvent {
+  id: number;
+  actorId: string;
+  actorEmail: string;
+  action: string;
+  targetUserId: string | null;
+  targetEmail: string | null;
+  detail: Record<string, unknown>;
+  ip: string | null;
+  userAgent: string | null;
+  createdAt: number;
+}
+
+export async function adminListAudit(
+  limit = 30,
+): Promise<{ events: AdminAuditEvent[]; message: string | null }> {
+  const res = await adminApiFetch<{ events?: AdminAuditEvent[] }>(
+    `/admin/audit?limit=${limit}`,
+  );
+  return res.ok
+    ? { events: res.data?.events ?? [], message: null }
+    : { events: [], message: res.message };
 }

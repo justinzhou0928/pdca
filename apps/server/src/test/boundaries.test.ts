@@ -29,6 +29,7 @@ describe("架构边界", () => {
 
     expect(layout).toEqual([
       "app.actions",
+      "app.admin_audit_events",
       "app.items",
       "app.logs",
       "app.reviews",
@@ -57,7 +58,7 @@ describe("架构边界", () => {
     expect(res.rows.every((row) => row.delete_rule === "r")).toBe(true);
   });
 
-  it("app 的四张业务表都启用并强制 RLS", async () => {
+  it("app 的业务表与审计表都启用并强制 RLS", async () => {
     const res = await getTestPool().query<{
       relname: string;
       relrowsecurity: boolean;
@@ -69,7 +70,13 @@ describe("架构边界", () => {
       order by c.relname
     `);
 
-    expect(res.rows.map((row) => row.relname)).toEqual(["actions", "items", "logs", "reviews"]);
+    expect(res.rows.map((row) => row.relname)).toEqual([
+      "actions",
+      "admin_audit_events",
+      "items",
+      "logs",
+      "reviews",
+    ]);
     expect(res.rows.every((row) => row.relrowsecurity && row.relforcerowsecurity)).toBe(true);
   });
 

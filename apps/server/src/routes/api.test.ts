@@ -14,8 +14,14 @@ import type {
   TodayDashboard,
   WeeklyDashboard,
 } from "@pdca/shared";
-import { createTestContext, managePoolLifecycle, requestJson } from "../test/helpers.js";
+import {
+  asPlatformAdmin,
+  createTestContext,
+  managePoolLifecycle,
+  requestJson,
+} from "../test/helpers.js";
 import { reviews } from "../db/pg/schema.js";
+import { recordAdminAudit } from "../services/admin-audit-service.js";
 
 managePoolLifecycle();
 
@@ -140,8 +146,9 @@ describe("API：事项纵向切片", () => {
     const detail = await requestJson<ItemDetail>(t.app, `/api/items/${id}`);
     expect(detail.body.logs).toHaveLength(1);
     expect(detail.body.reviews).toHaveLength(1);
-    // 达成时忽略 nextAction，不生成改进项
-    expect(detail.body.actions).toHaveLength(0);
+    // 达成时也可以沉淀经验/下一步，生成改进项
+    expect(detail.body.actions).toHaveLength(1);
+    expect(detail.body.actions[0]?.content).toBe("把比价模板固化");
 
     // 数据库落库校验（本租户 RLS 视角）
     const rows = await t.inTenant((db) => db.select().from(reviews));
@@ -242,6 +249,95 @@ describe("API：事项纵向切片", () => {
     });
     expect(future.status).toBe(400);
     expect(future.body.error.code).toBe("VALIDATION_ERROR");
+  });
+
+  it("执行记录可以编辑与删除", async () => {
+    const { app } = await createTestContext();
+    const created = await requestJson<Item>(app, "/api/items", {
+      method: "POST",
+      body: { title: "记录可编辑" },
+    });
+    const id = created.body.id;
+    await requestJson<Item>(app, `/api/items/${id}/start`, { method: "POST" });
+
+    const log = await requestJson<Log>(app, `/api/items/${id}/logs`, {
+      method: "POST",
+      body: { content: "初稿", minutes: 10 },
+    });
+    const logId = log.body.id;
+
+    const patched = await requestJson<Log>(app, `/api/items/${id}/logs/${logId}`, {
+      method: "PATCH",
+      body: { content: "定稿", minutes: 25 },
+    });
+    expect(patched.status).toBe(200);
+    expect(patched.body.content).toBe("定稿");
+    expect(patched.body.minutes).toBe(25);
+
+    const removed = await requestJson<{ id: number }>(app, `/api/items/${id}/logs/${logId}`, {
+      method: "DELETE",
+    });
+    expect(removed.status).toBe(200);
+    expect(removed.body.id).toBe(logId);
+
+    const logs = await requestJson<Log[]>(app, `/api/items/${id}/logs`);
+    expect(logs.body).toHaveLength(0);
+
+    const missing = await requestJson<ApiErrorPayload>(app, `/api/items/${id}/logs/${logId}`, {
+      method: "DELETE",
+    });
+    expect(missing.status).toBe(404);
+  });
+
+  it("列表支持优先级、标签筛选与截止/优先级排序", async () => {
+    const { app } = await createTestContext();
+    const day = 24 * 60 * 60 * 1000;
+    const create = (title: string, priority: 1 | 2 | 3, dueAt: number | null, tags: string[]) =>
+      requestJson<Item>(app, "/api/items", {
+        method: "POST",
+        body: { title, priority, dueAt, tags },
+      });
+
+    const late = await create("排序-后到期", 2, Date.now() + 2 * day, ["alpha"]);
+    const soon = await create("排序-先到期", 1, Date.now() + day, ["beta"]);
+    const noDue = await create("排序-无截止", 3, null, ["alpha"]);
+
+    const byDue = await requestJson<PageResult<Item>>(
+      app,
+      "/api/items?sort=due&limit=2&archived=include",
+    );
+    expect(byDue.status).toBe(200);
+    expect(byDue.body.items.map((item) => item.id)).toEqual([soon.body.id, late.body.id]);
+    expect(byDue.body.nextCursor).not.toBeNull();
+
+    const byDueNext = await requestJson<PageResult<Item>>(
+      app,
+      `/api/items?sort=due&limit=2&archived=include&cursor=${encodeURIComponent(byDue.body.nextCursor ?? "")}`,
+    );
+    expect(byDueNext.body.items.map((item) => item.id)).toEqual([noDue.body.id]);
+
+    const byPriority = await requestJson<PageResult<Item>>(
+      app,
+      "/api/items?sort=priority&limit=1&archived=include",
+    );
+    expect(byPriority.body.items.map((item) => item.id)).toEqual([soon.body.id]);
+    const byPriorityNext = await requestJson<PageResult<Item>>(
+      app,
+      `/api/items?sort=priority&limit=1&archived=include&cursor=${encodeURIComponent(byPriority.body.nextCursor ?? "")}`,
+    );
+    expect(byPriorityNext.body.items.map((item) => item.id)).toEqual([late.body.id]);
+
+    const high = await requestJson<PageResult<Item>>(app, "/api/items?priority=1");
+    expect(high.body.items.map((item) => item.id)).toEqual([soon.body.id]);
+
+    const tagged = await requestJson<PageResult<Item>>(app, "/api/items?tag=alpha");
+    expect(tagged.body.items.map((item) => item.id).sort((a, b) => a - b)).toEqual(
+      [late.body.id, noDue.body.id].sort((a, b) => a - b),
+    );
+
+    const badCursor = await requestJson<ApiErrorPayload>(app, "/api/items?sort=due&cursor=bad");
+    expect(badCursor.status).toBe(400);
+    expect(badCursor.body.error.code).toBe("VALIDATION_ERROR");
   });
 
   it("不存在的 ID 返回 404", async () => {
@@ -599,5 +695,30 @@ describe("API：事项纵向切片", () => {
     expect(Array.isArray(res.body.logs)).toBe(true);
     expect(Array.isArray(res.body.reviews)).toBe(true);
     expect(Array.isArray(res.body.actions)).toBe(true);
+  });
+
+  it("管理员审计接口只给平台管理员", async () => {
+    const admin = await createTestContext({ role: "admin" });
+    await asPlatformAdmin(admin, (db) =>
+      recordAdminAudit(db, {
+        actorId: admin.user.id,
+        actorEmail: admin.user.email,
+        action: "user.ban",
+        targetUserId: "target-user",
+        detail: { reason: "接口测试" },
+      }),
+    );
+
+    const allowed = await requestJson<{ events: Array<{ action: string }> }>(
+      admin.app,
+      "/api/admin/audit?limit=5",
+    );
+    expect(allowed.status).toBe(200);
+    expect(allowed.body.events.some((event) => event.action === "user.ban")).toBe(true);
+
+    const normal = await createTestContext();
+    const denied = await requestJson<ApiErrorPayload>(normal.app, "/api/admin/audit");
+    expect(denied.status).toBe(403);
+    expect(denied.body.error.code).toBe("FORBIDDEN");
   });
 });

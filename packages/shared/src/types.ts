@@ -79,10 +79,12 @@ export interface TodayDashboard {
   overdue: Item[];
   dueToday: Item[];
   doing: Item[];
+  unscheduled: Item[];
   counts: {
     overdue: number;
     dueToday: number;
     doing: number;
+    unscheduled: number;
   };
 }
 
