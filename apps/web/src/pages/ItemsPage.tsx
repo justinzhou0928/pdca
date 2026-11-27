@@ -6,6 +6,7 @@ import { isoWeekStart, type Item, type ItemStatus, type Priority } from "@pdca/s
 import { ApiError, api, type ListItemsParams } from "../api/client";
 import { ItemCard } from "../components/ItemCard";
 import { QueryState } from "../components/QueryState";
+import { PageHeader } from "../components/PageHeader";
 import { invalidateItemViews } from "../lib/cache";
 import { useDebouncedValue } from "../lib/hooks";
 
@@ -73,7 +74,7 @@ function buildParams(
   return params;
 }
 
-export function ItemsPage() {
+export function ItemsPage({ onQuickAdd }: { onQuickAdd: () => void }) {
   const queryClient = useQueryClient();
   const [searchParams, setSearchParams] = useSearchParams();
   const rawStage = searchParams.get("stage");
@@ -172,12 +173,11 @@ export function ItemsPage() {
 
   return (
     <div className="page">
-      <header>
-        <h1 className="page__title">全部事项</h1>
-        <p className="page__note">
-          一个事项列表，按阶段筛选；点标签可只看同类，截止日期可直接点开修改。
-        </p>
-      </header>
+      <PageHeader
+        title="全部事项"
+        note="一个事项列表，按阶段筛选；点标签可只看同类，截止日期可直接点开修改。"
+        onQuickAdd={onQuickAdd}
+      />
 
       <div className="lens-tabs" role="tablist" aria-label="阶段筛选">
         {LENSES.map((option) => (

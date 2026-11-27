@@ -21,7 +21,7 @@ async function login(page: Page): Promise<void> {
   await expect(page.getByRole("button", { name: "退出" })).toBeVisible();
 }
 
-/** 全局新建事项：页头按钮 → 弹窗 → 创建。 */
+/** 页面头部新建事项：页头按钮 → 弹窗 → 创建。 */
 async function createItem(page: Page, title: string): Promise<void> {
   await page.getByRole("button", { name: /新建事项/ }).click();
   await page.getByLabel("标题").fill(title);
