@@ -55,22 +55,21 @@ function Shell() {
 
       <div className="frame">
         <PdcaRail />
-
         <div className="main-col">
           <header className="masthead">
             <div className="masthead__inner">
-              <button
-                type="button"
-                className="btn btn--solid btn--sm quick-add"
-                onClick={() => setQuickOpen(true)}
-                aria-keyshortcuts="N"
-                title="新建事项（快捷键 N）"
-              >
-                ＋ 新建事项
-              </button>
-
               <div className="masthead__meta">
                 <span className="masthead__date">{dayjs().format("YYYY.MM.DD")}</span>
+                <button
+                  type="button"
+                  className="btn btn--line btn--sm quick-add"
+                  onClick={() => setQuickOpen(true)}
+                  aria-keyshortcuts="N"
+                  title="新建事项（快捷键 N）"
+                >
+                  <span>＋ 新建事项</span>
+                  <kbd aria-hidden="true">N</kbd>
+                </button>
                 <UserMenu />
               </div>
             </div>
@@ -78,7 +77,7 @@ function Shell() {
 
           <main className="main-body" id="main">
             <Routes>
-              <Route path="/" element={<TodayPage />} />
+              <Route path="/" element={<Navigate to="/today" replace />} />
               <Route path="/today" element={<TodayPage />} />
               <Route path="/items" element={<ItemsPage />} />
               <Route path="/items/:id" element={<ItemDetailPage />} />
@@ -95,7 +94,7 @@ function Shell() {
         </div>
       </div>
 
-      <MobileTabs />
+        <MobileTabs onQuickAdd={() => setQuickOpen(true)} />
       {quickOpen && <QuickAddDialog onClose={() => setQuickOpen(false)} />}
     </div>
   );

@@ -22,12 +22,21 @@ interface ItemFormProps {
   submitLabel: string;
   busy?: boolean;
   error?: string | null;
+  compact?: boolean;
   onSubmit: (input: ItemFormInput) => void;
   onCancel: () => void;
 }
 
 /** 新建与编辑共用一套字段，避免两处校验/日期口径慢慢分叉。 */
-export function ItemForm({ initial, submitLabel, busy = false, error, onSubmit, onCancel }: ItemFormProps) {
+export function ItemForm({
+  initial,
+  submitLabel,
+  busy = false,
+  error,
+  compact = false,
+  onSubmit,
+  onCancel,
+}: ItemFormProps) {
   const [title, setTitle] = useState(initial?.title ?? "");
   const [goal, setGoal] = useState(initial?.goal ?? "");
   const [priority, setPriority] = useState<Priority>(initial?.priority ?? 2);
@@ -76,7 +85,15 @@ export function ItemForm({ initial, submitLabel, busy = false, error, onSubmit, 
         />
       </div>
 
-      <div className="field">
+      <details
+        className={compact ? "item-form__more" : "item-form__more item-form__more--static"}
+        open={!compact}
+      >
+        <summary className="item-form__more-summary">
+          更多设置（预期结果、截止、优先级、标签）
+        </summary>
+
+        <div className="field">
         <label className="field__label" htmlFor="item-goal">
           预期结果
         </label>
@@ -132,6 +149,7 @@ export function ItemForm({ initial, submitLabel, busy = false, error, onSubmit, 
           />
         </div>
       </div>
+      </details>
 
       {(localError ?? error) && <p className="error">{localError ?? error}</p>}
 

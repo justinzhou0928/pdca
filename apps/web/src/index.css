@@ -197,6 +197,34 @@ button {
   font-variant-numeric: tabular-nums;
 }
 
+.quick-add {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border-color: var(--accent);
+  color: var(--accent-ink);
+}
+
+.btn.quick-add {
+  height: 34px;
+  padding: 0 12px;
+}
+
+.quick-add:hover:not(:disabled) {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+}
+
+.quick-add kbd {
+  padding: 1px 5px;
+  border: 1px solid var(--line-2);
+  border-radius: 4px;
+  color: var(--ink-3);
+  font-family: inherit;
+  font-size: 10px;
+  font-weight: 500;
+}
+
 /* ---------- 页头 ---------- */
 
 .page {
@@ -1795,10 +1823,6 @@ button {
   padding-bottom: 10px;
 }
 
-.quick-add {
-  flex-shrink: 0;
-}
-
 .skip-link {
   position: fixed;
   top: -48px;
@@ -1922,6 +1946,33 @@ button {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 0.8fr) minmax(0, 1.2fr);
   gap: 10px;
+}
+
+.item-form__more {
+  margin-top: 4px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+}
+
+.item-form__more--static {
+  margin-top: 0;
+  padding-top: 0;
+  border-top: 0;
+}
+
+.item-form__more-summary {
+  cursor: pointer;
+  color: var(--ink-2);
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.item-form__more--static > .item-form__more-summary {
+  display: none;
+}
+
+.item-form__more[open] > .item-form__more-summary {
+  margin-bottom: 12px;
 }
 
 .item-form__actions {
@@ -2265,6 +2316,10 @@ button {
     padding: 10px 16px;
   }
 
+  .masthead .quick-add {
+    display: none;
+  }
+
   .mobile-tabs {
     position: fixed;
     left: 0;
@@ -2272,7 +2327,7 @@ button {
     bottom: 0;
     z-index: 40;
     display: grid;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
+    grid-template-columns: repeat(5, minmax(0, 1fr));
     padding-bottom: env(safe-area-inset-bottom);
     border-top: 1px solid var(--line);
     background: var(--surface);
@@ -2292,6 +2347,26 @@ button {
   .mobile-tab--on {
     color: var(--accent-ink);
     background: var(--accent-soft);
+  }
+
+  .mobile-tabs__add {
+    align-self: center;
+    justify-self: center;
+    width: 50px;
+    height: 50px;
+    margin-top: -16px;
+    border: 4px solid var(--surface);
+    border-radius: 50%;
+    background: var(--accent);
+    color: #fff;
+    box-shadow: 0 4px 12px rgb(31 107 76 / 28%);
+    font-size: 25px;
+    line-height: 1;
+  }
+
+  .mobile-tabs__add:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 3px;
   }
 
   .item-form__grid {
