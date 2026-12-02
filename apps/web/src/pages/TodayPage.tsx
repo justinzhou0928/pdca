@@ -153,7 +153,7 @@ export function TodayPage({ onQuickAdd }: { onQuickAdd: () => void }) {
             <Typography.Text type="secondary">正在推进</Typography.Text>
           </Card>
         </Col>
-        <Col xs={12} sm={8} xl={{ flex: "1 1 0" }}>
+        <Col xs={24} sm={8} xl={{ flex: "1 1 0" }}>
           <Card size="small" className="stat-card">
             <Statistic title="未排期" value={data.unscheduled.length} />
             <Typography.Text type="secondary">计划中，尚未定时</Typography.Text>

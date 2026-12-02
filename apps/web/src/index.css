@@ -59,6 +59,35 @@ a {
   color: var(--ui-primary);
 }
 
+/* 戴明环标志 */
+
+.wheel-arc {
+  fill: none;
+  stroke: var(--ui-border-strong);
+  stroke-width: 3.6;
+  transition: stroke 0.2s ease, opacity 0.2s ease;
+}
+
+.wheel-arc--on {
+  stroke-width: 4.6;
+}
+
+.wheel-arc--0.wheel-arc--on {
+  stroke: #4b7bec;
+}
+
+.wheel-arc--1.wheel-arc--on {
+  stroke: #0e9f6e;
+}
+
+.wheel-arc--2.wheel-arc--on {
+  stroke: #dd8a1f;
+}
+
+.wheel-arc--3.wheel-arc--on {
+  stroke: #4b57e0;
+}
+
 /* 壳层 */
 
 .app-shell {
@@ -236,6 +265,10 @@ a {
   place-items: center;
   min-height: 100vh;
   color: var(--ui-text-3);
+}
+
+.page-head__title {
+  margin: 0 !important;
 }
 
 /* 指标卡与面板 */
@@ -459,6 +492,22 @@ a {
   flex-wrap: wrap;
   align-items: flex-end;
   gap: 12px;
+}
+
+.log-list .ant-list-item-action {
+  opacity: 0;
+  transition: opacity 0.15s ease;
+}
+
+.log-list .ant-list-item:hover .ant-list-item-action,
+.log-list .ant-list-item:focus-within .ant-list-item-action {
+  opacity: 1;
+}
+
+@media (hover: none) {
+  .log-list .ant-list-item-action {
+    opacity: 1;
+  }
 }
 
 /* 抽屉 */

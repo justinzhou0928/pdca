@@ -50,15 +50,6 @@ function UserMenu() {
   );
 }
 
-function ExportItem() {
-  return (
-    <span className="nav-export">
-      <DownloadOutlined />
-      <span className="nav-export__text">导出数据</span>
-    </span>
-  );
-}
-
 function Shell() {
   const { user } = useAuth();
   const location = useLocation();
@@ -157,7 +148,7 @@ function Shell() {
         {
           key: "export",
           icon: <DownloadOutlined />,
-          label: <ExportItem />,
+          label: "导出数据",
           onClick: () => void handleExport(),
         },
         ...(user?.role === "admin"
@@ -247,9 +238,6 @@ function Shell() {
           }}
         >
           <div className="app-header__crumb">
-            <Link to="/today" className="app-header__brand" aria-label="PDCA 首页">
-              PDCA
-            </Link>
             <Breadcrumb
               items={[
                 { title: "工作台" },

@@ -17,7 +17,11 @@ import {
   Typography,
 } from "antd";
 import type { ColumnsType } from "antd/es/table";
-import ReactECharts from "echarts-for-react";
+import ReactEChartsCore from "echarts-for-react/lib/core";
+import * as echarts from "echarts/core";
+import { BarChart } from "echarts/charts";
+import { GridComponent, TooltipComponent } from "echarts/components";
+import { CanvasRenderer } from "echarts/renderers";
 import dayjs from "dayjs";
 import isoWeek from "dayjs/plugin/isoWeek.js";
 import { api } from "../api/client";
@@ -26,6 +30,7 @@ import { OUTCOME_TEXT } from "../lib/labels";
 import { PageHeader } from "../components/PageHeader";
 
 dayjs.extend(isoWeek);
+echarts.use([BarChart, GridComponent, TooltipComponent, CanvasRenderer]);
 
 const REASON_TEXT: Record<string, string> = {
   overdue: "已过期",
@@ -187,7 +192,8 @@ export function WeeklyPage({ onQuickAdd }: { onQuickAdd: () => void }) {
         <Col xs={24} xl={15}>
           <Card size="small" title="闭环节奏" extra={<Typography.Text type="secondary">计划 → 执行 → 检查 → 达成</Typography.Text>}>
             {hasVolume ? (
-              <ReactECharts
+              <ReactEChartsCore
+              echarts={echarts}
               style={{ height: 160 }}
               option={{
                 grid: { left: 8, right: 8, top: 18, bottom: 8, containLabel: true },
@@ -221,7 +227,9 @@ export function WeeklyPage({ onQuickAdd }: { onQuickAdd: () => void }) {
               }}
             />
             ) : (
-              <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="本周还没有计划或执行数据。" />
+              <Flex align="center" justify="center" style={{ height: 160 }}>
+                <Typography.Text type="secondary">本周还没有计划或执行数据。</Typography.Text>
+              </Flex>
             )}
           </Card>
         </Col>
