@@ -1,29 +1,31 @@
+import { Button, Flex, Typography } from "antd";
+import { PlusOutlined } from "@ant-design/icons";
+
 interface PageHeaderProps {
   title: string;
   note: string;
   onQuickAdd: () => void;
 }
 
-/** 页面级头部：标题/说明与高频动作同一行，账号仍留在全局工具条。 */
+/** 页面标题区：标题/说明 + 新建事项，统一用 Ant Design 排版与按钮。 */
 export function PageHeader({ title, note, onQuickAdd }: PageHeaderProps) {
   return (
-    <header className="page-head page-head--main">
+    <Flex className="page-head" justify="space-between" align="flex-start" gap={16} wrap>
       <div className="page-head__text">
-        <h1 className="page__title">{title}</h1>
-        <p className="page__note">{note}</p>
+        <Typography.Title level={4} className="page-head__title">
+          {title}
+        </Typography.Title>
+        <Typography.Text type="secondary">{note}</Typography.Text>
       </div>
-      <div className="page-head__actions">
-        <button
-          type="button"
-          className="btn btn--solid btn--sm quick-add"
-          onClick={onQuickAdd}
-          aria-keyshortcuts="N"
-          title="新建事项（快捷键 N）"
-        >
-          <span>＋ 新建事项</span>
-          <kbd aria-hidden="true">N</kbd>
-        </button>
-      </div>
-    </header>
+      <Button
+        type="primary"
+        icon={<PlusOutlined />}
+        onClick={onQuickAdd}
+        aria-keyshortcuts="N"
+        title="新建事项（快捷键 N）"
+      >
+        新建事项
+      </Button>
+    </Flex>
   );
 }

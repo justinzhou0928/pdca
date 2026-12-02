@@ -1,15 +1,31 @@
 import { useEffect, useState } from "react";
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useSearchParams } from "react-router-dom";
+import {
+  Alert,
+  Button,
+  DatePicker,
+  Empty,
+  Flex,
+  Input,
+  Select,
+  Space,
+  Table,
+  Tabs,
+  Tag,
+  Tooltip,
+  Typography,
+} from "antd";
+import type { ColumnsType } from "antd/es/table";
 import dayjs from "dayjs";
 import { isoWeekStart, type Item, type ItemStatus, type Priority } from "@pdca/shared";
 import { ApiError, api, type ListItemsParams } from "../api/client";
-import { ItemCard } from "../components/ItemCard";
 import { ItemPeek } from "../components/ItemPeek";
-import { QueryState } from "../components/QueryState";
 import { PageHeader } from "../components/PageHeader";
 import { invalidateItemViews } from "../lib/cache";
 import { useDebouncedValue } from "../lib/hooks";
+import { formatDue } from "../lib/format";
+import { STATUS_TEXT } from "../lib/labels";
 
 type Lens = "all" | "plan" | "doing" | "check" | "done" | "archived";
 type RangeFilter = "all" | "week" | "month" | "older";
@@ -36,6 +52,12 @@ const SORT_OPTIONS: Array<{ value: Sort; label: string }> = [
   { value: "due", label: "截止时间" },
   { value: "priority", label: "优先级" },
 ];
+
+const STATUS_COLOR: Record<ItemStatus, string> = {
+  plan: "blue",
+  doing: "green",
+  done: "default",
+};
 
 function isLens(value: string | null): value is Lens {
   return LENSES.some((lens) => lens.value === value);
@@ -95,7 +117,7 @@ export function ItemsPage({ onQuickAdd }: { onQuickAdd: () => void }) {
     setTag(urlTag);
   }, [urlTag]);
 
-  const setLens = (value: Lens): void => {
+  const setLens = (value: string): void => {
     const next = new URLSearchParams(searchParams);
     if (value === "all") next.delete("stage");
     else next.set("stage", value);
@@ -151,191 +173,191 @@ export function ItemsPage({ onQuickAdd }: { onQuickAdd: () => void }) {
       }
       return true;
     });
+
   const listItems = listQuery.data?.pages.flatMap((page) => page.items) ?? [];
   const items = lens === "check" ? checkItems : listItems;
   const pending = lens === "check" ? checkQuery.isPending : listQuery.isPending;
   const queryError = lens === "check" ? checkQuery.isError : listQuery.isError;
 
-  const groups = new Map<string, Item[]>();
-  for (const item of items) {
-    const key = dayjs(item.updatedAt).format("YYYY 年 M 月");
-    const bucket = groups.get(key);
-    if (bucket) bucket.push(item);
-    else groups.set(key, [item]);
-  }
+  const columns: ColumnsType<Item> = [
+    {
+      title: "事项",
+      dataIndex: "title",
+      render: (_, item) => (
+        <div className="cell-title">
+          {item.priority === 1 && <span className="pri-dot" title="高优先级" />}
+          <Tooltip title={item.goal}>
+            <Button
+              type="link"
+              className="cell-title__text"
+              onClick={(event) => {
+                event.stopPropagation();
+                setPeekId(item.id);
+              }}
+            >
+              {item.title}
+            </Button>
+          </Tooltip>
+        </div>
+      ),
+    },
+    {
+      title: "阶段",
+      dataIndex: "status",
+      width: 92,
+      render: (status: ItemStatus, item) =>
+        item.archivedAt !== null ? (
+          <Tag>已归档</Tag>
+        ) : (
+          <Tag color={STATUS_COLOR[status]}>{STATUS_TEXT[status]}</Tag>
+        ),
+    },
+    {
+      title: "截止",
+      dataIndex: "dueAt",
+      width: 156,
+      render: (_, item) => {
+        const due = formatDue(item.dueAt);
+        if (item.archivedAt !== null || item.status === "done") {
+          return <Typography.Text type={due.overdue ? "danger" : "secondary"}>{due.text}</Typography.Text>;
+        }
+        return (
+          <span onClick={(event) => event.stopPropagation()}>
+            <DatePicker
+              variant="borderless"
+              size="small"
+              showTime={{ format: "HH:mm" }}
+              format={due.overdue ? "MM-DD HH:mm" : "MM-DD HH:mm"}
+              value={item.dueAt ? dayjs(item.dueAt) : null}
+              placeholder="无截止"
+              allowClear
+              className={due.overdue ? "due-picker due-picker--late" : "due-picker"}
+              onChange={(value) =>
+                dueMutation.mutate({ id: item.id, dueAt: value ? value.valueOf() : null })
+              }
+            />
+          </span>
+        );
+      },
+    },
+    {
+      title: "标签",
+      dataIndex: "tags",
+      width: 190,
+      render: (_, item) =>
+        item.tags.length === 0 ? (
+          <Typography.Text type="secondary">—</Typography.Text>
+        ) : (
+          <span onClick={(event) => event.stopPropagation()} className="cell-tags">
+            {item.tags.map((value) => (
+              <Tag key={value} bordered={false} onClick={() => chooseTag(value)}>
+                #{value}
+              </Tag>
+            ))}
+          </span>
+        ),
+    },
+  ];
 
   return (
-    <div className="page">
+    <Flex vertical gap={14}>
       <PageHeader
         title="全部事项"
-        note="一个事项列表，按阶段筛选；点标签可只看同类，截止日期可直接点开修改。"
+        note="一个事项列表，按阶段筛选；点标签可只看同类，截止日期可直接改。"
         onQuickAdd={onQuickAdd}
       />
 
-      <div className="toolbar">
-        <div className="lens-tabs" role="tablist" aria-label="阶段筛选">
-          {LENSES.map((option) => (
-            <button
-              key={option.value}
-              type="button"
-              role="tab"
-              aria-selected={lens === option.value}
-              className={lens === option.value ? "lens-tab lens-tab--on" : "lens-tab"}
-              onClick={() => setLens(option.value)}
-            >
-              {option.label}
-            </button>
-          ))}
-        </div>
-
-        <div className="filters">
-        <input
-          className="filters__search"
-          value={keyword}
-          onChange={(event) => setKeyword(event.target.value)}
-          placeholder="搜索标题或预期结果"
-          aria-label="搜索事项"
+      <Flex className="items-toolbar" wrap gap={10} align="center" justify="space-between">
+        <Tabs
+          activeKey={lens}
+          onChange={setLens}
+          items={LENSES.map((option) => ({ key: option.value, label: option.label }))}
         />
-        {lens !== "check" && (
-          <>
-            <select
-              className="filters__select"
-              value={range}
-              onChange={(event) => setRange(event.target.value as RangeFilter)}
-              aria-label="按时间筛选"
-            >
-              {RANGE_OPTIONS.map((option) => (
-                <option key={option.value} value={option.value}>
-                  {option.label}
-                </option>
-              ))}
-            </select>
-            <select
-              className="filters__select"
-              value={sort}
-              onChange={(event) => setSort(event.target.value as Sort)}
-              aria-label="排序方式"
-            >
-              {SORT_OPTIONS.map((option) => (
-                <option key={option.value} value={option.value}>
-                  {option.label}
-                </option>
-              ))}
-            </select>
-          </>
-        )}
-        <select
-          className="filters__select"
-          value={priority === null ? "" : String(priority)}
-          onChange={(event) =>
-            setPriority(event.target.value ? (Number(event.target.value) as Priority) : null)
-          }
-          aria-label="按优先级筛选"
-        >
-          <option value="">全部优先级</option>
-          <option value="1">高</option>
-          <option value="2">中</option>
-          <option value="3">低</option>
-        </select>
-          <span className="filters__count">{items.length} 条</span>
-        </div>
-      </div>
-
-      {error && <p className="error">{error}</p>}
-
-      <div className="list-panel">
-        <header className="list-panel__head">
-          <span className="list-panel__title">
-            {LENSES.find((option) => option.value === lens)?.label ?? "全部"}
-          </span>
-          <span className="list-panel__count">{items.length} 条结果</span>
-          {tag && (
-            <button type="button" className="tag-chip" onClick={() => chooseTag("")}>
-              #{tag} <span aria-hidden="true">×</span>
-            </button>
+        <Space wrap size={8}>
+          <Input
+            allowClear
+            value={keyword}
+            onChange={(event) => setKeyword(event.target.value)}
+            placeholder="搜索标题或预期结果"
+            aria-label="搜索事项"
+            style={{ width: 220 }}
+          />
+          {lens !== "check" && (
+            <>
+              <Select
+                value={range}
+                onChange={setRange}
+                options={RANGE_OPTIONS}
+                aria-label="按时间筛选"
+                style={{ width: 110 }}
+              />
+              <Select
+                value={sort}
+                onChange={setSort}
+                options={SORT_OPTIONS}
+                aria-label="排序方式"
+                style={{ width: 110 }}
+              />
+            </>
           )}
-          <span className="list-panel__hint">点标签可只看同类，截止日期可直接点开修改</span>
-        </header>
+          <Select
+            value={priority === null ? "all" : String(priority)}
+            onChange={(value) =>
+              setPriority(value === "all" ? null : (Number(value) as Priority))
+            }
+            aria-label="按优先级筛选"
+            style={{ width: 118 }}
+            options={[
+              { value: "all", label: "全部优先级" },
+              { value: "1", label: "高" },
+              { value: "2", label: "中" },
+              { value: "3", label: "低" },
+            ]}
+          />
+        </Space>
+      </Flex>
 
-        {!pending && !queryError && items.length > 0 && (
-          <div className="table-head" aria-hidden="true">
-            <span>事项</span>
-            <span>阶段</span>
-            <span>截止</span>
-            <span>标签</span>
+      {error && <Alert type="error" showIcon message={error} closable onClose={() => setError(null)} />}
+
+      <div className="items-table-wrap">
+        <Table<Item>
+          rowKey="id"
+          size="middle"
+          className="items-table"
+          columns={columns}
+          dataSource={items}
+          loading={pending}
+          pagination={false}
+          rowClassName={() => "row"}
+          onRow={(item) => ({
+            onClick: () => setPeekId(item.id),
+          })}
+          locale={{
+            emptyText: (
+              <Empty
+                image={Empty.PRESENTED_IMAGE_SIMPLE}
+                description={
+                  lens === "check"
+                    ? "暂无到期事项，执行中事项到截止日后会进入这里。"
+                    : "没有符合条件的事项，可调整筛选条件。"
+                }
+              />
+            ),
+          }}
+        />
+        {!pending && !queryError && lens !== "check" && listQuery.hasNextPage && (
+          <div className="items-more">
+            <Button
+              onClick={() => void listQuery.fetchNextPage()}
+              loading={listQuery.isFetchingNextPage}
+            >
+              加载更多
+            </Button>
           </div>
         )}
-
-      {pending || queryError ? (
-        <QueryState
-          query={lens === "check" ? checkQuery : listQuery}
-          loading="正在加载事项。"
-        />
-      ) : items.length === 0 ? (
-        <p className="section__empty section__empty--panel">
-          {lens === "check"
-            ? "暂无到期事项。执行中事项到达截止日后将进入待检查。"
-            : "没有符合条件的事项，可调整筛选条件或清空搜索。"}
-        </p>
-      ) : lens === "check" ? (
-        <div className="list-rows">
-          {items.map((item) => (
-            <ItemCard
-              key={item.id}
-              item={item}
-              showStatus
-              onOpen={setPeekId}
-              variant="table"
-              onEditDue={(id, dueAt) => dueMutation.mutate({ id, dueAt })}
-              onTag={chooseTag}
-            />
-          ))}
-        </div>
-      ) : (
-        <div className="month-groups">
-          {Array.from(groups.entries()).map(([month, monthItems]) => (
-            <section key={month} className="month-group">
-              <header className="month-group__head">
-                <h2 className="month-group__title">{month}</h2>
-                <span className="month-group__count">
-                  {String(monthItems.length).padStart(2, "0")}
-                </span>
-              </header>
-              {monthItems.map((item) => (
-                <ItemCard
-                  key={item.id}
-                  item={item}
-                  showStatus
-                  showArchived
-                  variant="table"
-                  onOpen={setPeekId}
-                  onEditDue={
-                    lens === "done" || lens === "archived"
-                      ? undefined
-                      : (id, dueAt) => dueMutation.mutate({ id, dueAt })
-                  }
-                  onTag={chooseTag}
-                />
-              ))}
-            </section>
-          ))}
-        </div>
-      )}
       </div>
 
-      {lens !== "check" && listQuery.hasNextPage && (
-        <div className="load-more">
-          <button
-            type="button"
-            className="btn btn--line btn--sm"
-            onClick={() => void listQuery.fetchNextPage()}
-            disabled={listQuery.isFetchingNextPage}
-          >
-            {listQuery.isFetchingNextPage ? "加载中" : "加载更多"}
-          </button>
-        </div>
-      )}
       {peekId !== null && <ItemPeek itemId={peekId} onClose={() => setPeekId(null)} />}
-    </div>
+    </Flex>
   );
 }

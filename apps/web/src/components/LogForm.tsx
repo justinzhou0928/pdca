@@ -1,114 +1,66 @@
-import { useState, type FormEvent } from "react";
+import { App, Button, DatePicker, Form, Input, InputNumber } from "antd";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import dayjs from "dayjs";
+import dayjs, { type Dayjs } from "dayjs";
 import { ApiError, api } from "../api/client";
 import { invalidateItemViews } from "../lib/cache";
 
-const nowLocal = (): string => dayjs().format("YYYY-MM-DDTHH:mm");
+type Values = { content: string; when: Dayjs; minutes?: number | null };
 
+/** 执行记录表单：Ant Design Form，提交后刷新事项缓存。 */
 export function LogForm({ itemId }: { itemId: number }) {
+  const { message } = App.useApp();
   const queryClient = useQueryClient();
-  const [content, setContent] = useState("");
-  const [minutes, setMinutes] = useState("");
-  const [when, setWhen] = useState(nowLocal);
-  const [error, setError] = useState<string | null>(null);
+  const [form] = Form.useForm<Values>();
 
   const mutation = useMutation({
-    mutationFn: (input: { content: string; minutes: number | null; createdAt?: number }) =>
-      api.addLog(itemId, input),
+    mutationFn: (values: Values) =>
+      api.addLog(itemId, {
+        content: values.content.trim(),
+        minutes: values.minutes ?? null,
+        createdAt: values.when.valueOf(),
+      }),
     onSuccess: () => {
-      setContent("");
-      setMinutes("");
-      setWhen(nowLocal());
-      setError(null);
+      form.resetFields();
+      form.setFieldValue("when", dayjs());
       invalidateItemViews(queryClient, itemId);
+      void message.success("已添加记录");
     },
-    onError: (err) => {
-      setError(err instanceof ApiError ? err.message : "记录失败，请重试");
+    onError: (error) => {
+      void message.error(error instanceof ApiError ? error.message : "记录失败，请重试");
     },
   });
 
-  function handleSubmit(event: FormEvent<HTMLFormElement>): void {
-    event.preventDefault();
-    if (content.trim().length === 0) {
-      setError("执行记录不能为空");
-      return;
-    }
-
-    let minutesValue: number | null = null;
-    if (minutes.trim().length > 0) {
-      const parsed = Number(minutes);
-      if (!Number.isInteger(parsed) || parsed < 0) {
-        setError("用时必须是不小于 0 的整数");
-        return;
-      }
-      minutesValue = parsed;
-    }
-
-    let createdAt: number | undefined;
-    if (when.trim().length > 0) {
-      const ms = new Date(when).getTime();
-      if (!Number.isFinite(ms)) {
-        setError("执行时间不合法");
-        return;
-      }
-      if (ms > Date.now()) {
-        setError("执行时间不能晚于当前时间");
-        return;
-      }
-      createdAt = ms;
-    }
-
-    mutation.mutate({ content: content.trim(), minutes: minutesValue, createdAt });
-  }
-
   return (
-    <form className="log-form" onSubmit={handleSubmit}>
-      <div className="field">
-        <label className="field__label" htmlFor="log-content">
-          执行记录
-        </label>
-        <textarea
-          id="log-content"
-          rows={2}
-          value={content}
-          onChange={(event) => setContent(event.target.value)}
-          placeholder="记录执行内容与进展"
-        />
-      </div>
-
+    <Form
+      form={form}
+      layout="vertical"
+      className="log-form"
+      initialValues={{ when: dayjs() }}
+      onFinish={(values) => mutation.mutate(values)}
+    >
+      <Form.Item
+        name="content"
+        label="执行记录"
+        rules={[{ required: true, message: "执行记录不能为空" }]}
+      >
+        <Input.TextArea rows={2} placeholder="记录执行内容与进展" />
+      </Form.Item>
       <div className="log-form__foot">
-        <div className="field field--when">
-          <label className="field__label" htmlFor="log-when">
-            执行时间
-          </label>
-          <input
-            id="log-when"
-            type="datetime-local"
-            value={when}
-            onChange={(event) => setWhen(event.target.value)}
+        <Form.Item name="when" label="执行时间">
+          <DatePicker
+            showTime={{ format: "HH:mm" }}
+            format="YYYY-MM-DD HH:mm"
+            disabledDate={(current) => current && current.valueOf() > Date.now()}
+            style={{ width: 188 }}
           />
-        </div>
-
-        <div className="field field--minutes">
-          <label className="field__label" htmlFor="log-minutes">
-            用时（分钟）
-          </label>
-          <input
-            id="log-minutes"
-            inputMode="numeric"
-            value={minutes}
-            onChange={(event) => setMinutes(event.target.value)}
-            placeholder="可选"
-          />
-        </div>
-
-        <button type="submit" className="btn btn--solid" disabled={mutation.isPending}>
-          {mutation.isPending ? "保存中" : "添加记录"}
-        </button>
+        </Form.Item>
+        <Form.Item name="minutes" label="用时（分钟）">
+          <InputNumber min={0} max={1440} placeholder="可选" style={{ width: 120 }} />
+        </Form.Item>
+        <Button type="primary" htmlType="submit" loading={mutation.isPending}>
+          添加记录
+        </Button>
       </div>
-
-      {error && <p className="error">{error}</p>}
-    </form>
+    </Form>
   );
 }

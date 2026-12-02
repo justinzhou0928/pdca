@@ -1,187 +1,238 @@
-import { useEffect, useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
-import { useQuery } from "@tanstack/react-query";
+import { useEffect, useMemo } from "react";
+import { useNavigate } from "react-router-dom";
+import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { App, Button, DatePicker, Drawer, Form, Input, InputNumber, Space, Statistic, Steps, Tag, Timeline, Typography } from "antd";
+import dayjs, { type Dayjs } from "dayjs";
 import type { Item } from "@pdca/shared";
-import { api } from "../api/client";
+import { ApiError, api } from "../api/client";
 import { formatDue, formatTime } from "../lib/format";
-import { PRIORITY_TEXT, STATUS_TEXT } from "../lib/labels";
-import { useItemActions } from "../lib/item-actions";
-import { CycleSteps } from "./CycleSteps";
-import { LogForm } from "./LogForm";
-import { LogList } from "./LogList";
+import { STATUS_TEXT } from "../lib/labels";
+import { invalidateItemViews } from "../lib/cache";
 
-/**
- * 行内“子菜单”：点任务行后从右侧滑出，先看任务信息和 PDCA 进度，
- * 再按当前阶段给出唯一的主操作（开始 / 去检查 / 恢复），归档等动作放在次级位。
- */
+const STEP_ITEMS = [
+  { title: "P 计划" },
+  { title: "D 执行" },
+  { title: "C 检查" },
+  { title: "A 改进" },
+];
+
+type LogValues = { content: string; when: Dayjs; minutes?: number | null };
+
+/** 任务子菜单：Ant Design Drawer + Steps + Timeline，动作随阶段变化。 */
 export function ItemPeek({ itemId, onClose }: { itemId: number; onClose: () => void }) {
+  const { message } = App.useApp();
+  const queryClient = useQueryClient();
   const navigate = useNavigate();
-  const [error, setError] = useState<string | null>(null);
+  const [form] = Form.useForm<LogValues>();
+
   const detail = useQuery({
     queryKey: ["item", itemId],
     queryFn: () => api.item(itemId),
   });
 
   const item: Item | undefined = detail.data;
-  const { start, archive, restore } = useItemActions({
-    itemId,
-    onError: setError,
+  const archived = item ? item.archivedAt !== null : false;
+  const status = item?.status ?? "plan";
+  const current = archived ? 3 : status === "plan" ? 0 : status === "doing" ? 1 : 3;
+
+  const action = useMutation({
+    mutationFn: (kind: "start" | "archive" | "restore") =>
+      kind === "start" ? api.startItem(itemId) : kind === "archive" ? api.archiveItem(itemId) : api.restoreItem(itemId),
+    onSuccess: (_data, kind) => {
+      invalidateItemViews(queryClient, itemId);
+      if (kind !== "start") onClose();
+      else void message.success("已开始执行");
+    },
+    onError: (error) => {
+      void message.error(error instanceof ApiError ? error.message : "操作失败，请重试");
+    },
+  });
+
+  const addLog = useMutation({
+    mutationFn: (values: LogValues) =>
+      api.addLog(itemId, {
+        content: values.content.trim(),
+        minutes: values.minutes ?? null,
+        createdAt: values.when.valueOf(),
+      }),
+    onSuccess: () => {
+      form.resetFields();
+      form.setFieldValue("when", dayjs());
+      invalidateItemViews(queryClient, itemId);
+      void message.success("已添加记录");
+    },
+    onError: (error) => {
+      void message.error(error instanceof ApiError ? error.message : "记录失败，请重试");
+    },
   });
 
   useEffect(() => {
-    function onKey(event: KeyboardEvent): void {
-      if (event.key === "Escape") onClose();
-    }
-    document.addEventListener("keydown", onKey);
-    return () => document.removeEventListener("keydown", onKey);
-  }, [onClose]);
+    form.setFieldValue("when", dayjs());
+  }, [form]);
 
-  const archived = item ? item.archivedAt !== null : false;
-  const status = item?.status ?? "plan";
-  const canLog = !archived && status === "doing";
-  const current = archived ? -1 : status === "plan" ? 0 : status === "doing" ? 1 : 3;
   const due = item ? formatDue(item.dueAt) : null;
 
-  function openDetail(): void {
-    onClose();
-    navigate(`/items/${itemId}`);
-  }
+  const logItems = useMemo(
+    () =>
+      (detail.data?.logs ?? []).map((log) => ({
+        key: log.id,
+        children: (
+          <div className="peek-log">
+            <div className="peek-log__body">
+              <Typography.Text type="secondary" style={{ fontSize: 11 }}>
+                {formatTime(log.createdAt)}
+              </Typography.Text>
+              <span>{log.content}</span>
+            </div>
+            {log.minutes !== null && <em>{log.minutes} 分钟</em>}
+          </div>
+        ),
+      })),
+    [detail.data?.logs],
+  );
 
   return (
-    <div className="peek-layer">
-      <button type="button" className="peek__backdrop" aria-label="关闭" onClick={onClose} />
-      <aside className="peek" role="dialog" aria-modal="true" aria-label="任务信息">
-        <header className="peek__head">
-          <div className="peek__eyebrow">
-            <span>任务 #{itemId}</span>
-            <button type="button" className="peek__close" onClick={onClose} aria-label="关闭">
-              ×
-            </button>
-          </div>
-          <h2 className="peek__title">{item?.title ?? "正在载入…"}</h2>
-          {item && (
-            <div className="peek__meta">
-              <span className={`row__status row__status--${status}`}>{STATUS_TEXT[status]}</span>
-              {archived && <span className="row__status">已归档</span>}
-              <span className="chip">优先级 {PRIORITY_TEXT[item.priority]}</span>
-              {due && <span className={due.overdue ? "chip chip--alert" : "chip"}>{due.text}</span>}
-              {item.tags.map((tag) => (
-                <span key={tag} className="chip">#{tag}</span>
-              ))}
-            </div>
+    <Drawer
+      open
+      onClose={onClose}
+      width={420}
+      title={
+        <span className="peek-title">
+          <Typography.Text type="secondary">任务 #{itemId}</Typography.Text>
+          <Typography.Title level={5} style={{ margin: "2px 0 0" }}>
+            {item?.title ?? "正在载入…"}
+          </Typography.Title>
+        </span>
+      }
+      footer={
+        <div className="peek-foot">
+          {item && status === "plan" && !archived && (
+            <Button type="primary" onClick={() => action.mutate("start")} loading={action.isPending}>
+              开始执行
+            </Button>
           )}
-        </header>
+          {item && status === "doing" && !archived && (
+            <Button
+              type="primary"
+              onClick={() => {
+                onClose();
+                navigate(`/items/${itemId}#check`);
+              }}
+            >
+              去检查
+            </Button>
+          )}
+          {archived && (
+            <Button onClick={() => action.mutate("restore")} loading={action.isPending}>
+              恢复
+            </Button>
+          )}
+          <span className="peek-foot__gap" />
+          {item && !archived && status !== "done" && (
+            <Button danger type="text" onClick={() => action.mutate("archive")}>
+              归档
+            </Button>
+          )}
+          <Button
+            type="link"
+            onClick={() => {
+              onClose();
+              navigate(`/items/${itemId}`);
+            }}
+          >
+            完整详情 →
+          </Button>
+        </div>
+      }
+    >
+      {!item ? (
+        <Typography.Text type="secondary">正在载入…</Typography.Text>
+      ) : (
+        <div className="peek-body">
+          <Space size={[4, 4]} wrap>
+            <Tag color={status === "doing" ? "green" : status === "done" ? "default" : "blue"}>
+              {STATUS_TEXT[status]}
+            </Tag>
+            {archived && <Tag>已归档</Tag>}
+            {item.priority === 1 && <Tag color="red">高优先级</Tag>}
+            {due && <Tag color={due.overdue ? "red" : "default"}>{due.text}</Tag>}
+            {item.tags.map((tag) => (
+              <Tag key={tag}>#{tag}</Tag>
+            ))}
+          </Space>
 
-        <div className="peek__body">
-          <CycleSteps current={current} />
+          <Steps size="small" current={current} items={STEP_ITEMS} />
 
-          <section className="peek__block">
-            <h3>预期结果</h3>
-            {item?.goal ? (
-              <p className="peek__goal">{item.goal}</p>
-            ) : (
-              <p className="peek__muted">未填写。可在完整详情里补充完成标准。</p>
-            )}
+          <section>
+            <Typography.Text type="secondary" className="peek-label">
+              预期结果
+            </Typography.Text>
+            <Typography.Paragraph style={{ margin: "4px 0 0" }}>
+              {item.goal ?? "未填写，可在完整详情里补充完成标准。"}
+            </Typography.Paragraph>
           </section>
 
-          <section className="peek__block peek__logs">
-            <h3>执行记录 · {detail.data?.logs.length ?? 0}</h3>
-            {canLog ? (
-              <LogForm itemId={itemId} />
+          <section>
+            <Typography.Text type="secondary" className="peek-label">
+              执行记录 · {detail.data?.logs.length ?? 0}
+            </Typography.Text>
+
+            {!archived && status === "doing" ? (
+              <Form
+                form={form}
+                layout="vertical"
+                className="peek-log-form"
+                onFinish={(values) => addLog.mutate(values)}
+              >
+                <Form.Item
+                  name="content"
+                  rules={[{ required: true, message: "记录不能为空" }]}
+                >
+                  <Input.TextArea rows={2} placeholder="记录执行内容与进展" />
+                </Form.Item>
+                <Space.Compact block>
+                  <Form.Item name="when" noStyle>
+                    <DatePicker showTime style={{ width: 168 }} placeholder="执行时间" />
+                  </Form.Item>
+                  <Form.Item name="minutes" noStyle>
+                    <InputNumber min={0} max={1440} placeholder="用时(分)" style={{ width: 100 }} />
+                  </Form.Item>
+                  <Button type="primary" htmlType="submit" loading={addLog.isPending}>
+                    添加
+                  </Button>
+                </Space.Compact>
+              </Form>
             ) : (
-              <p className="peek__muted">
+              <Typography.Text type="secondary" className="peek-hint">
                 {archived
                   ? "已归档，记录只读。"
                   : status === "plan"
                     ? "开始执行后可以记录过程。"
                     : "已完成，记录只读。"}
-              </p>
+              </Typography.Text>
             )}
-            {detail.data && detail.data.logs.length > 0 ? (
-              <LogList itemId={itemId} logs={detail.data.logs} editable={false} />
+
+            {logItems.length > 0 ? (
+              <Timeline className="peek-timeline" items={logItems} />
             ) : (
-              canLog && <p className="peek__muted">还没有执行记录。</p>
+              !archived && status === "doing" && (
+                <Typography.Text type="secondary" className="peek-hint">
+                  还没有执行记录。
+                </Typography.Text>
+              )
             )}
           </section>
 
-          <section className="peek__stats">
-            <div>
-              <strong>{detail.data?.reviews.length ?? 0}</strong>
-              <span>检查</span>
-            </div>
-            <div>
-              <strong>{detail.data?.actions.length ?? 0}</strong>
-              <span>改进项</span>
-            </div>
-          </section>
+          <Space size={24}>
+            <Statistic title="检查" value={detail.data?.reviews.length ?? 0} />
+            <Statistic title="改进项" value={detail.data?.actions.length ?? 0} />
+          </Space>
 
-          {error && <p className="error">{error}</p>}
-
-          {item && (
-            <section className="peek__block">
-              <h3>时间</h3>
-              <p className="peek__muted">
-                创建于 {formatTime(item.createdAt)} · 最近更新 {formatTime(item.updatedAt)}
-              </p>
-            </section>
-          )}
+          <Typography.Text type="secondary" className="peek-hint">
+            创建于 {formatTime(item.createdAt)} · 最近更新 {formatTime(item.updatedAt)}
+          </Typography.Text>
         </div>
-
-        <footer className="peek__foot">
-          {item && status === "plan" && !archived && (
-            <button
-              type="button"
-              className="btn btn--solid btn--sm"
-              onClick={() => start.mutate()}
-              disabled={start.isPending}
-            >
-              {start.isPending ? "启动中…" : "开始执行"}
-            </button>
-          )}
-          {item && status === "doing" && !archived && (
-            <Link className="btn btn--solid btn--sm" to={`/items/${itemId}#check`} onClick={onClose}>
-              去检查
-            </Link>
-          )}
-          {item && status === "done" && !archived && (
-            <span className="peek__sealed">已完成 · 已封存</span>
-          )}
-          {archived && (
-            <button
-              type="button"
-              className="btn btn--line btn--sm"
-              onClick={() =>
-                restore.mutate(undefined, {
-                  onSuccess: onClose,
-                })
-              }
-              disabled={restore.isPending}
-            >
-              {restore.isPending ? "恢复中…" : "恢复"}
-            </button>
-          )}
-
-          <span className="peek__foot-gap" />
-
-          {item && !archived && status !== "done" && (
-            <button
-              type="button"
-              className="btn btn--text peek__archive"
-              onClick={() =>
-                archive.mutate(undefined, {
-                  onSuccess: onClose,
-                })
-              }
-              disabled={archive.isPending}
-            >
-              {archive.isPending ? "归档中…" : "归档"}
-            </button>
-          )}
-          <button type="button" className="btn btn--text" onClick={openDetail}>
-            完整详情 →
-          </button>
-        </footer>
-      </aside>
-    </div>
+      )}
+    </Drawer>
   );
 }

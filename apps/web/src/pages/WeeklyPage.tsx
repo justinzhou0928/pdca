@@ -1,14 +1,29 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
+import {
+  Button,
+  Card,
+  Col,
+  Collapse,
+  Descriptions,
+  Empty,
+  Flex,
+  Progress,
+  Row,
+  Statistic,
+  Table,
+  Tag,
+  Typography,
+} from "antd";
+import type { ColumnsType } from "antd/es/table";
+import ReactECharts from "echarts-for-react";
 import dayjs from "dayjs";
 import isoWeek from "dayjs/plugin/isoWeek.js";
 import { api } from "../api/client";
 import { formatDue, formatTime } from "../lib/format";
 import { OUTCOME_TEXT } from "../lib/labels";
-import { QueryState } from "../components/QueryState";
 import { PageHeader } from "../components/PageHeader";
-import { BarList, ColumnChart, Donut, StatCard } from "../components/viz";
 
 dayjs.extend(isoWeek);
 
@@ -31,23 +46,16 @@ export function WeeklyPage({ onQuickAdd }: { onQuickAdd: () => void }) {
   const closure = useQuery({ queryKey: ["dashboard", "closure"], queryFn: api.closure });
   const stages = useQuery({ queryKey: ["dashboard", "stages"], queryFn: api.stages });
 
-  if (query.isPending || query.isError) {
-    return (
-      <div className="weekly">
-        <QueryState query={query} loading="正在汇总本周检查。" errorPrefix="周回顾加载失败：" />
-      </div>
-    );
+  if (query.isPending) {
+    return <Typography.Text type="secondary">正在汇总本周检查。</Typography.Text>;
+  }
+  if (query.isError) {
+    return <Typography.Text type="danger">周回顾加载失败：{query.error.message}</Typography.Text>;
   }
 
   const data = query.data;
-  const rate =
-    data.counts.reviews === 0
-      ? "0%"
-      : `${Math.round((data.counts.achieved / data.counts.reviews) * 100)}%`;
   const rateNumber =
-    data.counts.reviews === 0
-      ? 0
-      : Math.round((data.counts.achieved / data.counts.reviews) * 100);
+    data.counts.reviews === 0 ? 0 : Math.round((data.counts.achieved / data.counts.reviews) * 100);
   const periodStart = dayjs(data.period.from);
   const previousWeek = periodStart.subtract(7, "day");
   const nextWeek = periodStart.add(7, "day");
@@ -55,284 +63,273 @@ export function WeeklyPage({ onQuickAdd }: { onQuickAdd: () => void }) {
   const isCurrent = week === undefined;
   const needsClose = closure.data?.needsClose ?? [];
   const openActions = closure.data?.openActions ?? [];
+  const hasVolume =
+    data.counts.planned + data.counts.logs + data.counts.reviews + data.counts.achieved > 0;
+
+  const closeColumns: ColumnsType<(typeof needsClose)[number]> = [
+    {
+      title: "事项",
+      dataIndex: ["item", "title"],
+      render: (_, entry) => <Link to={`/items/${entry.item.id}`}>{entry.item.title}</Link>,
+    },
+    {
+      title: "原因",
+      width: 160,
+      render: (_, entry) => (
+        <Flex gap={4} wrap>
+          {entry.reasons.map((reason) => (
+            <Tag color="red" key={reason}>
+              {REASON_TEXT[reason]}
+            </Tag>
+          ))}
+        </Flex>
+      ),
+    },
+    {
+      title: "截止",
+      width: 120,
+      render: (_, entry) => {
+        const due = formatDue(entry.item.dueAt);
+        return <Typography.Text type={due.overdue ? "danger" : "secondary"}>{due.text}</Typography.Text>;
+      },
+    },
+    {
+      title: "操作",
+      width: 96,
+      align: "right",
+      render: (_, entry) => (
+        <Link to={`/items/${entry.item.id}#check`}>
+          <Button size="small">去收口</Button>
+        </Link>
+      ),
+    },
+  ];
+
+  const actionColumns: ColumnsType<(typeof openActions)[number]> = [
+    { title: "改进项", dataIndex: "content", render: (text) => <Typography.Text>{text}</Typography.Text> },
+    {
+      title: "来源事项",
+      width: 220,
+      render: (_, action) => <Link to={`/items/${action.itemId}`}>{action.itemTitle}</Link>,
+    },
+    {
+      title: "记录时间",
+      width: 120,
+      render: (_, action) => (
+        <Typography.Text type="secondary">{formatTime(action.createdAt)}</Typography.Text>
+      ),
+    },
+    {
+      title: "操作",
+      width: 96,
+      align: "right",
+      render: () => (
+        <Link to="/act">
+          <Button size="small">去处理</Button>
+        </Link>
+      ),
+    },
+  ];
 
   return (
-    <div className="weekly">
+    <Flex vertical gap={14}>
       <PageHeader
         title="周回顾"
         note={`${data.week} · ${periodStart.format("MM.DD")} 至 ${dayjs(data.period.to).format("MM.DD")}`}
         onQuickAdd={onQuickAdd}
       />
 
-      <div className="week-nav" aria-label="切换回顾周">
-        <button
-          type="button"
-          className="btn btn--line btn--sm"
-          onClick={() => setWeek(toWeekParam(previousWeek.valueOf()))}
-        >
-          ← 上一周
-        </button>
-        <button type="button" className="btn btn--text" onClick={() => setWeek(undefined)}>
+      <Flex gap={8} align="center" wrap>
+        <Button onClick={() => setWeek(toWeekParam(previousWeek.valueOf()))}>← 上一周</Button>
+        <Button type="link" onClick={() => setWeek(undefined)}>
           本周
-        </button>
-        <button
-          type="button"
-          className="btn btn--line btn--sm"
-          onClick={() => setWeek(toWeekParam(nextWeek.valueOf()))}
-          disabled={!canGoNext}
-        >
+        </Button>
+        <Button disabled={!canGoNext} onClick={() => setWeek(toWeekParam(nextWeek.valueOf()))}>
           下一周 →
-        </button>
-      </div>
+        </Button>
+      </Flex>
 
-      <div className="stat-grid stat-grid--four">
-        <StatCard
-          label="新增计划"
-          value={data.counts.planned}
-          tone="info"
-          hint="本周进入 P 阶段"
-          ratio={data.counts.planned === 0 ? 0 : 1}
-        />
-        <StatCard
-          label="执行记录"
-          value={data.counts.logs}
-          tone="ok"
-          hint="D 阶段流水"
-          ratio={data.counts.planned === 0 ? 0 : Math.min(1, data.counts.logs / Math.max(1, data.counts.planned))}
-        />
-        <StatCard
-          label="检查"
-          value={data.counts.reviews}
-          tone="warn"
-          hint="C 阶段收口"
-          ratio={data.counts.logs === 0 ? 0 : Math.min(1, data.counts.reviews / Math.max(1, data.counts.logs))}
-        />
-        <StatCard
-          label="达成率"
-          value={rate}
-          tone={rateNumber >= 60 ? "ok" : "alert"}
-          hint={`${data.counts.achieved} / ${data.counts.reviews} 达成`}
-          ratio={rateNumber / 100}
-        />
-      </div>
-      {data.counts.reviews === 0 && (
-        <p className="weekly-note">本周还没有检查记录，达成率按 0% 展示。</p>
+      <Row gutter={[10, 10]}>
+        <Col xs={12} xl={{ flex: "1 1 0" }}>
+          <Card size="small" className="stat-card">
+            <Statistic title="新增计划" value={data.counts.planned} />
+            <Typography.Text type="secondary">本周进入 P 阶段</Typography.Text>
+          </Card>
+        </Col>
+        <Col xs={12} xl={{ flex: "1 1 0" }}>
+          <Card size="small" className="stat-card">
+            <Statistic title="执行记录" value={data.counts.logs} />
+            <Typography.Text type="secondary">D 阶段流水</Typography.Text>
+          </Card>
+        </Col>
+        <Col xs={12} xl={{ flex: "1 1 0" }}>
+          <Card size="small" className="stat-card">
+            <Statistic title="检查" value={data.counts.reviews} />
+            <Typography.Text type="secondary">C 阶段收口</Typography.Text>
+          </Card>
+        </Col>
+        <Col xs={12} xl={{ flex: "1 1 0" }}>
+          <Card size="small" className="stat-card">
+            <Statistic
+              title="达成率"
+              value={rateNumber}
+              suffix="%"
+              valueStyle={{ color: rateNumber >= 60 ? "#0e9f6e" : "#d1412e" }}
+            />
+            <Typography.Text type="secondary">
+              {data.counts.achieved} / {data.counts.reviews} 达成
+            </Typography.Text>
+          </Card>
+        </Col>
+      </Row>
+
+      <Row gutter={[12, 12]}>
+        <Col xs={24} xl={15}>
+          <Card size="small" title="闭环节奏" extra={<Typography.Text type="secondary">计划 → 执行 → 检查 → 达成</Typography.Text>}>
+            {hasVolume ? (
+              <ReactECharts
+              style={{ height: 160 }}
+              option={{
+                grid: { left: 8, right: 8, top: 18, bottom: 8, containLabel: true },
+                tooltip: { trigger: "axis" },
+                xAxis: {
+                  type: "category",
+                  data: ["计划", "执行", "检查", "达成"],
+                  axisTick: { show: false },
+                  axisLine: { lineStyle: { color: "#e5e8ef" } },
+                },
+                yAxis: {
+                  type: "value",
+                  minInterval: 1,
+                  splitLine: { lineStyle: { color: "#eef0f4" } },
+                  axisLabel: { color: "#6b7383" },
+                },
+                series: [
+                  {
+                    type: "bar",
+                    data: [
+                      { value: data.counts.planned, itemStyle: { color: "#4b7bec" } },
+                      { value: data.counts.logs, itemStyle: { color: "#0e9f6e" } },
+                      { value: data.counts.reviews, itemStyle: { color: "#dd8a1f" } },
+                      { value: data.counts.achieved, itemStyle: { color: "#4b57e0" } },
+                    ],
+                    barWidth: 44,
+                    itemStyle: { borderRadius: [4, 4, 0, 0] },
+                    label: { show: true, position: "top", color: "#414958" },
+                  },
+                ],
+              }}
+            />
+            ) : (
+              <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="本周还没有计划或执行数据。" />
+            )}
+          </Card>
+        </Col>
+        <Col xs={24} xl={9}>
+          <Card size="small" title="达成质量" extra={<Typography.Text type="secondary">{data.week}</Typography.Text>}>
+            <Flex align="center" gap={20}>
+              <Progress type="circle" percent={rateNumber} size={104} />
+              <Flex vertical gap={6}>
+                <Typography.Text>达成 {data.counts.achieved}</Typography.Text>
+                <Typography.Text type="secondary">
+                  未达成 {Math.max(0, data.counts.reviews - data.counts.achieved)}
+                </Typography.Text>
+                <Typography.Text type="secondary">改进项 {stages.data?.actionsOpen ?? 0}</Typography.Text>
+              </Flex>
+            </Flex>
+          </Card>
+        </Col>
+      </Row>
+
+      {isCurrent && (
+        <Card
+          size="small"
+          title="需要收口"
+          extra={<Tag color={needsClose.length > 0 ? "red" : "default"}>{needsClose.length}</Tag>}
+        >
+          {needsClose.length === 0 ? (
+            <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="没有需要收口的事项。" />
+          ) : (
+            <Table
+              rowKey={(entry) => entry.item.id}
+              size="small"
+              pagination={false}
+              columns={closeColumns}
+              dataSource={needsClose}
+            />
+          )}
+        </Card>
       )}
 
-      <div className="dash-grid dash-grid--weekly">
-        <section className="panel">
-          <header className="panel__head panel__head--tight">
-            <h2 className="panel__title">闭环节奏</h2>
-            <span className="panel__hint">计划 → 执行 → 检查 → 达成</span>
-          </header>
-          <ColumnChart
-            items={[
-              { label: "计划", value: data.counts.planned, color: "var(--st-p)" },
-              { label: "执行", value: data.counts.logs, color: "var(--st-d)" },
-              { label: "检查", value: data.counts.reviews, color: "var(--st-c)" },
-              { label: "达成", value: data.counts.achieved, color: "var(--accent)" },
-            ]}
-            height={118}
-          />
-        </section>
-
-        <section className="panel">
-          <header className="panel__head panel__head--tight">
-            <h2 className="panel__title">达成质量</h2>
-            <span className="panel__hint">{data.week}</span>
-          </header>
-          <div className="panel__donut">
-            <Donut percent={rateNumber} label="达成率" sublabel="达成" size={104} />
-            <BarList
-              items={[
-                { label: "达成", value: data.counts.achieved, color: "var(--accent)" },
-                {
-                  label: "未达成",
-                  value: Math.max(0, data.counts.reviews - data.counts.achieved),
-                  color: "var(--alert)",
-                },
-                { label: "改进项", value: stages.data?.actionsOpen ?? 0, color: "var(--st-a)" },
-              ]}
+      {isCurrent && (
+        <Card
+          size="small"
+          title="A 待转化"
+          extra={<Tag>{openActions.length}</Tag>}
+        >
+          {openActions.length === 0 ? (
+            <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="没有待转化的改进项。" />
+          ) : (
+            <Table
+              rowKey="id"
+              size="small"
+              pagination={false}
+              columns={actionColumns}
+              dataSource={openActions}
             />
-          </div>
-        </section>
-      </div>
+          )}
+        </Card>
+      )}
 
-      <section className={isCurrent ? "panel flow-panel" : "panel flow-panel section--hidden"}>
-        <header className="panel__head">
-          <div>
-            <h2 className="panel__title">需要收口</h2>
-            <p className="panel__note">执行中缺少记录，或已逾期但还没检查的事项。</p>
-          </div>
-          <span className="panel__badge panel__badge--alert">
-            {String(closure.data?.needsCloseCount ?? 0).padStart(2, "0")}
-          </span>
-        </header>
-
-        {needsClose.length === 0 ? (
-          <div className="panel__empty">
-            <p>没有需要收口的事项。</p>
-            <span>执行中事项都有记录，也没有逾期未检查的。</span>
-          </div>
-        ) : (
-          <div className="mini-table mini-table--close">
-            <div className="mini-table__head" aria-hidden="true">
-              <span>事项</span>
-              <span>原因</span>
-              <span>截止</span>
-              <span className="mini-table__act">操作</span>
-            </div>
-            {needsClose.map((entry) => {
-              const due = formatDue(entry.item.dueAt);
-              return (
-                <div key={entry.item.id} className="mini-table__row">
-                  <Link to={`/items/${entry.item.id}`} className="mini-table__title">
-                    {entry.item.title}
-                  </Link>
-                  <span className="mini-table__chips">
-                    {entry.reasons.map((reason) => (
-                      <span key={reason} className="chip chip--alert">
-                        {REASON_TEXT[reason]}
-                      </span>
-                    ))}
-                  </span>
-                  <span className={due.overdue ? "mini-table__due mini-table__due--late" : "mini-table__due"}>
-                    {due.text}
-                  </span>
-                  <span className="mini-table__act">
-                    <Link to={`/items/${entry.item.id}#check`} className="btn btn--line btn--sm">
-                      去收口
-                    </Link>
-                  </span>
-                </div>
-              );
-            })}
-          </div>
-        )}
-      </section>
-
-      <section className={isCurrent ? "panel flow-panel" : "panel flow-panel section--hidden"}>
-        <header className="panel__head">
-          <div>
-            <h2 className="panel__title">A 待转化</h2>
-            <p className="panel__note">检查里沉淀的改进项，转成事项才算回到计划。</p>
-          </div>
-          <span className="panel__badge">
-            {String(closure.data?.openActionCount ?? 0).padStart(2, "0")}
-          </span>
-        </header>
-
-        {openActions.length === 0 ? (
-          <div className="panel__empty">
-            <p>没有待转化的改进项。</p>
-            <span>检查时填写「经验 / 下一步」会生成改进项。</span>
-          </div>
-        ) : (
-          <>
-            <div className="mini-table mini-table--action">
-              <div className="mini-table__head" aria-hidden="true">
-                <span>改进项</span>
-                <span>来源事项</span>
-                <span>记录时间</span>
-                <span className="mini-table__act">操作</span>
-              </div>
-              {openActions.map((action) => (
-                <div key={action.id} className="mini-table__row">
-                  <span className="mini-table__title mini-table__title--text">{action.content}</span>
-                  <Link to={`/items/${action.itemId}`} className="mini-table__source">
-                    {action.itemTitle}
-                  </Link>
-                  <time className="mini-table__due">{formatTime(action.createdAt)}</time>
-                  <span className="mini-table__act">
-                    <Link to="/act" className="btn btn--line btn--sm">
-                      去处理
-                    </Link>
-                  </span>
-                </div>
-              ))}
-            </div>
-            <p className="panel__foot">
-              还有 {closure.data?.openActionCount ?? 0} 条待处理，<Link to="/act">前往改进项</Link>。
-            </p>
-          </>
-        )}
-      </section>
-
-      <section className="panel flow-panel">
-        <header className="panel__head">
-          <div>
-            <h2 className="panel__title">逐条检查</h2>
-            <p className="panel__note">按事项折叠，展开看实际结果、偏差与下一步。</p>
-          </div>
-          <span className="panel__badge">{String(data.reviews.length).padStart(2, "0")}</span>
-        </header>
-
+      <Card
+        size="small"
+        title="逐条检查"
+        extra={<Tag>{data.reviews.length}</Tag>}
+      >
         {data.reviews.length === 0 ? (
-          <div className="panel__empty">
-            <p>本周暂无检查记录。</p>
-            <Link className="btn btn--line btn--sm" to="/items?stage=doing">
-              去执行中事项
+          <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="本周暂无检查记录。">
+            <Link to="/items?stage=doing">
+              <Button size="small">去执行中事项</Button>
             </Link>
-          </div>
+          </Empty>
         ) : (
-          <div className="tree">
-            {data.reviews.map((entry, index) => (
-              <details key={entry.review.id} className="tree__node" open={index === 0}>
-                <summary className="tree__head">
-                  <span className="tree__chevron" aria-hidden="true" />
-                  <span
-                    className={
-                      entry.review.achieved
-                        ? "tree__verdict tree__verdict--ok"
-                        : "tree__verdict tree__verdict--bad"
-                    }
-                  >
+          <Collapse
+            ghost
+            defaultActiveKey={data.reviews[0] ? [String(data.reviews[0].review.id)] : []}
+            items={data.reviews.map((entry) => ({
+              key: String(entry.review.id),
+              label: (
+                <Flex gap={10} align="center" wrap>
+                  <Tag color={entry.review.achieved ? "green" : "red"}>
                     {entry.review.achieved
                       ? "达成"
                       : entry.review.outcome
                         ? `未达成 · ${OUTCOME_TEXT[entry.review.outcome]}`
                         : "未达成"}
-                  </span>
-                  <span className="tree__title">{entry.item.title}</span>
-                  <time className="tree__time">{formatTime(entry.review.createdAt)}</time>
-                </summary>
-
-                <div className="tree__body">
-                  <dl className="tree__fields">
-                    {entry.review.evidence && (
-                      <div>
-                        <dt>实际结果</dt>
-                        <dd>{entry.review.evidence}</dd>
-                      </div>
-                    )}
-                    {entry.review.gap && (
-                      <div>
-                        <dt>偏差</dt>
-                        <dd>{entry.review.gap}</dd>
-                      </div>
-                    )}
-                    {entry.review.reason && (
-                      <div>
-                        <dt>原因</dt>
-                        <dd>{entry.review.reason}</dd>
-                      </div>
-                    )}
-                    {entry.review.nextAction && (
-                      <div>
-                        <dt>下一步</dt>
-                        <dd>{entry.review.nextAction}</dd>
-                      </div>
-                    )}
-                  </dl>
-                  <Link to={`/items/${entry.item.id}`} className="tree__link">
-                    打开事项 →
-                  </Link>
-                </div>
-              </details>
-            ))}
-          </div>
+                  </Tag>
+                  <Typography.Text strong>{entry.item.title}</Typography.Text>
+                  <Typography.Text type="secondary">{formatTime(entry.review.createdAt)}</Typography.Text>
+                </Flex>
+              ),
+              children: (
+                <Flex vertical gap={10}>
+                  <Descriptions
+                    size="small"
+                    column={1}
+                    items={[
+                      { key: "evidence", label: "实际结果", children: entry.review.evidence ?? "—" },
+                      { key: "gap", label: "偏差", children: entry.review.gap ?? "—" },
+                      { key: "reason", label: "原因", children: entry.review.reason ?? "—" },
+                      { key: "next", label: "下一步", children: entry.review.nextAction ?? "—" },
+                    ]}
+                  />
+                  <Link to={`/items/${entry.item.id}`}>打开事项 →</Link>
+                </Flex>
+              ),
+            }))}
+          />
         )}
-      </section>
-    </div>
+      </Card>
+    </Flex>
   );
 }

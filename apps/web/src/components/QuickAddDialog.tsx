@@ -1,9 +1,9 @@
 import { useState } from "react";
+import { Modal, Typography } from "antd";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { ApiError, api } from "../api/client";
 import { invalidateItemViews } from "../lib/cache";
 import { ItemForm, type ItemFormInput } from "./ItemForm";
-import { Modal } from "./Modal";
 
 export function QuickAddDialog({ onClose }: { onClose: () => void }) {
   const queryClient = useQueryClient();
@@ -24,8 +24,10 @@ export function QuickAddDialog({ onClose }: { onClose: () => void }) {
   });
 
   return (
-    <Modal title="新建事项" onClose={onClose}>
-      <p className="modal__note">先记下标题。预期结果、截止、优先级和标签都在“更多设置”里。</p>
+    <Modal open title="新建事项" footer={null} onCancel={onClose} width={520} destroyOnClose>
+      <Typography.Paragraph type="secondary" style={{ marginBottom: 12 }}>
+        先记下标题。预期结果、截止、优先级和标签都在“更多设置”里。
+      </Typography.Paragraph>
       <ItemForm
         compact
         submitLabel="创建事项"

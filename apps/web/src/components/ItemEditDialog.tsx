@@ -1,10 +1,10 @@
 import { useState } from "react";
+import { Modal } from "antd";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import type { Item } from "@pdca/shared";
 import { ApiError, api } from "../api/client";
 import { invalidateItemViews } from "../lib/cache";
 import { ItemForm, type ItemFormInput } from "./ItemForm";
-import { Modal } from "./Modal";
 
 export function ItemEditDialog({ item, onClose }: { item: Item; onClose: () => void }) {
   const queryClient = useQueryClient();
@@ -22,7 +22,7 @@ export function ItemEditDialog({ item, onClose }: { item: Item; onClose: () => v
   });
 
   return (
-    <Modal title="编辑事项" onClose={onClose} wide>
+    <Modal open title="编辑事项" footer={null} onCancel={onClose} width={560} destroyOnClose>
       <ItemForm
         initial={item}
         submitLabel="保存更改"

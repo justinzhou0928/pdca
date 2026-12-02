@@ -1,6 +1,7 @@
-import { useState, type FormEvent } from "react";
+import { useState } from "react";
+import { Alert, Button, DatePicker, Divider, Flex, Input, Radio, Space, Typography } from "antd";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import dayjs from "dayjs";
+import dayjs, { type Dayjs } from "dayjs";
 import type { ItemDetail, ReviewOutcome, SubmitReviewInput } from "@pdca/shared";
 import { ApiError, api } from "../api/client";
 import { invalidateItemViews } from "../lib/cache";
@@ -12,6 +13,7 @@ interface ReviewFormProps {
   disabledHint?: string;
 }
 
+/** 检查表单：保持原有校验与提交语义，控件改为 Ant Design。 */
 export function ReviewForm({ item, disabled = false, disabledHint }: ReviewFormProps) {
   const itemId = item.id;
   const queryClient = useQueryClient();
@@ -21,7 +23,7 @@ export function ReviewForm({ item, disabled = false, disabledHint }: ReviewFormP
   const [reason, setReason] = useState("");
   const [nextAction, setNextAction] = useState("");
   const [outcome, setOutcome] = useState<ReviewOutcome | null>(null);
-  const [due, setDue] = useState(dayjs().add(7, "day").format("YYYY-MM-DD"));
+  const [due, setDue] = useState<Dayjs>(dayjs().add(7, "day"));
   const [tasks, setTasks] = useState<TaskRow[]>([newTaskRow(item.title, item.goal ?? "")]);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -38,15 +40,12 @@ export function ReviewForm({ item, disabled = false, disabledHint }: ReviewFormP
       setTasks([newTaskRow(item.title, item.goal ?? "")]);
       setError(null);
 
-      if (result.review.achieved) {
-        setNotice("已达成，事项转为完成。");
-      } else if (result.review.outcome === "carryOver") {
+      if (result.review.achieved) setNotice("已达成，事项转为完成。");
+      else if (result.review.outcome === "carryOver")
         setNotice(`已生成 ${result.carriedItems.length} 条下一轮事项，原事项已归档。`);
-      } else if (result.review.outcome === "continue") {
+      else if (result.review.outcome === "continue")
         setNotice(`已继续，新截止 ${dayjs(result.item.dueAt ?? undefined).format("MM-DD HH:mm")}。`);
-      } else {
-        setNotice("已放弃并归档，历史记录保留。");
-      }
+      else setNotice("已放弃并归档，历史记录保留。");
 
       invalidateItemViews(queryClient, itemId);
     },
@@ -57,25 +56,15 @@ export function ReviewForm({ item, disabled = false, disabledHint }: ReviewFormP
   });
 
   function updateTask(key: number, patch: Partial<TaskRow>): void {
-    setTasks((current) =>
-      current.map((task) => (task.key === key ? { ...task, ...patch } : task)),
-    );
+    setTasks((current) => current.map((task) => (task.key === key ? { ...task, ...patch } : task)));
   }
 
-  function handleSubmit(event: FormEvent<HTMLFormElement>): void {
-    event.preventDefault();
+  function handleSubmit(): void {
     setNotice(null);
 
-    if (achieved === null) {
-      setError("请先选择是否达成");
-      return;
-    }
-
+    if (achieved === null) return setError("请先选择是否达成");
     if (achieved) {
-      if (evidence.trim().length === 0) {
-        setError("达成时必须填写实际结果");
-        return;
-      }
+      if (evidence.trim().length === 0) return setError("达成时必须填写实际结果");
       mutation.mutate({
         achieved: true,
         evidence: evidence.trim(),
@@ -84,26 +73,11 @@ export function ReviewForm({ item, disabled = false, disabledHint }: ReviewFormP
       return;
     }
 
-    if (gap.trim().length === 0 && reason.trim().length === 0) {
-      setError("未达成时，偏差和原因至少填写一项");
-      return;
-    }
-
-    if (outcome === null) {
-      setError("请选择未达成的处置");
-      return;
-    }
-
-    if (outcome !== "abandon") {
-      if (!due) {
-        setError("请选择下一轮截止时间");
-        return;
-      }
-      if (dayjs(due).endOf("day").valueOf() <= Date.now()) {
-        setError("下一轮截止时间必须晚于当前时间");
-        return;
-      }
-    }
+    if (gap.trim().length === 0 && reason.trim().length === 0)
+      return setError("未达成时，偏差和原因至少填写一项");
+    if (outcome === null) return setError("请选择未达成的处置");
+    if (outcome !== "abandon" && due.endOf("day").valueOf() <= Date.now())
+      return setError("下一轮截止时间必须晚于当前时间");
 
     if (outcome === "carryOver") {
       const rows = tasks
@@ -112,19 +86,14 @@ export function ReviewForm({ item, disabled = false, disabledHint }: ReviewFormP
           goal: task.goal.trim() ? task.goal.trim() : null,
         }))
         .filter((task) => task.title.length > 0);
-
-      if (rows.length === 0) {
-        setError("至少保留一条有标题的下一轮事项");
-        return;
-      }
-
+      if (rows.length === 0) return setError("至少保留一条有标题的下一轮事项");
       mutation.mutate({
         achieved: false,
         gap: gap.trim() || null,
         reason: reason.trim() || null,
         nextAction: nextAction.trim() || null,
         outcome: "carryOver",
-        dueAt: dayjs(due).endOf("day").valueOf(),
+        dueAt: due.endOf("day").valueOf(),
         tasks: rows,
       });
       return;
@@ -136,16 +105,16 @@ export function ReviewForm({ item, disabled = false, disabledHint }: ReviewFormP
       reason: reason.trim() || null,
       nextAction: nextAction.trim() || null,
       outcome,
-      dueAt: outcome === "continue" ? dayjs(due).endOf("day").valueOf() : undefined,
+      dueAt: outcome === "continue" ? due.endOf("day").valueOf() : undefined,
     });
   }
 
   if (disabled) {
     return (
-      <div>
-        {notice && <p className="notice">{notice}</p>}
-        <p className="section__empty">{disabledHint ?? "当前事项不可检查。"}</p>
-      </div>
+      <Flex vertical gap={8}>
+        {notice && <Alert type="success" showIcon message={notice} />}
+        <Typography.Text type="secondary">{disabledHint ?? "当前事项不可检查。"}</Typography.Text>
+      </Flex>
     );
   }
 
@@ -156,79 +125,53 @@ export function ReviewForm({ item, disabled = false, disabledHint }: ReviewFormP
         ? (gap.trim().length > 0 || reason.trim().length > 0) &&
           outcome !== null &&
           (outcome === "abandon" ||
-            (due.length > 0 &&
-              dayjs(due).endOf("day").valueOf() > Date.now() &&
+            (due.endOf("day").valueOf() > Date.now() &&
               (outcome !== "carryOver" || tasks.some((task) => task.title.trim().length > 0))))
         : false;
 
   return (
-    <form className="review-form" onSubmit={handleSubmit}>
-      <fieldset className="review-form__verdict">
-        <legend className="field__label">是否达成预期结果</legend>
-        <div className="segmented">
-          <label
-            className={
-              achieved === true ? "segmented__option segmented__option--on" : "segmented__option"
-            }
-          >
-            <input
-              className="sr-only"
-              type="radio"
-              name={`achieved-${itemId}`}
-              checked={achieved === true}
-              onChange={() => {
-                setAchieved(true);
-              }}
-            />
-            达成
-          </label>
-          <label
-            className={
-              achieved === false ? "segmented__option segmented__option--on" : "segmented__option"
-            }
-          >
-            <input
-              className="sr-only"
-              type="radio"
-              name={`achieved-${itemId}`}
-              checked={achieved === false}
-              onChange={() => {
-                setAchieved(false);
-              }}
-            />
-            未达成
-          </label>
+    <Flex vertical gap={12} className="review-form">
+      <div>
+        <Typography.Text type="secondary">是否达成预期结果</Typography.Text>
+        <div style={{ marginTop: 6 }}>
+          <Radio.Group
+            value={achieved ?? undefined}
+            onChange={(event) => setAchieved(event.target.value as boolean)}
+            optionType="button"
+            buttonStyle="solid"
+            options={[
+              { label: "达成", value: true },
+              { label: "未达成", value: false },
+            ]}
+          />
         </div>
-      </fieldset>
+      </div>
 
       {achieved === true && (
         <>
-          <div className="field">
-            <label className="field__label" htmlFor="review-evidence">
-              实际结果
-            </label>
-            <textarea
-              id="review-evidence"
+          <div>
+            <Typography.Text type="secondary">实际结果</Typography.Text>
+            <Input.TextArea
               rows={2}
+              aria-label="实际结果"
               value={evidence}
               onChange={(event) => setEvidence(event.target.value)}
               placeholder="填写实际完成的结果与证据"
+              style={{ marginTop: 6 }}
             />
           </div>
-          <p className="hint">
-            达成后事项会标记为完成。若这次有可复用的做法，可以顺手沉淀成改进项。
-          </p>
-
-          <div className="field">
-            <label className="field__label" htmlFor="review-next-achieved">
-              经验 / 下一步（可选）
-            </label>
-            <textarea
-              id="review-next-achieved"
+          <Typography.Text type="secondary">
+            达成后事项会标记为完成。若有可复用的做法，可顺手沉淀成改进项。
+          </Typography.Text>
+          <div>
+            <Typography.Text type="secondary">经验 / 下一步（可选）</Typography.Text>
+            <Input.TextArea
               rows={2}
+              aria-label="下一步"
               value={nextAction}
               onChange={(event) => setNextAction(event.target.value)}
               placeholder="可复用的做法、标准或下一轮要试的改进"
+              style={{ marginTop: 6 }}
             />
           </div>
         </>
@@ -236,156 +179,128 @@ export function ReviewForm({ item, disabled = false, disabledHint }: ReviewFormP
 
       {achieved === false && (
         <>
-          <div className="field">
-            <label className="field__label" htmlFor="review-gap">
-              偏差
-            </label>
-            <textarea
-              id="review-gap"
+          <div>
+            <Typography.Text type="secondary">偏差</Typography.Text>
+            <Input.TextArea
               rows={2}
+              aria-label="偏差"
               value={gap}
               onChange={(event) => setGap(event.target.value)}
               placeholder="实际结果与预期的差距"
+              style={{ marginTop: 6 }}
             />
           </div>
-
-          <div className="field">
-            <label className="field__label" htmlFor="review-reason">
-              原因
-            </label>
-            <textarea
-              id="review-reason"
+          <div>
+            <Typography.Text type="secondary">原因</Typography.Text>
+            <Input.TextArea
               rows={2}
+              aria-label="原因"
               value={reason}
               onChange={(event) => setReason(event.target.value)}
               placeholder="分析造成偏差的原因"
+              style={{ marginTop: 6 }}
             />
           </div>
-
-          <div className="field">
-            <label className="field__label" htmlFor="review-next">
-              下一步
-            </label>
-            <textarea
-              id="review-next"
+          <div>
+            <Typography.Text type="secondary">下一步</Typography.Text>
+            <Input.TextArea
               rows={2}
+              aria-label="下一步"
               value={nextAction}
               onChange={(event) => setNextAction(event.target.value)}
               placeholder="可沉淀为改进项，后续转为新事项"
+              style={{ marginTop: 6 }}
             />
           </div>
 
-          <fieldset className="review-form__outcome">
-            <legend className="field__label">未达成的处置</legend>
-            <div className="segmented">
-              {OUTCOME_OPTIONS.map((option) => (
-                <label
-                  key={option.value}
-                  className={
-                    outcome === option.value
-                      ? "segmented__option segmented__option--on"
-                      : "segmented__option"
-                  }
-                >
-                  <input
-                    className="sr-only"
-                    type="radio"
-                    name={`outcome-${itemId}`}
-                    checked={outcome === option.value}
-                    onChange={() => setOutcome(option.value)}
-                  />
-                  {option.label}
-                </label>
-              ))}
+          <div>
+            <Typography.Text type="secondary">未达成的处置</Typography.Text>
+            <div style={{ marginTop: 6 }}>
+              <Radio.Group
+                value={outcome ?? undefined}
+                onChange={(event) => setOutcome(event.target.value as ReviewOutcome)}
+                optionType="button"
+                buttonStyle="solid"
+                options={OUTCOME_OPTIONS.map((option) => ({
+                  label: option.label,
+                  value: option.value,
+                }))}
+              />
             </div>
-          </fieldset>
+          </div>
 
           {outcome !== null && outcome !== "abandon" && (
-            <div className="field field--date">
-              <label className="field__label" htmlFor="review-due">
-                下一轮截止
-              </label>
-              <input
-                id="review-due"
-                type="date"
-                value={due}
-                onChange={(event) => setDue(event.target.value)}
-              />
+            <div>
+              <Typography.Text type="secondary">下一轮截止</Typography.Text>
+              <div style={{ marginTop: 6 }}>
+                <DatePicker
+                  value={due}
+                  aria-label="下一轮截止"
+                  onChange={(value) => value && setDue(value)}
+                  style={{ width: 180 }}
+                />
+              </div>
             </div>
           )}
 
           {outcome === "carryOver" && (
-            <div className="review-form__tasks">
+            <>
+              <Divider style={{ margin: "4px 0" }}>拆成下一轮事项</Divider>
               {tasks.map((task, index) => (
-                <div key={task.key} className="carry-row carry-row--stack">
-                  <div className="field">
-                    <label className="field__label" htmlFor={`review-task-${task.key}`}>
-                      事项 {index + 1}
-                    </label>
-                    <input
-                      id={`review-task-${task.key}`}
-                      value={task.title}
-                      onChange={(event) => updateTask(task.key, { title: event.target.value })}
-                      placeholder="下一轮事项标题"
-                    />
-                  </div>
-
-                  <div className="field">
-                    <label className="field__label" htmlFor={`review-task-goal-${task.key}`}>
-                      预期结果
-                    </label>
-                    <input
-                      id={`review-task-goal-${task.key}`}
-                      value={task.goal}
-                      onChange={(event) => updateTask(task.key, { goal: event.target.value })}
-                      placeholder="完成标准（可选）"
-                    />
-                  </div>
-
+                <Space.Compact block key={task.key}>
+                  <Input
+                    value={task.title}
+                    onChange={(event) => updateTask(task.key, { title: event.target.value })}
+                    placeholder={`事项 ${index + 1} 标题`}
+                  />
+                  <Input
+                    value={task.goal}
+                    onChange={(event) => updateTask(task.key, { goal: event.target.value })}
+                    placeholder="预期结果（可选）"
+                  />
                   {tasks.length > 1 && (
-                    <button
-                      type="button"
-                      className="btn btn--text"
+                    <Button
+                      type="text"
+                      danger
                       onClick={() =>
                         setTasks((current) => current.filter((row) => row.key !== task.key))
                       }
                     >
                       移除
-                    </button>
+                    </Button>
                   )}
-                </div>
+                </Space.Compact>
               ))}
-
-              <button
-                type="button"
-                className="btn btn--line btn--sm"
-                onClick={() => setTasks((current) => [...current, newTaskRow()])}
+              <Button
+                size="small"
                 disabled={tasks.length >= 5}
+                onClick={() => setTasks((current) => [...current, newTaskRow()])}
               >
                 拆成两条
-              </button>
-            </div>
+              </Button>
+            </>
           )}
 
           {outcome === "abandon" && (
-            <p className="hint">提交后原事项会归档，执行记录与检查历史保留。</p>
+            <Typography.Text type="secondary">
+              提交后原事项会归档，执行记录与检查历史保留。
+            </Typography.Text>
           )}
-
-          <p className="hint">未达成时，偏差与原因至少填写一项；下一步将汇总为改进项。</p>
+          <Typography.Text type="secondary">
+            未达成时，偏差与原因至少填写一项；下一步将汇总为改进项。
+          </Typography.Text>
         </>
       )}
 
-      {error && <p className="error">{error}</p>}
-      {notice && <p className="notice">{notice}</p>}
+      {error && <Alert type="error" showIcon message={error} />}
+      {notice && <Alert type="success" showIcon message={notice} />}
 
-      <button
-        type="submit"
-        className="btn btn--solid review-form__submit"
-        disabled={mutation.isPending || !canSubmit}
-      >
-        {mutation.isPending ? "提交中" : "提交检查"}
-      </button>
-      {!canSubmit && <p className="hint">选好结果并填完必填项后即可提交。</p>}
-    </form>
+      <Button type="primary" disabled={!canSubmit} loading={mutation.isPending} onClick={handleSubmit}>
+        提交检查
+      </Button>
+      {!canSubmit && (
+        <Typography.Text type="secondary">选好结果并填完必填项后即可提交。</Typography.Text>
+      )}
+    </Flex>
   );
 }
