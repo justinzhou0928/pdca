@@ -163,10 +163,7 @@ export interface PageResult<T> {
   nextCursor: string | null;
 }
 
-/**
- * 执行板条目：执行中事项加上过程信息。
- * Do 阶段看全部，Check 阶段只看 reviewable 的那部分。
- */
+/** 执行板条目：执行中事项加上过程信息。Do 看全部，Check 只看 reviewable。 */
 export interface ExecutionEntry {
   item: Item;
   logCount: number;

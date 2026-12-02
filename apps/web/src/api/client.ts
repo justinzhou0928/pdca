@@ -182,7 +182,7 @@ export const api = {
   },
 };
 
-export async function fetchExport(): Promise<ExportPayload> {
+async function fetchExport(): Promise<ExportPayload> {
   return request<ExportPayload>("/export");
 }
 

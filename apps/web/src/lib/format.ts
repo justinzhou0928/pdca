@@ -1,7 +1,7 @@
 import dayjs from "dayjs";
 import { isPastDue } from "@pdca/shared";
 
-export interface DueInfo {
+interface DueInfo {
   text: string;
   overdue: boolean;
 }
@@ -25,12 +25,4 @@ export function formatDue(dueAt: number | null): DueInfo {
 
 export function formatTime(timestamp: number): string {
   return dayjs(timestamp).format("MM-DD HH:mm");
-}
-
-export function formatMinutes(minutes: number | null): string {
-  if (minutes === null) return "";
-  if (minutes < 60) return `${minutes} 分钟`;
-  const hours = Math.floor(minutes / 60);
-  const rest = minutes % 60;
-  return rest === 0 ? `${hours} 小时` : `${hours} 小时 ${rest} 分钟`;
 }

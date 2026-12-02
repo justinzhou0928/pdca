@@ -8,7 +8,7 @@
 - npm workspaces（`apps/server`、`apps/web`、`packages/shared`）
 - 后端：Hono + Drizzle ORM + PostgreSQL 18 + pg + Zod
 - 认证：Better Auth（邮箱密码、会话、admin 插件）；会话闲置 12 小时过期，活跃期间自动续期
-- 前端：Vite + React + TanStack Query + React Router + dayjs
+- 前端：Vite + React 18 + React Router + TanStack Query + Ant Design 5 + ECharts 6（按需引入柱图）+ dayjs
 - 测试：Vitest（service 单测 + Hono 集成测试，跑在 PG 测试库）+ Playwright（端到端）
 
 ## 目录
@@ -38,6 +38,10 @@ pdca/
 │       ├── routes/
 │       └── test/                 # PG 测试辅助与 RLS 测试
 ├── apps/web/                     # React 前端（登录、事项、检查、账号管理）
+│   └── src/
+│       ├── pages/                # Today / Items / ItemDetail / Weekly / Actions / Admin / Login
+│       ├── components/           # 抽屉、表单、执行记录、检查、导航等
+│       └── theme.tsx             # Ant Design token（indigo、紧凑密度、暗色）
 └── packages/shared/              # 跨端类型
 ```
 
@@ -109,6 +113,12 @@ npm run build
 - 默认只监听 `127.0.0.1`。公网部署必须在反向代理层加 HTTPS 与访问控制，并设置 `secure` 会话 Cookie。
 - 密码只经 Better Auth 的哈希流程，不落明文。
 
+## 监控
+
+- `GET /api/health` 免登录，执行一次 `select current_database()` 后返回 `{ status, time, database }`，数据库异常时返回非 200。
+- 推荐 Uptime Kuma 用 HTTP(s) 监控抓 `/api/health`；服务只能出网、Kuma 抓不到时，才配置 `KUMA_PUSH_URL` 使用推送心跳。
+- 完整配置与取舍见 `docs/DEPLOY.md` 第 14 节。
+
 ## 质量护栏
 
 `npm run verify` 一次跑完类型检查、服务层覆盖率、构建与护栏检查；CI 还会跑数据库测试与 e2e。
@@ -128,7 +138,7 @@ npm run build
 - 管理员操作审计：创建、禁用/启用、重置密码、撤销会话、删除账号；账号管理页展示最近 30 条
 - 事项创建、列表、详情、编辑（标题/预期结果/优先级/截止/标签）、开始、归档、恢复
 - 页面头部新建（桌面：今日 / 全部 / 改进 / 周回顾页头右侧，快捷键 N；移动端底部中央 +）；默认只填标题，其余字段折叠到“更多设置”
-- 执行记录新增、编辑、删除；执行中事项可在列表行内直接去检查或去记录
+- 执行记录新增、编辑、删除；列表只读，点行打开右侧抽屉查看、记录或编辑，完整四段循环在详情页
 - 检查：达成必须填写实际结果并转为完成；未达成必须选继续 / 顺延 / 放弃
 - 今日总览（逾期/待检查/未排期/今日到期/执行中，去重展示）、阶段筛选列表、任务四段循环详情、周回顾页
 - 全部事项回看（阶段筛选、优先级/标签/时间、排序、归档）
@@ -138,7 +148,7 @@ npm run build
 
 待实现：
 
-- 生产监控告警、部署加固（第二阶段）；备份与同步由外部 Flink / DataX 负责；登录限流由 Better Auth 默认策略提供
+- 告警通道接入（Kuma 已提供健康检查与可选推送心跳）；备份与同步由外部 Flink / DataX 负责；登录限流由 Better Auth 默认策略提供
 - JSON 导入、PWA、通知、Docker（可选）
 
 ## 常见问题

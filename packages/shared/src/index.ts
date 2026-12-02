@@ -34,7 +34,6 @@ export type {
 export {
   DAY_MS,
   WEEK_MS,
-  isOverdueByDay,
   isPastDue,
   isoWeekStart,
   startOfLocalDay,

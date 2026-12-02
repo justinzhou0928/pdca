@@ -8,7 +8,7 @@
  * 仅在配置 KUMA_PUSH_URL 时启用；Kuma 能直接访问 /api/health 时优先用 HTTP 监控，
  * 不需要这段逻辑。
  */
-export interface KumaHeartbeatOptions {
+interface KumaHeartbeatOptions {
   url: string;
   intervalMs: number;
   check: () => Promise<unknown>;

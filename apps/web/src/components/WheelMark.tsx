@@ -1,9 +1,6 @@
 import type { ReactElement } from "react";
 
-/**
- * 戴明环四轮环：四段弧对应 P/D/C/A，当前阶段点亮。
- * 侧栏与登录页共用的标志性符号，纯内联 SVG，无运行时依赖。
- */
+/** 戴明环标志：四段弧对应 P/D/C/A，当前阶段高亮；纯内联 SVG。 */
 const STAGES = ["P", "D", "C", "A"] as const;
 
 export function WheelMark({
