@@ -196,6 +196,7 @@ export function ItemDetailPage() {
 
       <Steps
         size="small"
+        responsive={false}
         current={current}
         items={[
           { title: "计划", description: "预期结果" },

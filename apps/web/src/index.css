@@ -517,6 +517,21 @@ a {
   flex-direction: column;
 }
 
+.peek-drawer .ant-drawer-body {
+  padding: 20px 24px;
+}
+
+.peek-drawer .ant-typography {
+  font-size: 13px;
+}
+
+@media (max-width: 760px) {
+  .peek-drawer .ant-drawer-content-wrapper {
+    width: 100% !important;
+    max-width: 100vw;
+  }
+}
+
 .peek-body {
   display: flex;
   flex-direction: column;

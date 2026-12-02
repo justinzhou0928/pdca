@@ -1,10 +1,8 @@
 import { useEffect, useState } from "react";
-import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { useSearchParams } from "react-router-dom";
 import {
-  Alert,
   Button,
-  DatePicker,
   Empty,
   Flex,
   Input,
@@ -19,10 +17,9 @@ import {
 import type { ColumnsType } from "antd/es/table";
 import dayjs from "dayjs";
 import { isoWeekStart, type Item, type ItemStatus, type Priority } from "@pdca/shared";
-import { ApiError, api, type ListItemsParams } from "../api/client";
+import { api, type ListItemsParams } from "../api/client";
 import { ItemPeek } from "../components/ItemPeek";
 import { PageHeader } from "../components/PageHeader";
-import { invalidateItemViews } from "../lib/cache";
 import { useDebouncedValue } from "../lib/hooks";
 import { formatDue } from "../lib/format";
 import { STATUS_TEXT } from "../lib/labels";
@@ -98,7 +95,6 @@ function buildParams(
 }
 
 export function ItemsPage({ onQuickAdd }: { onQuickAdd: () => void }) {
-  const queryClient = useQueryClient();
   const [searchParams, setSearchParams] = useSearchParams();
   const rawStage = searchParams.get("stage");
   const lens: Lens = isLens(rawStage) ? rawStage : "all";
@@ -110,7 +106,6 @@ export function ItemsPage({ onQuickAdd }: { onQuickAdd: () => void }) {
   const [sort, setSort] = useState<Sort>("updated");
   const [priority, setPriority] = useState<Priority | null>(null);
   const [tag, setTag] = useState(urlTag);
-  const [error, setError] = useState<string | null>(null);
   const [peekId, setPeekId] = useState<number | null>(null);
 
   useEffect(() => {
@@ -146,16 +141,6 @@ export function ItemsPage({ onQuickAdd }: { onQuickAdd: () => void }) {
     queryKey: ["dashboard", "check-queue"],
     queryFn: api.checkQueue,
     enabled: lens === "check",
-  });
-
-  const dueMutation = useMutation({
-    mutationFn: (input: { id: number; dueAt: number | null }) =>
-      api.updateItem(input.id, { dueAt: input.dueAt }),
-    onSuccess: () => {
-      setError(null);
-      invalidateItemViews(queryClient);
-    },
-    onError: (err) => setError(err instanceof ApiError ? err.message : "改期失败，请重试"),
   });
 
   const keywordLower = debouncedKeyword.trim().toLowerCase();
@@ -218,25 +203,8 @@ export function ItemsPage({ onQuickAdd }: { onQuickAdd: () => void }) {
       width: 156,
       render: (_, item) => {
         const due = formatDue(item.dueAt);
-        if (item.archivedAt !== null || item.status === "done") {
-          return <Typography.Text type={due.overdue ? "danger" : "secondary"}>{due.text}</Typography.Text>;
-        }
         return (
-          <span onClick={(event) => event.stopPropagation()}>
-            <DatePicker
-              variant="borderless"
-              size="small"
-              showTime={{ format: "HH:mm" }}
-              format={due.overdue ? "MM-DD HH:mm" : "MM-DD HH:mm"}
-              value={item.dueAt ? dayjs(item.dueAt) : null}
-              placeholder="无截止"
-              allowClear
-              className={due.overdue ? "due-picker due-picker--late" : "due-picker"}
-              onChange={(value) =>
-                dueMutation.mutate({ id: item.id, dueAt: value ? value.valueOf() : null })
-              }
-            />
-          </span>
+          <Typography.Text type={due.overdue ? "danger" : "secondary"}>{due.text}</Typography.Text>
         );
       },
     },
@@ -263,7 +231,7 @@ export function ItemsPage({ onQuickAdd }: { onQuickAdd: () => void }) {
     <Flex vertical gap={14}>
       <PageHeader
         title="全部事项"
-        note="一个事项列表，按阶段筛选；点标签可只看同类，截止日期可直接改。"
+        note="列表只读；点行打开子菜单，在子菜单里编辑或推进。点标签可只看同类。"
         onQuickAdd={onQuickAdd}
       />
 
@@ -316,8 +284,6 @@ export function ItemsPage({ onQuickAdd }: { onQuickAdd: () => void }) {
           />
         </Space>
       </Flex>
-
-      {error && <Alert type="error" showIcon message={error} closable onClose={() => setError(null)} />}
 
       <div className="items-table-wrap">
         <Table<Item>

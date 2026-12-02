@@ -1,4 +1,4 @@
-import { useEffect, useMemo } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { App, Button, DatePicker, Drawer, Form, Input, InputNumber, Space, Statistic, Steps, Tag, Timeline, Typography } from "antd";
@@ -8,6 +8,7 @@ import { ApiError, api } from "../api/client";
 import { formatDue, formatTime } from "../lib/format";
 import { STATUS_TEXT } from "../lib/labels";
 import { invalidateItemViews } from "../lib/cache";
+import { ItemEditDialog } from "./ItemEditDialog";
 
 const STEP_ITEMS = [
   { title: "P 计划" },
@@ -24,6 +25,7 @@ export function ItemPeek({ itemId, onClose }: { itemId: number; onClose: () => v
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const [form] = Form.useForm<LogValues>();
+  const [editOpen, setEditOpen] = useState(false);
 
   const detail = useQuery({
     queryKey: ["item", itemId],
@@ -95,7 +97,8 @@ export function ItemPeek({ itemId, onClose }: { itemId: number; onClose: () => v
     <Drawer
       open
       onClose={onClose}
-      width={420}
+      width={620}
+      rootClassName="peek-drawer"
       title={
         <span className="peek-title">
           <Typography.Text type="secondary">任务 #{itemId}</Typography.Text>
@@ -129,9 +132,14 @@ export function ItemPeek({ itemId, onClose }: { itemId: number; onClose: () => v
           )}
           <span className="peek-foot__gap" />
           {item && !archived && status !== "done" && (
-            <Button danger type="text" onClick={() => action.mutate("archive")}>
-              归档
-            </Button>
+            <>
+              <Button type="text" onClick={() => setEditOpen(true)}>
+                编辑事项
+              </Button>
+              <Button danger type="text" onClick={() => action.mutate("archive")}>
+                归档
+              </Button>
+            </>
           )}
           <Button
             type="link"
@@ -148,6 +156,7 @@ export function ItemPeek({ itemId, onClose }: { itemId: number; onClose: () => v
       {!item ? (
         <Typography.Text type="secondary">正在载入…</Typography.Text>
       ) : (
+        <>
         <div className="peek-body">
           <Space size={[4, 4]} wrap>
             <Tag color={status === "doing" ? "green" : status === "done" ? "default" : "blue"}>
@@ -161,7 +170,7 @@ export function ItemPeek({ itemId, onClose }: { itemId: number; onClose: () => v
             ))}
           </Space>
 
-          <Steps size="small" current={current} items={STEP_ITEMS} />
+          <Steps size="small" responsive={false} current={current} items={STEP_ITEMS} />
 
           <section>
             <Typography.Text type="secondary" className="peek-label">
@@ -232,6 +241,8 @@ export function ItemPeek({ itemId, onClose }: { itemId: number; onClose: () => v
             创建于 {formatTime(item.createdAt)} · 最近更新 {formatTime(item.updatedAt)}
           </Typography.Text>
         </div>
+        {editOpen && <ItemEditDialog item={item} onClose={() => setEditOpen(false)} />}
+        </>
       )}
     </Drawer>
   );
