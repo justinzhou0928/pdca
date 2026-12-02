@@ -35,8 +35,8 @@ const logCreatedAtSchema = z
   .refine((value) => value <= Date.now(), "执行时间不能晚于当前时间")
   .optional();
 
-export const itemStatusSchema = z.enum(["plan", "doing", "done"]);
-export const prioritySchema = z.union([z.literal(1), z.literal(2), z.literal(3)], {
+const itemStatusSchema = z.enum(["plan", "doing", "done"]);
+const prioritySchema = z.union([z.literal(1), z.literal(2), z.literal(3)], {
   errorMap: () => ({ message: "优先级取值 1-3" }),
 });
 
@@ -212,4 +212,3 @@ export const weeklyQuerySchema = z.object({
 export type CreateLogBody = z.infer<typeof createLogSchema>;
 export type UpdateLogBody = z.infer<typeof updateLogSchema>;
 export type ListItemsQuery = z.infer<typeof listItemsQuerySchema>;
-export type ListActionsQuery = z.infer<typeof listActionsQuerySchema>;

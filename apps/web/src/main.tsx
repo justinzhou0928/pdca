@@ -6,6 +6,7 @@ import dayjs from "dayjs";
 import "dayjs/locale/zh-cn";
 import App from "./App";
 import { AuthProvider } from "./lib/auth";
+import { PdcaThemeProvider } from "./theme";
 import "./index.css";
 
 dayjs.locale("zh-cn");
@@ -25,12 +26,14 @@ if (!rootElement) throw new Error("缺少 #root 挂载点");
 
 ReactDOM.createRoot(rootElement).render(
   <React.StrictMode>
-    <QueryClientProvider client={queryClient}>
-      <AuthProvider>
-        <BrowserRouter>
-          <App />
-        </BrowserRouter>
-      </AuthProvider>
-    </QueryClientProvider>
+    <PdcaThemeProvider>
+      <QueryClientProvider client={queryClient}>
+        <AuthProvider>
+          <BrowserRouter>
+            <App />
+          </BrowserRouter>
+        </AuthProvider>
+      </QueryClientProvider>
+    </PdcaThemeProvider>
   </React.StrictMode>,
 );

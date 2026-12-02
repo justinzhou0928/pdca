@@ -1,8 +1,23 @@
 import { useEffect, useState } from "react";
 import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
+import {
+  Alert,
+  App,
+  Button,
+  Card,
+  Descriptions,
+  Dropdown,
+  Empty,
+  Flex,
+  List,
+  Space,
+  Steps,
+  Tag,
+  Typography,
+} from "antd";
+import { ArrowLeftOutlined, DownOutlined } from "@ant-design/icons";
 import { api } from "../api/client";
-import { CycleSteps } from "../components/CycleSteps";
 import { ItemEditDialog } from "../components/ItemEditDialog";
 import { LogForm } from "../components/LogForm";
 import { LogList } from "../components/LogList";
@@ -11,14 +26,9 @@ import { formatDue, formatTime } from "../lib/format";
 import { OUTCOME_TEXT, PRIORITY_TEXT, STATUS_TEXT } from "../lib/labels";
 import { useItemActions } from "../lib/item-actions";
 
-interface Toast {
-  text: string;
-  undo?: () => void;
-}
-
 /**
  * 任务详情 = 一个任务的完整戴明环。
- * 顶部固定编辑/检查/归档动作，下面 P 预期 / D 记录 / C 检查 / A 改进四段展开。
+ * 顶部编辑/开始/归档动作，下面 P 预期 / D 记录 / C 检查 / A 改进四段展开。
  */
 export function ItemDetailPage() {
   const params = useParams<{ id: string }>();
@@ -26,9 +36,9 @@ export function ItemDetailPage() {
   const validId = Number.isInteger(itemId) && itemId > 0;
   const navigate = useNavigate();
   const location = useLocation();
+  const { message } = App.useApp();
   const [actionError, setActionError] = useState<string | null>(null);
   const [editOpen, setEditOpen] = useState(false);
-  const [toast, setToast] = useState<Toast | null>(null);
 
   const detail = useQuery({
     queryKey: ["item", itemId],
@@ -50,35 +60,21 @@ export function ItemDetailPage() {
     }
   }, [detail.data, location.hash]);
 
-  useEffect(() => {
-    if (!toast) return;
-    const timer = window.setTimeout(() => setToast(null), 6000);
-    return () => window.clearTimeout(timer);
-  }, [toast]);
-
   if (!validId) {
     return (
-      <div className="page">
-        <p className="state-text">事项不存在。</p>
-        <Link to="/" className="back">返回今日</Link>
-      </div>
+      <Flex vertical gap={8}>
+        <Typography.Text>事项不存在。</Typography.Text>
+        <Link to="/">返回今日</Link>
+      </Flex>
     );
   }
-
-  if (detail.isPending) {
-    return (
-      <div className="page">
-        <p className="state-text">正在载入事项。</p>
-      </div>
-    );
-  }
-
+  if (detail.isPending) return <Typography.Text type="secondary">正在载入事项。</Typography.Text>;
   if (detail.isError) {
     return (
-      <div className="page">
-        <p className="state-text">{detail.error.message}</p>
-        <Link to="/" className="back">返回今日</Link>
-      </div>
+      <Flex vertical gap={8}>
+        <Typography.Text type="danger">{detail.error.message}</Typography.Text>
+        <Link to="/">返回今日</Link>
+      </Flex>
     );
   }
 
@@ -95,240 +91,269 @@ export function ItemDetailPage() {
         ? "事项已完成，无需再次检查。"
         : undefined;
 
-  const sectionClass = (index: number): string =>
-    index === current ? "cycle-section cycle-section--on" : "cycle-section";
-
   function goBack(): void {
     if (window.history.length > 1) navigate(-1);
     else navigate("/items");
   }
 
-  return (
-    <div className="page page--detail">
-      <button type="button" className="back back--button" onClick={goBack}>
-        ← 返回
-      </button>
-
-      <header className="item-head">
-        <h1 className="item-head__title">{item.title}</h1>
-
-        <div className="item-head__meta">
-          <span>{STATUS_TEXT[item.status]}</span>
-          <span>优先级 {PRIORITY_TEXT[item.priority]}</span>
-          <span className={due.overdue ? "due due--late" : "due"}>{due.text}</span>
-          <span className="mono">创建于 {formatTime(item.createdAt)}</span>
-          {item.carriedFromItemId !== null && (
-            <span className="mono">
-              承接自 <Link to={`/items/${item.carriedFromItemId}`}>#{item.carriedFromItemId}</Link>
+  function handleArchive(): void {
+    archiveMutation.mutate(undefined, {
+      onSuccess: () => {
+        message.open({
+          type: "success",
+          duration: 6,
+          content: (
+            <span>
+              已归档{" "}
+              <Button
+                type="link"
+                size="small"
+                onClick={() =>
+                  restoreMutation.mutate(undefined, {
+                    onSuccess: () => void message.success("已恢复"),
+                  })
+                }
+              >
+                撤销
+              </Button>
             </span>
-          )}
-          {item.tags.length > 0 && (
-            <span className="tags">{item.tags.map((tag) => `#${tag}`).join("  ")}</span>
-          )}
-          {archived && <span>已归档</span>}
+          ),
+        });
+      },
+    });
+  }
+
+  return (
+    <Flex vertical gap={14}>
+      <Button type="text" icon={<ArrowLeftOutlined />} onClick={goBack} style={{ alignSelf: "flex-start" }}>
+        返回
+      </Button>
+
+      <Flex justify="space-between" align="flex-start" gap={16} wrap>
+        <div style={{ minWidth: 0 }}>
+          <Typography.Title level={3} style={{ margin: 0 }}>
+            {item.title}
+          </Typography.Title>
+          <Space size={8} wrap style={{ marginTop: 8 }} className="item-head__meta">
+            <Tag color={item.status === "doing" ? "green" : item.status === "plan" ? "blue" : "default"}>
+              {STATUS_TEXT[item.status]}
+            </Tag>
+            <Tag>{PRIORITY_TEXT[item.priority]}</Tag>
+            <Typography.Text type={due.overdue ? "danger" : "secondary"}>{due.text}</Typography.Text>
+            <Typography.Text type="secondary">创建于 {formatTime(item.createdAt)}</Typography.Text>
+            {item.carriedFromItemId !== null && (
+              <Link to={`/items/${item.carriedFromItemId}`}>承接自 #{item.carriedFromItemId}</Link>
+            )}
+            {item.tags.map((tag) => (
+              <Tag key={tag} bordered={false}>
+                #{tag}
+              </Tag>
+            ))}
+            {archived && <Tag color="default">已归档</Tag>}
+          </Space>
         </div>
 
-        <div className="item-head__actions">
+        <Space className="item-head__actions">
           {item.status === "plan" && !archived && (
-            <button
-              type="button"
-              className="btn btn--solid"
-              onClick={() => startMutation.mutate()}
-              disabled={startMutation.isPending}
-            >
-              {startMutation.isPending ? "启动中" : "开始执行"}
-            </button>
+            <Button type="primary" loading={startMutation.isPending} onClick={() => startMutation.mutate()}>
+              开始执行
+            </Button>
           )}
           {item.status === "doing" && !archived && (
-            <a className="btn btn--solid" href="#check">
+            <Button type="primary" onClick={() => document.getElementById("check")?.scrollIntoView({ behavior: "smooth" })}>
               去检查
-            </a>
-          )}
-          {!archived && item.status !== "done" && (
-            <button type="button" className="btn btn--line" onClick={() => setEditOpen(true)}>
-              编辑
-            </button>
-          )}
-          {!archived && item.status !== "done" && (
-            <button
-              type="button"
-              className="btn btn--line"
-              onClick={() =>
-                archiveMutation.mutate(undefined, {
-                  onSuccess: () =>
-                    setToast({
-                      text: "已归档",
-                      undo: () =>
-                        restoreMutation.mutate(undefined, {
-                          onSuccess: () => setToast({ text: "已恢复" }),
-                        }),
-                    }),
-                })
-              }
-              disabled={archiveMutation.isPending}
-            >
-              {archiveMutation.isPending ? "归档中" : "归档"}
-            </button>
+            </Button>
           )}
           {archived && (
-            <button
-              type="button"
-              className="btn btn--line"
-              onClick={() => restoreMutation.mutate()}
-              disabled={restoreMutation.isPending}
-            >
-              {restoreMutation.isPending ? "恢复中" : "恢复"}
-            </button>
+            <Button loading={restoreMutation.isPending} onClick={() => restoreMutation.mutate()}>
+              恢复
+            </Button>
           )}
-          {item.status === "done" && !archived && (
-            <span className="item-head__sealed">已完成 · 已封存</span>
-          )}
-        </div>
-
-        {actionError && <p className="error">{actionError}</p>}
-      </header>
-
-      <CycleSteps current={current} />
-
-      <section className={sectionClass(0)}>
-        <header className="cycle-section__head">
-          <span className="cycle-section__letter">P</span>
-          <h2 className="cycle-section__title">预期结果</h2>
-        </header>
-        <div className="cycle-section__body">
-          {item.goal ? (
-            <p className="goal-text">{item.goal}</p>
-          ) : (
-            <p className="section__empty">未填写预期结果。可在“编辑”里补充完成标准。</p>
-          )}
-        </div>
-      </section>
-
-      <section className={sectionClass(1)} id="log">
-        <header className="cycle-section__head">
-          <span className="cycle-section__letter">D</span>
-          <h2 className="cycle-section__title">执行记录</h2>
-          <span className="cycle-section__count">{String(item.logs.length).padStart(2, "0")}</span>
-        </header>
-        <div className="cycle-section__body">
-          {archived ? (
-            <p className="section__empty">已归档，执行记录已封存。</p>
-          ) : item.status === "doing" ? (
-            <LogForm itemId={item.id} />
-          ) : item.status === "plan" ? (
-            <p className="section__empty">事项开始执行后方可添加执行记录。</p>
-          ) : (
-            <p className="section__empty">事项已完成，执行记录已封存。</p>
-          )}
-
-          <LogList
-            itemId={item.id}
-            logs={item.logs}
-            editable={!archived && item.status === "doing"}
-          />
-        </div>
-      </section>
-
-      <section className={sectionClass(2)} id="check">
-        <header className="cycle-section__head">
-          <span className="cycle-section__letter">C</span>
-          <h2 className="cycle-section__title">检查</h2>
-          {due.overdue && item.status === "doing" && !archived && (
-            <span className="flag">已逾期，待检查</span>
-          )}
-          <span className="cycle-section__count">{String(item.reviews.length).padStart(2, "0")}</span>
-        </header>
-        <div className="cycle-section__body">
-          <div className="check-target">
-            <span className="check-target__label">预期结果</span>
-            <p>{item.goal ?? "未填写预期结果"}</p>
-          </div>
-
-          <ReviewForm
-            item={item}
-            disabled={reviewDisabledHint !== undefined}
-            disabledHint={reviewDisabledHint}
-          />
-
-          {item.reviews.length > 0 && (
-            <div className="review-list">
-              {item.reviews.map((review) => (
-                <article
-                  key={review.id}
-                  className={
-                    review.achieved
-                      ? "review-entry review-entry--met"
-                      : "review-entry review-entry--unmet"
-                  }
-                >
-                  <header className="review-entry__head">
-                    <span className="review-entry__verdict">
-                      {review.achieved
-                        ? "达成"
-                        : review.outcome
-                          ? `未达成 · ${OUTCOME_TEXT[review.outcome]}`
-                          : "未达成 · 处置未记录"}
-                    </span>
-                    <time className="review-entry__time">{formatTime(review.createdAt)}</time>
-                  </header>
-                  {review.gap && (<p><strong>偏差：</strong>{review.gap}</p>)}
-                  {review.evidence && (<p><strong>实际结果：</strong>{review.evidence}</p>)}
-                  {review.reason && (<p><strong>原因：</strong>{review.reason}</p>)}
-                  {review.nextAction && (<p><strong>下一步：</strong>{review.nextAction}</p>)}
-                </article>
-              ))}
-            </div>
-          )}
-        </div>
-      </section>
-
-      <section className={sectionClass(3)}>
-        <header className="cycle-section__head">
-          <span className="cycle-section__letter">A</span>
-          <h2 className="cycle-section__title">改进项</h2>
-          <span className="cycle-section__count">{String(item.actions.length).padStart(2, "0")}</span>
-        </header>
-        <div className="cycle-section__body">
-          {item.actions.length === 0 ? (
-            <p className="section__empty">
-              检查中记录的“经验/下一步”会汇总到这里，可转为新事项。
-            </p>
-          ) : (
-            item.actions.map((action) => (
-              <div key={action.id} className="action-row">
-                <span>{action.content}</span>
-                <span className="action-row__state">
-                  {action.convertedToItemId === null ? "待转换" : "已转为事项"}
-                </span>
-              </div>
-            ))
-          )}
-        </div>
-      </section>
-
-      {editOpen && <ItemEditDialog item={item} onClose={() => setEditOpen(false)} />}
-
-      {toast && (
-        <div className="toast" role="status">
-          <span>{toast.text}</span>
-          {toast.undo && (
-            <button
-              type="button"
-              className="btn btn--text"
-              onClick={() => {
-                const undo = toast.undo;
-                setToast(null);
-                undo?.();
+          {item.status === "done" && !archived && <Tag color="green">已完成 · 已封存</Tag>}
+          {!archived && item.status !== "done" && (
+            <Dropdown
+              trigger={["click"]}
+              menu={{
+                items: [
+                  { key: "edit", label: "编辑事项" },
+                  { key: "archive", label: "归档", danger: true },
+                ],
+                onClick: ({ key }) => {
+                  if (key === "edit") setEditOpen(true);
+                  if (key === "archive") handleArchive();
+                },
               }}
             >
-              撤销
-            </button>
+              <Button>
+                更多 <DownOutlined />
+              </Button>
+            </Dropdown>
           )}
-          <button type="button" className="btn btn--text" onClick={() => setToast(null)}>
-            关闭
-          </button>
+        </Space>
+      </Flex>
+
+      {actionError && <Alert type="error" showIcon message={actionError} closable onClose={() => setActionError(null)} />}
+
+      <Steps
+        size="small"
+        responsive={false}
+        current={current}
+        items={[
+          { title: "计划", description: "预期结果" },
+          { title: "执行", description: "过程记录" },
+          { title: "检查", description: "对照结果" },
+          { title: "改进", description: "沉淀转化" },
+        ]}
+      />
+
+      <Card
+        size="small"
+        title={
+          <Space>
+            <Tag color="blue">P</Tag>预期结果
+          </Space>
+        }
+        className={current === 0 ? "cycle-card cycle-card--on" : "cycle-card"}
+      >
+        {item.goal ? (
+          <Typography.Paragraph style={{ margin: 0 }}>{item.goal}</Typography.Paragraph>
+        ) : (
+          <Flex vertical gap={6}>
+            <Typography.Text type="secondary">未填写预期结果。可在“编辑”里补充完成标准。</Typography.Text>
+            <Button size="small" onClick={() => setEditOpen(true)}>
+              去编辑
+            </Button>
+          </Flex>
+        )}
+      </Card>
+
+      <Card
+        id="log"
+        size="small"
+        title={
+          <Space>
+            <Tag color="green">D</Tag>执行记录
+          </Space>
+        }
+        extra={<Typography.Text type="secondary">{item.logs.length}</Typography.Text>}
+        className={current === 1 ? "cycle-card cycle-card--on" : "cycle-card"}
+      >
+        {archived ? (
+          <Typography.Text type="secondary">已归档，执行记录已封存。</Typography.Text>
+        ) : item.status === "doing" ? (
+          <LogForm itemId={item.id} />
+        ) : item.status === "plan" ? (
+          <Typography.Text type="secondary">事项开始执行后方可添加执行记录。</Typography.Text>
+        ) : (
+          <Typography.Text type="secondary">事项已完成，执行记录已封存。</Typography.Text>
+        )}
+        <div style={{ marginTop: 12 }}>
+          <LogList itemId={item.id} logs={item.logs} editable={!archived && item.status === "doing"} />
         </div>
-      )}
-    </div>
+      </Card>
+
+      <Card
+        id="check"
+        size="small"
+        title={
+          <Space>
+            <Tag color="gold">C</Tag>检查
+          </Space>
+        }
+        extra={
+          <Space>
+            {due.overdue && item.status === "doing" && !archived && <Tag color="red">已逾期，待检查</Tag>}
+            <Typography.Text type="secondary">{item.reviews.length}</Typography.Text>
+          </Space>
+        }
+        className="cycle-card"
+      >
+        <Alert
+          type="info"
+          showIcon
+          style={{ marginBottom: 12 }}
+          message="对照预期结果"
+          description={item.goal ?? "未填写预期结果"}
+        />
+
+        <ReviewForm item={item} disabled={reviewDisabledHint !== undefined} disabledHint={reviewDisabledHint} />
+
+        {item.reviews.length > 0 && (
+          <>
+            <Typography.Title level={5} style={{ marginTop: 16 }}>
+              历史检查
+            </Typography.Title>
+            <List
+              dataSource={item.reviews}
+              renderItem={(review) => (
+                <List.Item>
+                  <Flex vertical gap={6} style={{ width: "100%" }}>
+                    <Space>
+                      <Tag color={review.achieved ? "green" : "red"}>
+                        {review.achieved
+                          ? "达成"
+                          : review.outcome
+                            ? `未达成 · ${OUTCOME_TEXT[review.outcome]}`
+                            : "未达成 · 处置未记录"}
+                      </Tag>
+                      <Typography.Text type="secondary">{formatTime(review.createdAt)}</Typography.Text>
+                    </Space>
+                    <Descriptions
+                      size="small"
+                      column={1}
+                      items={[
+                        { key: "evidence", label: "实际结果", children: review.evidence ?? "—" },
+                        { key: "gap", label: "偏差", children: review.gap ?? "—" },
+                        { key: "reason", label: "原因", children: review.reason ?? "—" },
+                        { key: "next", label: "下一步", children: review.nextAction ?? "—" },
+                      ]}
+                    />
+                  </Flex>
+                </List.Item>
+              )}
+            />
+          </>
+        )}
+      </Card>
+
+      <Card
+        size="small"
+        title={
+          <Space>
+            <Tag color="red">A</Tag>改进项
+          </Space>
+        }
+        extra={<Typography.Text type="secondary">{item.actions.length}</Typography.Text>}
+        className={current === 3 ? "cycle-card cycle-card--on" : "cycle-card"}
+      >
+        {item.actions.length === 0 ? (
+          <Empty
+            image={Empty.PRESENTED_IMAGE_SIMPLE}
+            description="检查中记录的“经验/下一步”会汇总到这里，可转为新事项。"
+          />
+        ) : (
+          <List
+            dataSource={item.actions}
+            renderItem={(action) => (
+              <List.Item
+                actions={[
+                  action.convertedToItemId === null ? (
+                    <Tag key="pending">待转换</Tag>
+                  ) : (
+                    <Link key="done" to={`/items/${action.convertedToItemId}`}>
+                      <Tag color="green">已转为事项</Tag>
+                    </Link>
+                  ),
+                ]}
+              >
+                <Typography.Text>{action.content}</Typography.Text>
+              </List.Item>
+            )}
+          />
+        )}
+      </Card>
+
+      {editOpen && <ItemEditDialog item={item} onClose={() => setEditOpen(false)} />}
+    </Flex>
   );
 }

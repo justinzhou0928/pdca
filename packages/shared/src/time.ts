@@ -17,11 +17,6 @@ export function isPastDue(dueAt: number | null, now: number = Date.now()): boole
   return dueAt !== null && dueAt < now;
 }
 
-/** 按天比较：早于今天 0 点才算逾期，用于「今日看板」这类按日分桶的视图。 */
-export function isOverdueByDay(dueAt: number | null, now: number = Date.now()): boolean {
-  return dueAt !== null && dueAt < startOfLocalDay(now);
-}
-
 /** ISO 周起点（周一 0 点）。 */
 export function isoWeekStart(ms: number): number {
   const date = new Date(ms);

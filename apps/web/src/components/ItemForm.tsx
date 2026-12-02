@@ -1,5 +1,5 @@
-import { useState, type FormEvent } from "react";
-import dayjs from "dayjs";
+import { Alert, Button, Collapse, DatePicker, Flex, Form, Input, Select } from "antd";
+import dayjs, { type Dayjs } from "dayjs";
 import type { Priority } from "@pdca/shared";
 import { PRIORITY_TEXT } from "../lib/labels";
 
@@ -27,6 +27,14 @@ interface ItemFormProps {
   onCancel: () => void;
 }
 
+type Values = {
+  title: string;
+  goal?: string;
+  priority: Priority;
+  due?: Dayjs | null;
+  tags?: string;
+};
+
 /** 新建与编辑共用一套字段，避免两处校验/日期口径慢慢分叉。 */
 export function ItemForm({
   initial,
@@ -37,130 +45,91 @@ export function ItemForm({
   onSubmit,
   onCancel,
 }: ItemFormProps) {
-  const [title, setTitle] = useState(initial?.title ?? "");
-  const [goal, setGoal] = useState(initial?.goal ?? "");
-  const [priority, setPriority] = useState<Priority>(initial?.priority ?? 2);
-  const [due, setDue] = useState(
-    initial?.dueAt ? dayjs(initial.dueAt).format("YYYY-MM-DD") : "",
-  );
-  const [tags, setTags] = useState((initial?.tags ?? []).join(" "));
-  const [localError, setLocalError] = useState<string | null>(null);
+  const [form] = Form.useForm<Values>();
 
-  function handleSubmit(event: FormEvent<HTMLFormElement>): void {
-    event.preventDefault();
-    const trimmed = title.trim();
-    if (trimmed.length === 0) {
-      setLocalError("标题不能为空");
-      return;
-    }
-
-    const tagList = tags
+  function handleFinish(values: Values): void {
+    const tagList = (values.tags ?? "")
       .split(/[,，、\s]+/)
       .map((tag) => tag.trim())
       .filter((tag) => tag.length > 0);
 
-    setLocalError(null);
     onSubmit({
-      title: trimmed,
-      goal: goal.trim() ? goal.trim() : null,
-      priority,
-      dueAt: due ? dayjs(due).endOf("day").valueOf() : null,
+      title: values.title.trim(),
+      goal: values.goal?.trim() ? values.goal.trim() : null,
+      priority: values.priority,
+      dueAt: values.due ? values.due.endOf("day").valueOf() : null,
       tags: tagList,
     });
   }
 
+  const fields = (
+    <>
+      <Form.Item name="goal" label="预期结果">
+        <Input.TextArea rows={2} placeholder="完成标准（可选），检查时用来对照" />
+      </Form.Item>
+      <Form.Item name="due" label="截止">
+        <DatePicker style={{ width: "100%" }} placeholder="选择日期" />
+      </Form.Item>
+      <Form.Item name="priority" label="优先级">
+        <Select
+          options={([1, 2, 3] as const).map((value) => ({
+            value,
+            label: PRIORITY_TEXT[value],
+          }))}
+        />
+      </Form.Item>
+      <Form.Item name="tags" label="标签">
+        <Input placeholder="空格或逗号分隔（可选）" autoComplete="off" />
+      </Form.Item>
+    </>
+  );
+
   return (
-    <form className="item-form" onSubmit={handleSubmit}>
-      <div className="field">
-        <label className="field__label" htmlFor="item-title">
-          标题
-        </label>
-        <input
-          id="item-title"
-          value={title}
-          onChange={(event) => setTitle(event.target.value)}
-          placeholder="这件事要达成什么"
-          autoComplete="off"
-          autoFocus
-        />
-      </div>
-
-      <details
-        className={compact ? "item-form__more" : "item-form__more item-form__more--static"}
-        open={!compact}
+    <Form<Values>
+      form={form}
+      layout="vertical"
+      className="item-form"
+      initialValues={{
+        title: initial?.title ?? "",
+        goal: initial?.goal ?? "",
+        priority: initial?.priority ?? 2,
+        due: initial?.dueAt ? dayjs(initial.dueAt) : null,
+        tags: (initial?.tags ?? []).join(" "),
+      }}
+      onFinish={handleFinish}
+    >
+      <Form.Item
+        name="title"
+        label="标题"
+        rules={[{ required: true, whitespace: true, message: "标题不能为空" }]}
       >
-        <summary className="item-form__more-summary">
-          更多设置（预期结果、截止、优先级、标签）
-        </summary>
+        <Input placeholder="这件事要达成什么" autoComplete="off" autoFocus />
+      </Form.Item>
 
-        <div className="field">
-        <label className="field__label" htmlFor="item-goal">
-          预期结果
-        </label>
-        <textarea
-          id="item-goal"
-          rows={2}
-          value={goal}
-          onChange={(event) => setGoal(event.target.value)}
-          placeholder="完成标准（可选），检查时用来对照"
+      {compact ? (
+        <Collapse
+          ghost
+          size="small"
+          items={[
+            {
+              key: "more",
+              label: "更多设置（预期结果、截止、优先级、标签）",
+              children: fields,
+            },
+          ]}
         />
-      </div>
+      ) : (
+        fields
+      )}
 
-      <div className="item-form__grid">
-        <div className="field">
-          <label className="field__label" htmlFor="item-due">
-            截止
-          </label>
-          <input
-            id="item-due"
-            type="date"
-            value={due}
-            onChange={(event) => setDue(event.target.value)}
-          />
-        </div>
+      {error && <Alert type="error" showIcon message={error} style={{ marginBottom: 12 }} />}
 
-        <div className="field">
-          <label className="field__label" htmlFor="item-priority">
-            优先级
-          </label>
-          <select
-            id="item-priority"
-            value={priority}
-            onChange={(event) => setPriority(Number(event.target.value) as Priority)}
-          >
-            {([1, 2, 3] as const).map((value) => (
-              <option key={value} value={value}>
-                {PRIORITY_TEXT[value]}
-              </option>
-            ))}
-          </select>
-        </div>
-
-        <div className="field">
-          <label className="field__label" htmlFor="item-tags">
-            标签
-          </label>
-          <input
-            id="item-tags"
-            value={tags}
-            onChange={(event) => setTags(event.target.value)}
-            placeholder="空格分隔（可选）"
-            autoComplete="off"
-          />
-        </div>
-      </div>
-      </details>
-
-      {(localError ?? error) && <p className="error">{localError ?? error}</p>}
-
-      <div className="item-form__actions">
-        <button type="button" className="btn btn--line" onClick={onCancel}>
-          取消
-        </button>
-        <button type="submit" className="btn btn--solid" disabled={busy}>
-          {busy ? "保存中" : submitLabel}
-        </button>
-      </div>
-    </form>
+      <Flex justify="flex-end" gap={8}>
+        <Button onClick={onCancel}>取消</Button>
+        <Button type="primary" htmlType="submit" loading={busy}>
+          {submitLabel}
+        </Button>
+      </Flex>
+    </Form>
   );
 }

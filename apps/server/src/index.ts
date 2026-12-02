@@ -2,6 +2,7 @@ import { serve } from "@hono/node-server";
 import { createApp } from "./app.js";
 import { getAppPool, type PgPool } from "./db/pg/client.js";
 import { loadLocalEnv } from "./lib/env.js";
+import { startKumaHeartbeat } from "./lib/heartbeat.js";
 
 // 业务日界线（今日/本周）按进程本地时区计算；默认锁定到业务时区，
 // 避免部署机是 UTC 时“今天”整体偏 8 小时。
@@ -68,11 +69,23 @@ const server = serve({ fetch: app.fetch, hostname, port }, (info) => {
   console.log(`[pdca] 认证入口：http://${hostname}:${info.port}/api/auth/sign-in/email`);
 });
 
+// Uptime Kuma 推送心跳：仅在配置 KUMA_PUSH_URL 时启用；Kuma 能直连 /api/health 时不需要。
+const kumaPushUrl = process.env.KUMA_PUSH_URL?.trim();
+const stopHeartbeat = kumaPushUrl
+  ? startKumaHeartbeat({
+      url: kumaPushUrl,
+      intervalMs: Number(process.env.KUMA_PUSH_INTERVAL_MS ?? 30_000),
+      check: () => pool.query("select 1"),
+    })
+  : () => {};
+if (kumaPushUrl) console.log("[pdca] 已启用 Kuma 推送心跳");
+
 let shuttingDown = false;
 async function shutdown(signal: string): Promise<void> {
   if (shuttingDown) return;
   shuttingDown = true;
   console.log(`[pdca] 收到 ${signal}，停止接收新请求`);
+  stopHeartbeat();
   server.close(async (error) => {
     if (error) console.error(`[pdca] 关闭 HTTP 服务失败：${error.message}`);
     try {

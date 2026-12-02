@@ -298,7 +298,31 @@ sudo systemctl restart pdca
 6. 时间显示不对：连接串缺少 `options=-c timezone=Asia/Shanghai`。
 7. 日志报 `Rate limiting could not determine a client IP`：代码已信任回环代理并从 `X-Forwarded-For` 解析真实 IP（`advanced.ipAddress`），先确认 nginx 转发了 `X-Forwarded-For` / `X-Real-IP`（见第 9 节）；前面还有公司网关时，限流按最近一层不可信出口 IP 计桶，属预期。
 
-## 14. 已知限制
+## 14. 监控与心跳（Uptime Kuma）
+
+优先用 Kuma 的 HTTP(s) 监控主动抓取，而不是让服务推送：
+
+1. 监控类型选 `HTTP(s)`，地址填 `https://<DOMAIN>/api/health`。
+2. 间隔 60s、超时 10s、重试 1 次；接受状态码 200。
+3. 可加关键字 `"status":"ok"`，防止反代返回 200 的维护页被误判为正常。
+
+理由：`/api/health` 每次都执行 `select current_database()`，能同时覆盖进程退出、端口不通、数据库不可用；配置全在 Kuma 侧，调整频率不用发版。
+
+只有 Kuma 抓不到该地址（服务只能出网、跨网段、无对外入口）时才用 Push：
+
+1. Kuma 新建 `Push` 监控，间隔 60s、宽限 60s，复制推送地址。
+2. 在 `.env.local` 增加：
+
+```bash
+KUMA_PUSH_URL=https://kuma.example.com/api/push/xxxxxxxx
+KUMA_PUSH_INTERVAL_MS=30000
+```
+
+3. `sudo systemctl restart pdca`，日志出现「已启用 Kuma 推送心跳」即生效。
+
+推送前会先对数据库做一次探活；数据库不可用时不推送，让 Kuma 按超时判定 DOWN，避免上报虚假的 UP。推送间隔应小于 Kuma 的监控间隔（默认 30s 对 60s）。
+
+## 15. 已知限制
 
 - 后端监听地址硬编码为 `127.0.0.1`，反向代理必须同机。
 - 单进程运行，不支持多实例水平扩展；个人使用足够。

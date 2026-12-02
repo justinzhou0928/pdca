@@ -1,97 +1,66 @@
-import { useState, type FormEvent, type KeyboardEvent } from "react";
+import { useState } from "react";
+import { Alert, Button, Card, Flex, Form, Input, Typography } from "antd";
 import { useAuth } from "../lib/auth";
 import { WheelMark } from "../components/WheelMark";
 
+type Values = { email: string; password: string };
+
 export function LoginPage() {
   const { signInWith } = useAuth();
-  const [email, setEmail] = useState("");
-  const [password, setPassword] = useState("");
-  const [showPassword, setShowPassword] = useState(false);
-  const [capsLock, setCapsLock] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
-  async function handleSubmit(event: FormEvent<HTMLFormElement>): Promise<void> {
-    event.preventDefault();
-    if (!email.trim() || !password) {
-      setError("请输入邮箱和密码");
-      return;
-    }
+  async function handleFinish(values: Values): Promise<void> {
     setBusy(true);
-    const message = await signInWith(email.trim(), password);
+    const message = await signInWith(values.email.trim(), values.password);
     setBusy(false);
     setError(message);
   }
 
-  function updateCapsLock(event: KeyboardEvent<HTMLInputElement>): void {
-    setCapsLock(event.getModifierState("CapsLock"));
-  }
-
   return (
-    <div className="login">
-      <div className="login__card">
-        <div className="wordmark">
-          <WheelMark active={-1} size={40} />
-          <span className="wordmark__name">PDCA</span>
-          <span className="wordmark__sub">登录个人工作台</span>
-        </div>
-
-        <form className="login__form" onSubmit={(e) => void handleSubmit(e)}>
-          <div className="field">
-            <label className="field__label" htmlFor="login-email">
-              邮箱
-            </label>
-            <input
-              id="login-email"
-              type="email"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              autoComplete="username"
-              placeholder="name@example.com"
-              autoFocus
-            />
-          </div>
-
-          <div className="field">
-            <label className="field__label" htmlFor="login-password">
-              密码
-            </label>
-            <div className="login__password">
-              <input
-                id="login-password"
-                type={showPassword ? "text" : "password"}
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                onKeyDown={updateCapsLock}
-                onKeyUp={updateCapsLock}
-                autoComplete="current-password"
-                placeholder="请输入密码"
-              />
-              <button
-                type="button"
-                className="login__toggle"
-                onClick={() => setShowPassword((value) => !value)}
-                aria-label={showPassword ? "隐藏密码" : "显示密码"}
-              >
-                {showPassword ? "隐藏" : "显示"}
-              </button>
+    <Flex align="center" justify="center" style={{ minHeight: "100vh", padding: 24 }}>
+      <Card style={{ width: 400 }}>
+        <Flex vertical gap={16}>
+          <Flex align="center" gap={10}>
+            <WheelMark active={-1} size={40} />
+            <div>
+              <Typography.Title level={4} style={{ margin: 0 }}>
+                PDCA
+              </Typography.Title>
+              <Typography.Text type="secondary">登录个人工作台</Typography.Text>
             </div>
-            {capsLock && <p className="hint">大写锁定已开启</p>}
-          </div>
+          </Flex>
 
-          {error && (
-            <p className="error" role="alert">
-              {error}
-            </p>
-          )}
+          {error && <Alert type="error" showIcon message={error} />}
 
-          <button type="submit" className="btn btn--solid" disabled={busy}>
-            {busy ? "登录中" : "登录"}
-          </button>
-        </form>
+          <Form<Values> layout="vertical" onFinish={(values) => void handleFinish(values)}>
+            <Form.Item
+              name="email"
+              label="邮箱"
+              rules={[
+                { required: true, message: "请输入邮箱" },
+                { type: "email", message: "邮箱格式不正确" },
+              ]}
+            >
+              <Input autoComplete="username" placeholder="name@example.com" autoFocus />
+            </Form.Item>
+            <Form.Item
+              name="password"
+              label="密码"
+              rules={[{ required: true, message: "请输入密码" }]}
+            >
+              <Input.Password autoComplete="current-password" placeholder="请输入密码" />
+            </Form.Item>
+            <Button type="primary" htmlType="submit" block loading={busy}>
+              登录
+            </Button>
+          </Form>
 
-        <p className="page__note">账号由管理员创建，不支持自助注册；忘记密码请联系管理员重置。</p>
-      </div>
-    </div>
+          <Typography.Text type="secondary">
+            账号由管理员创建，不支持自助注册；忘记密码请联系管理员重置。
+          </Typography.Text>
+        </Flex>
+      </Card>
+    </Flex>
   );
 }

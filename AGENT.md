@@ -16,7 +16,7 @@
 - Node.js 22+，TypeScript strict，npm workspaces
 - 后端：Hono + Drizzle ORM（pg 驱动）+ Zod
 - 数据库：PostgreSQL 18，`timestamptz` 存储，API 返回 Unix 毫秒
-- 前端：Vite + React + React Router + TanStack Query
+- 前端：Vite + React 18 + React Router + TanStack Query + Ant Design 5 + ECharts 6（柱图按需）
 - 测试：Vitest（单元与集成）、Playwright（e2e）
 - 开发运行：tsx
 
@@ -95,7 +95,8 @@ Schema 边界：
 
 数据与账号：
 
-- `GET /api/export`、`GET /api/health`
+- `GET /api/export`
+- `GET /api/health`：免登录，执行 `select current_database()` 后返回 `{ status, time, database }`；数据库异常返回非 200
 - 管理员接口：查看账号、创建账号（自动开通个人空间）、禁用/启用、重置密码、删除（计数与清理）
 - `GET /api/admin/audit?limit=30`：平台管理员审计日志；创建/禁用/启用/重置/撤销会话走 Better Auth 端点后自动补记
 
@@ -108,16 +109,17 @@ Schema 边界：
 - `/act` 改进池（跨任务外环）；`/weekly` 本周回顾；`/admin/users` 账号管理
 - `/plan`、`/do`、`/check` 重定向到 `/items` 对应透镜；`/actions` 重定向到 `/act`
 
-组件：`PdcaRail`、`MobileTabs`、`PageHeader`、`WheelMark`、`CycleSteps`、`ItemCard`、`ItemGroup`、`QuickAddDialog`、`ItemEditDialog`、`ItemForm`、`LogForm`、`LogList`、`ReviewForm`、`AdminAuditPanel`、`AdminUserDialogs`、`Modal`、`QueryState`。
+组件：`PageHeader`、`MobileTabs`、`WheelMark`、`ItemForm`、`ItemEditDialog`、`QuickAddDialog`、`ItemPeek`、`LogForm`、`LogList`、`ReviewForm`、`AdminAuditPanel`、`AdminUserDialogs`。
 
-视觉：设计 token 集中在 `index.css` 的 `:root`（冷灰面 + 松绿主色，四阶段色 P蓝/D绿/C金/A砖红），圆角 4/8/12/16 + 胶囊、两级阴影、8pt 间距；暗色主题由 `prefers-color-scheme` 自动切换；状态用带圆点的胶囊而非竖色线；`WheelMark` 四轮环为全站唯一标志性元素（阶段切换时拨动 90°）；动效均遵循 `prefers-reduced-motion`。
+视觉：组件外观由 Ant Design token 控制，集中在 `theme.tsx`（主色 indigo `#4b57e0`、fontSize 13、controlHeight 32、圆角 8，暗色由 `prefers-color-scheme` 切换）；`index.css` 只保留布局、表格/抽屉微调与四阶段色；`WheelMark` 四轮环为唯一自绘标志。
 
 交互：
 
 - TanStack Query 管请求与缓存失效，失效范围集中在 `lib/cache.ts`
 - 检查表单：选达成显示“实际结果”；选未达成显示偏差/原因/去向
 - 任务中心：P·D·C 不再是独立页面，而是事项列表的阶段筛选；详情页按 P 预期 / D 记录 / C 检查 / A 改进四段展开，顶部循环进度条定位当前步
-- 执行记录统一在详情页填写（含执行时间与用时），执行中可编辑/删除；事项行整行可点进入详情
+- 列表只读：点行打开右侧抽屉（`ItemPeek`）；抽屉内可开始/归档/恢复、记录执行、编辑事项，完整四段循环走“完整详情”
+- 执行记录可填执行时间与用时，执行中可编辑/删除；抽屉与详情页共用同一套表单语义
 - “待检查”筛选与今日页分组共用同一口径（今天到期/已逾期的执行中事项）；周回顾独立在 `/weekly`，可切上一周/下一周
 - 表单错误就近展示；空状态给明确下一步；界面中文
 
@@ -132,7 +134,7 @@ Schema 边界：
       test/{helpers,boundaries,rls}.ts
     apps/web/src/
       api/{client,auth}.ts
-      lib/{format,labels,cache,item-actions,auth}.tsx
+      lib/{format,labels,cache,hooks,item-actions,auth}
       components/  pages/
     packages/shared/src/{types,time,index}.ts
 
@@ -157,6 +159,7 @@ Schema 边界：
 - 迁移用 `npm run db:migrate`，不在启动时自动跑 DDL
 - 默认监听 `127.0.0.1`；公网必须反向代理 + HTTPS + 访问控制
 - `GET /api/export` 导出当前空间 JSON；全库备份与同步由外部 Flink / DataX 负责，不在应用内实现
+- 监控优先由 Kuma 主动抓 `/api/health`；仅当 Kuma 抓不到时才配置 `KUMA_PUSH_URL` 推送心跳，发送前先做数据库探活
 - 不提交 `.env.local`
 
 ## 10. 工作方式
