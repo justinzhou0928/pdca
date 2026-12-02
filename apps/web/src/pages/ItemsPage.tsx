@@ -264,6 +264,16 @@ export function ItemsPage({ onQuickAdd }: { onQuickAdd: () => void }) {
           <span className="list-panel__hint">点标签可只看同类，截止日期可直接点开修改</span>
         </header>
 
+        {!pending && !queryError && items.length > 0 && (
+          <div className="table-head" aria-hidden="true">
+            <span>事项</span>
+            <span>阶段</span>
+            <span>截止</span>
+            <span>标签</span>
+            <span className="table-head__actions">操作</span>
+          </div>
+        )}
+
       {pending || queryError ? (
         <QueryState
           query={lens === "check" ? checkQuery : listQuery}
@@ -283,6 +293,7 @@ export function ItemsPage({ onQuickAdd }: { onQuickAdd: () => void }) {
               item={item}
               showStatus
               showCheck
+              variant="table"
               onEditDue={(id, dueAt) => dueMutation.mutate({ id, dueAt })}
               onTag={chooseTag}
             />
@@ -306,6 +317,7 @@ export function ItemsPage({ onQuickAdd }: { onQuickAdd: () => void }) {
                   showArchived
                   showCheck
                   showLog
+                  variant="table"
                   onStart={(id) => startMutation.mutate(id)}
                   starting={startMutation.isPending && startMutation.variables === item.id}
                   onEditDue={

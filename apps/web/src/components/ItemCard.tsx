@@ -15,6 +15,8 @@ interface ItemCardProps {
   onTag?: (tag: string) => void;
   showStatus?: boolean;
   showArchived?: boolean;
+  /** queue = 今日队列的两行卡片行；table = 列表页的表格行。 */
+  variant?: "queue" | "table";
 }
 
 function DuePill({
@@ -65,6 +67,79 @@ function DuePill({
   );
 }
 
+function StatusChip({ item }: { item: Item }) {
+  return (
+    <span className={`row__status row__status--${item.status}`}>
+      {STATUS_TEXT[item.status]}
+    </span>
+  );
+}
+
+function Tags({
+  item,
+  onTag,
+}: {
+  item: Item;
+  onTag?: (tag: string) => void;
+}) {
+  if (item.tags.length === 0) return null;
+  return (
+    <span className="tags">
+      {item.tags.map((tag) =>
+        onTag ? (
+          <button
+            key={tag}
+            type="button"
+            className="tag-btn"
+            onClick={() => onTag(tag)}
+            title={`只看 #${tag}`}
+          >
+            #{tag}
+          </button>
+        ) : (
+          <span key={tag}>#{tag}</span>
+        ),
+      )}
+    </span>
+  );
+}
+
+function Actions({
+  item,
+  onStart,
+  starting,
+  showCheck,
+  showLog,
+}: Pick<ItemCardProps, "item" | "onStart" | "starting" | "showCheck" | "showLog">) {
+  const canStart = item.status === "plan" && item.archivedAt === null;
+  const canAct = item.archivedAt === null && item.status === "doing";
+
+  return (
+    <>
+      {onStart && canStart && (
+        <button
+          type="button"
+          className="btn btn--line btn--sm"
+          onClick={() => onStart(item.id)}
+          disabled={starting}
+        >
+          {starting ? "启动中" : "开始"}
+        </button>
+      )}
+      {showCheck && canAct && (
+        <Link to={`/items/${item.id}#check`} className="btn btn--line btn--sm">
+          去检查
+        </Link>
+      )}
+      {showLog && canAct && (
+        <Link to={`/items/${item.id}#log`} className="btn btn--text">
+          记录
+        </Link>
+      )}
+    </>
+  );
+}
+
 export function ItemCard({
   item,
   onStart,
@@ -75,78 +150,87 @@ export function ItemCard({
   onTag,
   showStatus = false,
   showArchived = false,
+  variant = "queue",
 }: ItemCardProps) {
-  const canStart = item.status === "plan" && item.archivedAt === null;
-  const canAct = item.archivedAt === null && item.status === "doing";
+  if (variant === "table") {
+    return (
+      <article className="row row--table">
+        <span className={`row__dot row__dot--${item.status}`} aria-hidden="true" />
+        <div className="row__titlecell">
+          <span className="row__flagline">
+            {item.priority === 1 && <i className="pri-dot" title="高优先级" aria-label="高优先级" />}
+            <Link to={`/items/${item.id}`} className="row__title" title={item.goal ?? undefined}>
+              {item.title}
+            </Link>
+          </span>
+        </div>
+
+        <span className="row__cell row__cell--status">
+          {showArchived && item.archivedAt !== null ? (
+            <span className="row__status">已归档</span>
+          ) : showStatus ? (
+            <StatusChip item={item} />
+          ) : (
+            <span className="row__dash">—</span>
+          )}
+        </span>
+
+        <span className="row__cell row__cell--due">
+          <DuePill item={item} onEditDue={onEditDue} />
+        </span>
+
+        <span className="row__cell row__cell--tags">
+          {item.tags.length > 0 ? (
+            <Tags item={item} onTag={onTag} />
+          ) : (
+            <span className="row__dash">—</span>
+          )}
+        </span>
+
+        <div className="row__actions">
+          <Actions
+            item={item}
+            onStart={onStart}
+            starting={starting}
+            showCheck={showCheck}
+            showLog={showLog}
+          />
+        </div>
+      </article>
+    );
+  }
 
   return (
     <article className="row">
       <span className={`row__dot row__dot--${item.status}`} aria-hidden="true" />
       <div className="row__body">
         <div className="row__line">
-          <Link to={`/items/${item.id}`} className="row__title">
+          <Link to={`/items/${item.id}`} className="row__title" title={item.goal ?? undefined}>
             {item.title}
           </Link>
-          {showStatus && (
-            <span className={`row__status row__status--${item.status}`}>
-              {STATUS_TEXT[item.status]}
-            </span>
-          )}
+          {showStatus && <StatusChip item={item} />}
           {showArchived && item.archivedAt !== null && (
             <span className="row__status">已归档</span>
           )}
         </div>
-
-        {item.goal && <p className="row__goal">{item.goal}</p>}
 
         <div className="row__meta">
           <DuePill item={item} onEditDue={onEditDue} />
           {item.priority === 1 && (!item.dueAt || !formatDue(item.dueAt).overdue) && (
             <span className="flag">高优先级</span>
           )}
-          {item.tags.length > 0 && (
-            <span className="tags">
-              {item.tags.map((tag) =>
-                onTag ? (
-                  <button
-                    key={tag}
-                    type="button"
-                    className="tag-btn"
-                    onClick={() => onTag(tag)}
-                    title={`只看 #${tag}`}
-                  >
-                    #{tag}
-                  </button>
-                ) : (
-                  <span key={tag}>#{tag}</span>
-                ),
-              )}
-            </span>
-          )}
+          {item.tags.length > 0 && <Tags item={item} onTag={onTag} />}
         </div>
       </div>
 
       <div className="row__actions">
-        {onStart && canStart && (
-          <button
-            type="button"
-            className="btn btn--line btn--sm"
-            onClick={() => onStart(item.id)}
-            disabled={starting}
-          >
-            {starting ? "启动中" : "开始"}
-          </button>
-        )}
-        {showCheck && canAct && (
-          <Link to={`/items/${item.id}#check`} className="btn btn--line btn--sm">
-            去检查
-          </Link>
-        )}
-        {showLog && canAct && (
-          <Link to={`/items/${item.id}#log`} className="btn btn--text">
-            记录
-          </Link>
-        )}
+        <Actions
+          item={item}
+          onStart={onStart}
+          starting={starting}
+          showCheck={showCheck}
+          showLog={showLog}
+        />
       </div>
     </article>
   );

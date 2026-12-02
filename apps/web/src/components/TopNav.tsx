@@ -1,13 +1,14 @@
 import { useState } from "react";
 import { NavLink, useLocation } from "react-router-dom";
-import { downloadExport } from "../api/client";
+import { useQuery } from "@tanstack/react-query";
+import { api, downloadExport } from "../api/client";
 import { useAuth } from "../lib/auth";
 import { WheelMark } from "./WheelMark";
 
 function NavIcon({ name }: { name: "today" | "items" | "act" | "weekly" | "export" | "users" }) {
   const common = {
-    width: 16,
-    height: 16,
+    width: 15,
+    height: 15,
     viewBox: "0 0 16 16",
     fill: "none",
     stroke: "currentColor",
@@ -81,36 +82,43 @@ function ExportTool() {
   return (
     <button
       type="button"
-      className="pdca__tool pdca__tool--button"
+      className="pdca__tool pdca__tool--button topnav__tool"
       onClick={() => void handleClick()}
       disabled={state === "busy"}
+      title="导出全部数据为 JSON"
     >
       <NavIcon name="export" />
-      {state === "busy" ? "导出中" : state === "error" ? "导出失败，重试" : "导出数据"}
+      <span className="topnav__tool-text">
+        {state === "busy" ? "导出中" : state === "error" ? "导出失败" : "导出"}
+      </span>
     </button>
   );
 }
 
 /**
- * 桌面侧栏只保留一层主导航：今日 / 全部事项 / 改进项。
- * 阶段筛选留在事项页内，避免同一个概念在侧栏和页内出现两套入口。
+ * 顶部主导航：把原来占一整列的侧栏收进顶栏，内容区获得完整宽度。
+ * 保留 .nav / .pdca-nav / .pdca__tool 类名，既有 e2e 选择器不受影响。
  */
-export function PdcaRail() {
+export function TopNav() {
   const { user } = useAuth();
   const { pathname } = useLocation();
   const active = pathname === "/today" ? 0 : pathname.startsWith("/items") ? 1 : pathname === "/act" ? 3 : -1;
+  const stages = useQuery({ queryKey: ["dashboard", "stages"], queryFn: api.stages });
+
+  const itemsBadge = (stages.data?.plan ?? 0) + (stages.data?.doing ?? 0);
+  const actionsBadge = stages.data?.actionsOpen ?? 0;
 
   return (
-    <nav className="nav pdca" aria-label="主导航">
-      <header className="pdca__head">
-        <WheelMark active={active} size={44} />
-        <div className="pdca__ident">
-          <span className="pdca__mark">PDCA</span>
-          <span className="pdca__sub">个人工作台</span>
-        </div>
-      </header>
+    <div className="topnav">
+      <NavLink to="/today" className="topnav__brand" aria-label="PDCA 首页">
+        <WheelMark active={active} size={30} />
+        <span className="topnav__brand-text">
+          <strong>PDCA</strong>
+          <small>个人工作台</small>
+        </span>
+      </NavLink>
 
-      <div className="pdca__nav" data-label="工作台">
+      <nav className="nav topnav__links" aria-label="主导航">
         <NavLink
           to="/today"
           className={({ isActive }) => (isActive ? "pdca-nav pdca-nav--on" : "pdca-nav")}
@@ -124,6 +132,11 @@ export function PdcaRail() {
         >
           <NavIcon name="items" />
           全部事项
+          {itemsBadge > 0 && (
+            <span className="topnav__badge" aria-hidden="true">
+              {itemsBadge}
+            </span>
+          )}
         </NavLink>
         <NavLink
           to="/act"
@@ -131,13 +144,18 @@ export function PdcaRail() {
         >
           <NavIcon name="act" />
           改进项
+          {actionsBadge > 0 && (
+            <span className="topnav__badge topnav__badge--accent" aria-hidden="true">
+              {actionsBadge}
+            </span>
+          )}
         </NavLink>
-      </div>
-
-      <div className="pdca__tools" data-label="工具">
+        <span className="topnav__sep" aria-hidden="true" />
         <NavLink
           to="/weekly"
-          className={({ isActive }) => (isActive ? "pdca__tool pdca__tool--on" : "pdca__tool")}
+          className={({ isActive }) =>
+            isActive ? "pdca__tool pdca__tool--on topnav__tool" : "pdca__tool topnav__tool"
+          }
         >
           <NavIcon name="weekly" />
           周回顾
@@ -146,15 +164,15 @@ export function PdcaRail() {
         {user?.role === "admin" && (
           <NavLink
             to="/admin/users"
-            className={({ isActive }) => (isActive ? "pdca__tool pdca__tool--on" : "pdca__tool")}
+            className={({ isActive }) =>
+              isActive ? "pdca__tool pdca__tool--on topnav__tool" : "pdca__tool topnav__tool"
+            }
           >
             <NavIcon name="users" />
             账号管理
           </NavLink>
         )}
-      </div>
-
-      <p className="pdca__note">个人空间 · 数据按账号隔离</p>
-    </nav>
+      </nav>
+    </div>
   );
 }

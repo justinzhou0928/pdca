@@ -3,8 +3,8 @@ import { Navigate, Route, Routes, useNavigate } from "react-router-dom";
 import dayjs from "dayjs";
 import isoWeek from "dayjs/plugin/isoWeek.js";
 import { MobileTabs } from "./components/MobileTabs";
-import { PdcaRail } from "./components/PdcaRail";
 import { QuickAddDialog } from "./components/QuickAddDialog";
+import { TopNav } from "./components/TopNav";
 import { ActionsPage } from "./pages/ActionsPage";
 import { AdminUsersPage } from "./pages/AdminUsersPage";
 import { ItemDetailPage } from "./pages/ItemDetailPage";
@@ -58,41 +58,36 @@ function Shell() {
         跳到主要内容
       </a>
 
-      <div className="frame">
-        <PdcaRail />
-        <div className="main-col">
-          <header className="masthead">
-            <div className="masthead__inner">
-              <div className="masthead__crumb">
-                第 {dayjs().isoWeek()} 周 <span>{WEEKDAYS[dayjs().day()]} · 个人空间</span>
-              </div>
-              <div className="masthead__meta">
-                <span className="masthead__date">{dayjs().format("YYYY.MM.DD")}</span>
-                <UserMenu />
-              </div>
-            </div>
-          </header>
-
-          <main className="main-body" id="main">
-            <Routes>
-              <Route path="/" element={<Navigate to="/today" replace />} />
-              <Route path="/today" element={<TodayPage onQuickAdd={() => setQuickOpen(true)} />} />
-              <Route path="/items" element={<ItemsPage onQuickAdd={() => setQuickOpen(true)} />} />
-              <Route path="/items/:id" element={<ItemDetailPage />} />
-              <Route path="/act" element={<ActionsPage onQuickAdd={() => setQuickOpen(true)} />} />
-              <Route path="/weekly" element={<WeeklyPage onQuickAdd={() => setQuickOpen(true)} />} />
-              <Route path="/admin/users" element={<AdminUsersPage />} />
-              <Route path="/plan" element={<Navigate to="/items?stage=plan" replace />} />
-              <Route path="/do" element={<Navigate to="/items?stage=doing" replace />} />
-              <Route path="/check" element={<Navigate to="/items?stage=check" replace />} />
-              <Route path="/actions" element={<Navigate to="/act" replace />} />
-              <Route path="*" element={<Navigate to="/" replace />} />
-            </Routes>
-          </main>
+      <header className="topbar">
+        <div className="topbar__inner">
+          <TopNav />
+          <div className="topbar__meta">
+            <span className="topbar__week">
+              第 {dayjs().isoWeek()} 周 · {WEEKDAYS[dayjs().day()]}
+            </span>
+            <UserMenu />
+          </div>
         </div>
-      </div>
+      </header>
 
-        <MobileTabs onQuickAdd={() => setQuickOpen(true)} />
+      <main className="main-body" id="main">
+        <Routes>
+          <Route path="/" element={<Navigate to="/today" replace />} />
+          <Route path="/today" element={<TodayPage onQuickAdd={() => setQuickOpen(true)} />} />
+          <Route path="/items" element={<ItemsPage onQuickAdd={() => setQuickOpen(true)} />} />
+          <Route path="/items/:id" element={<ItemDetailPage />} />
+          <Route path="/act" element={<ActionsPage onQuickAdd={() => setQuickOpen(true)} />} />
+          <Route path="/weekly" element={<WeeklyPage onQuickAdd={() => setQuickOpen(true)} />} />
+          <Route path="/admin/users" element={<AdminUsersPage />} />
+          <Route path="/plan" element={<Navigate to="/items?stage=plan" replace />} />
+          <Route path="/do" element={<Navigate to="/items?stage=doing" replace />} />
+          <Route path="/check" element={<Navigate to="/items?stage=check" replace />} />
+          <Route path="/actions" element={<Navigate to="/act" replace />} />
+          <Route path="*" element={<Navigate to="/" replace />} />
+        </Routes>
+      </main>
+
+      <MobileTabs onQuickAdd={() => setQuickOpen(true)} />
       {quickOpen && <QuickAddDialog onClose={() => setQuickOpen(false)} />}
     </div>
   );

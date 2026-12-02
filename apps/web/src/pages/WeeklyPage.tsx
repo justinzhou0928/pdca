@@ -4,7 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 import dayjs from "dayjs";
 import isoWeek from "dayjs/plugin/isoWeek.js";
 import { api } from "../api/client";
-import { formatTime } from "../lib/format";
+import { formatDue, formatTime } from "../lib/format";
 import { OUTCOME_TEXT } from "../lib/labels";
 import { QueryState } from "../components/QueryState";
 import { PageHeader } from "../components/PageHeader";
@@ -158,121 +158,177 @@ export function WeeklyPage({ onQuickAdd }: { onQuickAdd: () => void }) {
         </section>
       </div>
 
-      <section className={isCurrent ? "section" : "section section--hidden"}>
-        <header className="section__head">
-          <h2 className="section__title">需要收口</h2>
-          <span className="section__count">
+      <section className={isCurrent ? "panel flow-panel" : "panel flow-panel section--hidden"}>
+        <header className="panel__head">
+          <div>
+            <h2 className="panel__title">需要收口</h2>
+            <p className="panel__note">执行中缺少记录，或已逾期但还没检查的事项。</p>
+          </div>
+          <span className="panel__badge panel__badge--alert">
             {String(closure.data?.needsCloseCount ?? 0).padStart(2, "0")}
           </span>
         </header>
+
         {needsClose.length === 0 ? (
-          <p className="section__empty">执行中事项都有记录，也没有逾期未检查的。</p>
+          <div className="panel__empty">
+            <p>没有需要收口的事项。</p>
+            <span>执行中事项都有记录，也没有逾期未检查的。</span>
+          </div>
         ) : (
-          <div>
-            {needsClose.map((entry) => (
-              <Link key={entry.item.id} to={`/items/${entry.item.id}`} className="weekly-line">
-                <span>{entry.item.title}</span>
-                <span className="weekly-line__meta">
-                  {entry.reasons.map((reason) => REASON_TEXT[reason]).join(" · ")}
-                </span>
-              </Link>
-            ))}
+          <div className="mini-table mini-table--close">
+            <div className="mini-table__head" aria-hidden="true">
+              <span>事项</span>
+              <span>原因</span>
+              <span>截止</span>
+              <span className="mini-table__act">操作</span>
+            </div>
+            {needsClose.map((entry) => {
+              const due = formatDue(entry.item.dueAt);
+              return (
+                <div key={entry.item.id} className="mini-table__row">
+                  <Link to={`/items/${entry.item.id}`} className="mini-table__title">
+                    {entry.item.title}
+                  </Link>
+                  <span className="mini-table__chips">
+                    {entry.reasons.map((reason) => (
+                      <span key={reason} className="chip chip--alert">
+                        {REASON_TEXT[reason]}
+                      </span>
+                    ))}
+                  </span>
+                  <span className={due.overdue ? "mini-table__due mini-table__due--late" : "mini-table__due"}>
+                    {due.text}
+                  </span>
+                  <span className="mini-table__act">
+                    <Link to={`/items/${entry.item.id}#check`} className="btn btn--line btn--sm">
+                      去收口
+                    </Link>
+                  </span>
+                </div>
+              );
+            })}
           </div>
         )}
       </section>
 
-      <section className={isCurrent ? "section" : "section section--hidden"}>
-        <header className="section__head">
-          <h2 className="section__title">A 待转化</h2>
-          <span className="section__count">
+      <section className={isCurrent ? "panel flow-panel" : "panel flow-panel section--hidden"}>
+        <header className="panel__head">
+          <div>
+            <h2 className="panel__title">A 待转化</h2>
+            <p className="panel__note">检查里沉淀的改进项，转成事项才算回到计划。</p>
+          </div>
+          <span className="panel__badge">
             {String(closure.data?.openActionCount ?? 0).padStart(2, "0")}
           </span>
         </header>
+
         {openActions.length === 0 ? (
-          <p className="section__empty">没有待转化的改进项。</p>
+          <div className="panel__empty">
+            <p>没有待转化的改进项。</p>
+            <span>检查时填写「经验 / 下一步」会生成改进项。</span>
+          </div>
         ) : (
-          <div>
-            {openActions.map((action) => (
-              <Link key={action.id} to={`/items/${action.itemId}`} className="weekly-line">
-                <span>{action.content}</span>
-                <span className="weekly-line__meta">来自 {action.itemTitle}</span>
-              </Link>
-            ))}
-            <p className="weekly-foot">
+          <>
+            <div className="mini-table mini-table--action">
+              <div className="mini-table__head" aria-hidden="true">
+                <span>改进项</span>
+                <span>来源事项</span>
+                <span>记录时间</span>
+                <span className="mini-table__act">操作</span>
+              </div>
+              {openActions.map((action) => (
+                <div key={action.id} className="mini-table__row">
+                  <span className="mini-table__title mini-table__title--text">{action.content}</span>
+                  <Link to={`/items/${action.itemId}`} className="mini-table__source">
+                    {action.itemTitle}
+                  </Link>
+                  <time className="mini-table__due">{formatTime(action.createdAt)}</time>
+                  <span className="mini-table__act">
+                    <Link to="/act" className="btn btn--line btn--sm">
+                      去处理
+                    </Link>
+                  </span>
+                </div>
+              ))}
+            </div>
+            <p className="panel__foot">
               还有 {closure.data?.openActionCount ?? 0} 条待处理，<Link to="/act">前往改进项</Link>。
             </p>
-          </div>
+          </>
         )}
       </section>
 
-      <section className="section">
-        <header className="section__head">
-          <h2 className="section__title">逐条检查</h2>
-          <span className="section__count">
-            {String(data.reviews.length).padStart(2, "0")}
-          </span>
+      <section className="panel flow-panel">
+        <header className="panel__head">
+          <div>
+            <h2 className="panel__title">逐条检查</h2>
+            <p className="panel__note">按事项折叠，展开看实际结果、偏差与下一步。</p>
+          </div>
+          <span className="panel__badge">{String(data.reviews.length).padStart(2, "0")}</span>
         </header>
 
         {data.reviews.length === 0 ? (
-          <div className="empty-state">
-            <p className="section__empty">本周暂无检查记录。</p>
-            <Link className="btn btn--line btn--sm empty-state__action" to="/items?stage=doing">
+          <div className="panel__empty">
+            <p>本周暂无检查记录。</p>
+            <Link className="btn btn--line btn--sm" to="/items?stage=doing">
               去执行中事项
             </Link>
           </div>
         ) : (
-          <div className="review-list">
-            {data.reviews.map((entry) => (
-              <article
-                key={entry.review.id}
-                className={
-                  entry.review.achieved
-                    ? "review-entry review-entry--met"
-                    : "review-entry review-entry--unmet"
-                }
-              >
-                <header className="review-entry__head">
-                  <span className="review-entry__verdict">
+          <div className="tree">
+            {data.reviews.map((entry, index) => (
+              <details key={entry.review.id} className="tree__node" open={index === 0}>
+                <summary className="tree__head">
+                  <span className="tree__chevron" aria-hidden="true" />
+                  <span
+                    className={
+                      entry.review.achieved
+                        ? "tree__verdict tree__verdict--ok"
+                        : "tree__verdict tree__verdict--bad"
+                    }
+                  >
                     {entry.review.achieved
                       ? "达成"
                       : entry.review.outcome
                         ? `未达成 · ${OUTCOME_TEXT[entry.review.outcome]}`
-                        : "未达成 · 处置未记录"}
+                        : "未达成"}
                   </span>
-                  <time className="review-entry__time">
-                    {formatTime(entry.review.createdAt)}
-                  </time>
-                </header>
+                  <span className="tree__title">{entry.item.title}</span>
+                  <time className="tree__time">{formatTime(entry.review.createdAt)}</time>
+                </summary>
 
-                <p className="weekly-item">
-                  <Link to={`/items/${entry.item.id}`}>{entry.item.title}</Link>
-                </p>
-
-                {entry.review.gap && (
-                  <p>
-                    <strong>偏差：</strong>
-                    {entry.review.gap}
-                  </p>
-                )}
-                {entry.review.evidence && (
-                  <p>
-                    <strong>实际结果：</strong>
-                    {entry.review.evidence}
-                  </p>
-                )}
-                {entry.review.reason && (
-                  <p>
-                    <strong>原因：</strong>
-                    {entry.review.reason}
-                  </p>
-                )}
-                {entry.review.nextAction && (
-                  <p>
-                    <strong>下一步：</strong>
-                    {entry.review.nextAction}
-                  </p>
-                )}
-              </article>
+                <div className="tree__body">
+                  <dl className="tree__fields">
+                    {entry.review.evidence && (
+                      <div>
+                        <dt>实际结果</dt>
+                        <dd>{entry.review.evidence}</dd>
+                      </div>
+                    )}
+                    {entry.review.gap && (
+                      <div>
+                        <dt>偏差</dt>
+                        <dd>{entry.review.gap}</dd>
+                      </div>
+                    )}
+                    {entry.review.reason && (
+                      <div>
+                        <dt>原因</dt>
+                        <dd>{entry.review.reason}</dd>
+                      </div>
+                    )}
+                    {entry.review.nextAction && (
+                      <div>
+                        <dt>下一步</dt>
+                        <dd>{entry.review.nextAction}</dd>
+                      </div>
+                    )}
+                  </dl>
+                  <Link to={`/items/${entry.item.id}`} className="tree__link">
+                    打开事项 →
+                  </Link>
+                </div>
+              </details>
             ))}
           </div>
         )}
