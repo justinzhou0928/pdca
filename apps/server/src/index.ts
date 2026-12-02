@@ -66,7 +66,11 @@ const app = createApp({ pool });
 
 const server = serve({ fetch: app.fetch, hostname, port }, (info) => {
   console.log(`[pdca] 服务已启动：http://${hostname}:${info.port}/api/health`);
-  console.log(`[pdca] 认证入口：http://${hostname}:${info.port}/api/auth/sign-in/email`);
+  const loginModes = [
+    process.env.CASDOOR_URL ? "Casdoor" : "",
+    process.env.AUTH_LOCAL_LOGIN !== "0" ? "本地应急" : "",
+  ].filter(Boolean);
+  console.log(`[pdca] 登录方式：${loginModes.join(" + ") || "未配置"}`);
 });
 
 // Uptime Kuma 推送心跳：仅在配置 KUMA_PUSH_URL 时启用；Kuma 能直连 /api/health 时不需要。
