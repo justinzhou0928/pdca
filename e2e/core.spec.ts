@@ -17,7 +17,7 @@ async function login(page: Page): Promise<void> {
   await page.goto("/login");
   await page.getByLabel("邮箱").fill(email);
   await page.getByLabel("密码", { exact: true }).fill(password);
-  await page.getByRole("button", { name: "登录" }).click();
+  await page.getByRole("button", { name: "登录", exact: true }).click();
   await expect(page.getByRole("button", { name: "退出" })).toBeVisible();
 }
 
@@ -41,7 +41,7 @@ async function openDetail(page: Page, title: string): Promise<void> {
 
 test("未登录访问首页显示登录页", async ({ page }) => {
   await page.goto("/");
-  await expect(page.getByRole("button", { name: "登录" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "登录", exact: true })).toBeVisible();
   await expect(page.locator(".nav")).toHaveCount(0);
 });
 

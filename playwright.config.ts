@@ -64,6 +64,8 @@ export default defineConfig({
         AUTH_DATABASE_URL: authTestUrl,
         BETTER_AUTH_SECRET: env.BETTER_AUTH_SECRET ?? process.env.BETTER_AUTH_SECRET ?? "",
         BETTER_AUTH_URL: "http://127.0.0.1:3000",
+        // e2e 始终用本地应急登录，避免生产把 AUTH_LOCAL_LOGIN 设为 0 后无法跑用例。
+        AUTH_LOCAL_LOGIN: "1",
         PORT: "3000",
       },
     },

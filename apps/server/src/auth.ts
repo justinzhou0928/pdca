@@ -95,7 +95,7 @@ export const auth = betterAuth({
   databaseHooks: {
     user: {
       create: {
-        // 任何新建用户（bootstrap、管理员建号）都自动获得个人租户
+        // 任何新建用户（bootstrap 或 Casdoor 首次登录）都自动获得个人租户
         after: async (user) => {
           try {
             await ensurePersonalOrganization(user.id);
