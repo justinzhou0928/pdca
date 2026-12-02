@@ -5,6 +5,7 @@ import dayjs from "dayjs";
 import { isoWeekStart, type Item, type ItemStatus, type Priority } from "@pdca/shared";
 import { ApiError, api, type ListItemsParams } from "../api/client";
 import { ItemCard } from "../components/ItemCard";
+import { ItemPeek } from "../components/ItemPeek";
 import { QueryState } from "../components/QueryState";
 import { PageHeader } from "../components/PageHeader";
 import { invalidateItemViews } from "../lib/cache";
@@ -88,6 +89,7 @@ export function ItemsPage({ onQuickAdd }: { onQuickAdd: () => void }) {
   const [priority, setPriority] = useState<Priority | null>(null);
   const [tag, setTag] = useState(urlTag);
   const [error, setError] = useState<string | null>(null);
+  const [peekId, setPeekId] = useState<number | null>(null);
 
   useEffect(() => {
     setTag(urlTag);
@@ -122,15 +124,6 @@ export function ItemsPage({ onQuickAdd }: { onQuickAdd: () => void }) {
     queryKey: ["dashboard", "check-queue"],
     queryFn: api.checkQueue,
     enabled: lens === "check",
-  });
-
-  const startMutation = useMutation({
-    mutationFn: api.startItem,
-    onSuccess: () => {
-      setError(null);
-      invalidateItemViews(queryClient);
-    },
-    onError: (err) => setError(err instanceof ApiError ? err.message : "操作失败，请重试"),
   });
 
   const dueMutation = useMutation({
@@ -270,7 +263,6 @@ export function ItemsPage({ onQuickAdd }: { onQuickAdd: () => void }) {
             <span>阶段</span>
             <span>截止</span>
             <span>标签</span>
-            <span className="table-head__actions">操作</span>
           </div>
         )}
 
@@ -292,7 +284,7 @@ export function ItemsPage({ onQuickAdd }: { onQuickAdd: () => void }) {
               key={item.id}
               item={item}
               showStatus
-              showCheck
+              onOpen={setPeekId}
               variant="table"
               onEditDue={(id, dueAt) => dueMutation.mutate({ id, dueAt })}
               onTag={chooseTag}
@@ -315,10 +307,8 @@ export function ItemsPage({ onQuickAdd }: { onQuickAdd: () => void }) {
                   item={item}
                   showStatus
                   showArchived
-                  showCheck
                   variant="table"
-                  onStart={(id) => startMutation.mutate(id)}
-                  starting={startMutation.isPending && startMutation.variables === item.id}
+                  onOpen={setPeekId}
                   onEditDue={
                     lens === "done" || lens === "archived"
                       ? undefined
@@ -345,6 +335,7 @@ export function ItemsPage({ onQuickAdd }: { onQuickAdd: () => void }) {
           </button>
         </div>
       )}
+      {peekId !== null && <ItemPeek itemId={peekId} onClose={() => setPeekId(null)} />}
     </div>
   );
 }

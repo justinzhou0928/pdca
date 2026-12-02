@@ -6,9 +6,7 @@ interface ItemGroupProps {
   tone?: "default" | "alert" | "quiet";
   items: Item[];
   emptyText: string;
-  onStart?: (id: number) => void;
-  startingId?: number | null;
-  showCheck?: boolean;
+  onOpen?: (id: number) => void;
   onEditDue?: (id: number, dueAt: number | null) => void;
   onTag?: (tag: string) => void;
   showStatus?: boolean;
@@ -21,9 +19,7 @@ export function ItemGroup({
   tone = "default",
   items,
   emptyText,
-  onStart,
-  startingId,
-  showCheck = false,
+  onOpen,
   onEditDue,
   onTag,
   showStatus = false,
@@ -46,9 +42,7 @@ export function ItemGroup({
             <ItemCard
               key={item.id}
               item={item}
-              onStart={onStart}
-              starting={startingId === item.id}
-              showCheck={showCheck}
+              onOpen={onOpen}
               onEditDue={onEditDue}
               onTag={onTag}
               showStatus={showStatus}

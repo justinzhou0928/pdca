@@ -7,9 +7,8 @@ import { STATUS_TEXT } from "../lib/labels";
 
 interface ItemCardProps {
   item: Item;
-  onStart?: (id: number) => void;
-  starting?: boolean;
-  showCheck?: boolean;
+  /** 点行打开右侧任务子菜单。未传时退回完整详情链接。 */
+  onOpen?: (id: number) => void;
   onEditDue?: (id: number, dueAt: number | null) => void;
   onTag?: (tag: string) => void;
   showStatus?: boolean;
@@ -103,51 +102,30 @@ function Tags({
   );
 }
 
-function Actions({
-  item,
-  onStart,
-  starting,
-  showCheck,
-}: Pick<ItemCardProps, "item" | "onStart" | "starting" | "showCheck">) {
-  const canStart = item.status === "plan" && item.archivedAt === null;
-  const canAct = item.archivedAt === null && item.status === "doing";
-
-  // 每行只保留一个“下一步”动作，其余操作进详情页，避免按钮堆叠。
-  if (onStart && canStart) {
-    return (
-      <button
-        type="button"
-        className="btn btn--line btn--sm"
-        onClick={() => onStart(item.id)}
-        disabled={starting}
-      >
-        {starting ? "启动中" : "开始"}
-      </button>
-    );
-  }
-
-  if (showCheck && canAct) {
-    return (
-      <Link to={`/items/${item.id}#check`} className="btn btn--line btn--sm">
-        去检查
-      </Link>
-    );
-  }
-
-  return null;
-}
-
 export function ItemCard({
   item,
-  onStart,
-  starting = false,
-  showCheck = false,
+  onOpen,
   onEditDue,
   onTag,
   showStatus = false,
   showArchived = false,
   variant = "queue",
 }: ItemCardProps) {
+  const title = onOpen ? (
+    <button
+      type="button"
+      className="row__title"
+      title={item.goal ?? undefined}
+      onClick={() => onOpen(item.id)}
+    >
+      {item.title}
+    </button>
+  ) : (
+    <Link to={`/items/${item.id}`} className="row__title" title={item.goal ?? undefined}>
+      {item.title}
+    </Link>
+  );
+
   if (variant === "table") {
     return (
       <article className="row row--table">
@@ -155,9 +133,7 @@ export function ItemCard({
         <div className="row__titlecell">
           <span className="row__flagline">
             {item.priority === 1 && <i className="pri-dot" title="高优先级" aria-label="高优先级" />}
-            <Link to={`/items/${item.id}`} className="row__title" title={item.goal ?? undefined}>
-              {item.title}
-            </Link>
+            {title}
           </span>
         </div>
 
@@ -182,15 +158,6 @@ export function ItemCard({
             <span className="row__dash">—</span>
           )}
         </span>
-
-        <div className="row__actions">
-          <Actions
-            item={item}
-            onStart={onStart}
-            starting={starting}
-            showCheck={showCheck}
-          />
-        </div>
       </article>
     );
   }
@@ -200,9 +167,7 @@ export function ItemCard({
       <span className={`row__dot row__dot--${item.status}`} aria-hidden="true" />
       <div className="row__body">
         <div className="row__line">
-          <Link to={`/items/${item.id}`} className="row__title" title={item.goal ?? undefined}>
-            {item.title}
-          </Link>
+          {title}
           {showStatus && <StatusChip item={item} />}
           {showArchived && item.archivedAt !== null && (
             <span className="row__status">已归档</span>
@@ -216,15 +181,6 @@ export function ItemCard({
           )}
           {item.tags.length > 0 && <Tags item={item} onTag={onTag} />}
         </div>
-      </div>
-
-      <div className="row__actions">
-        <Actions
-          item={item}
-          onStart={onStart}
-          starting={starting}
-          showCheck={showCheck}
-        />
       </div>
     </article>
   );

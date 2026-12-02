@@ -43,15 +43,19 @@ test("创建事项、开始执行并记录日志", async ({ page }) => {
   await createItem(page, title);
   const row = page.locator(".row", { hasText: title });
 
-  await row.getByRole("button", { name: "开始" }).click();
+  await row.getByRole("button", { name: title, exact: true }).click();
+  const peek = page.getByRole("dialog");
+  await peek.getByRole("button", { name: "开始执行" }).click();
+  await page.keyboard.press("Escape");
 
   // 开始执行后，从侧栏进入“执行中”筛选再打开该事项。
   await page.locator(".nav").getByRole("link", { name: "全部事项" }).click();
   await page.getByRole("tab", { name: "执行中" }).click();
   await page
     .locator(".row", { hasText: title })
-    .getByRole("link", { name: title, exact: true })
+    .getByRole("button", { name: title, exact: true })
     .click();
+  await page.getByRole("dialog").getByRole("button", { name: /完整详情/ }).click();
 
   await expect(page.locator(".item-head__meta").getByText("执行中")).toBeVisible();
   await page.getByLabel("执行记录").fill("完成首轮询价");
@@ -70,8 +74,9 @@ test("编辑事项并改期", async ({ page }) => {
   await createItem(page, title);
   await page
     .locator(".row", { hasText: title })
-    .getByRole("link", { name: title, exact: true })
+    .getByRole("button", { name: title, exact: true })
     .click();
+  await page.getByRole("dialog").getByRole("button", { name: /完整详情/ }).click();
 
   await page.locator(".item-head__actions").getByText("更多", { exact: true }).click();
   await page.getByRole("button", { name: "编辑事项" }).click();
@@ -116,8 +121,9 @@ test("未达成顺延到下一轮，并转换改进项", async ({ page }) => {
   await createItem(page, title);
   await page
     .locator(".row", { hasText: title })
-    .getByRole("link", { name: title, exact: true })
+    .getByRole("button", { name: title, exact: true })
     .click();
+  await page.getByRole("dialog").getByRole("button", { name: /完整详情/ }).click();
   await page.getByRole("button", { name: "开始执行" }).click();
 
   const form = page.locator(".review-form");
@@ -153,8 +159,9 @@ test("达成必须填写实际结果，填完才能完成", async ({ page }) => 
   await createItem(page, title);
   await page
     .locator(".row", { hasText: title })
-    .getByRole("link", { name: title, exact: true })
+    .getByRole("button", { name: title, exact: true })
     .click();
+  await page.getByRole("dialog").getByRole("button", { name: /完整详情/ }).click();
   await page.getByRole("button", { name: "开始执行" }).click();
 
   const form = page.locator(".review-form");

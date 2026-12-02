@@ -3,6 +3,7 @@ import { useNavigate } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ApiError, api } from "../api/client";
 import { ItemGroup } from "../components/ItemGroup";
+import { ItemPeek } from "../components/ItemPeek";
 import { PageHeader } from "../components/PageHeader";
 import { BarList, Donut, StatCard } from "../components/viz";
 import { invalidateItemViews } from "../lib/cache";
@@ -32,17 +33,6 @@ export function TodayPage({ onQuickAdd }: { onQuickAdd: () => void }) {
     queryFn: api.closure,
   });
 
-  const startMutation = useMutation({
-    mutationFn: api.startItem,
-    onSuccess: () => {
-      setActionError(null);
-      invalidateItemViews(queryClient);
-    },
-    onError: (error) => {
-      setActionError(error instanceof ApiError ? error.message : "操作失败，请重试");
-    },
-  });
-
   const dueMutation = useMutation({
     mutationFn: (input: { id: number; dueAt: number | null }) =>
       api.updateItem(input.id, { dueAt: input.dueAt }),
@@ -55,7 +45,7 @@ export function TodayPage({ onQuickAdd }: { onQuickAdd: () => void }) {
     },
   });
 
-  const startingId = startMutation.isPending ? (startMutation.variables ?? null) : null;
+  const [peekId, setPeekId] = useState<number | null>(null);
 
   if (dashboard.isPending) {
     return (
@@ -172,8 +162,7 @@ export function TodayPage({ onQuickAdd }: { onQuickAdd: () => void }) {
                 tone="alert"
                 items={data.overdue}
                 emptyText="没有逾期事项。"
-                onStart={(id) => startMutation.mutate(id)}
-                startingId={startingId}
+                onOpen={setPeekId}
                 onEditDue={(id, dueAt) => dueMutation.mutate({ id, dueAt })}
                 onTag={onTag}
                 hideEmpty
@@ -183,7 +172,7 @@ export function TodayPage({ onQuickAdd }: { onQuickAdd: () => void }) {
                 tone="alert"
                 items={checkItems}
                 emptyText="暂无到期待检查的事项。"
-                showCheck
+                onOpen={setPeekId}
                 onEditDue={(id, dueAt) => dueMutation.mutate({ id, dueAt })}
                 onTag={onTag}
                 hideEmpty
@@ -192,8 +181,7 @@ export function TodayPage({ onQuickAdd }: { onQuickAdd: () => void }) {
                 title="未排期"
                 items={data.unscheduled}
                 emptyText="没有未排期的计划事项。"
-                onStart={(id) => startMutation.mutate(id)}
-                startingId={startingId}
+                onOpen={setPeekId}
                 onEditDue={(id, dueAt) => dueMutation.mutate({ id, dueAt })}
                 onTag={onTag}
                 hideEmpty
@@ -202,8 +190,7 @@ export function TodayPage({ onQuickAdd }: { onQuickAdd: () => void }) {
                 title="今日到期"
                 items={data.dueToday}
                 emptyText="今日无到期事项。"
-                onStart={(id) => startMutation.mutate(id)}
-                startingId={startingId}
+                onOpen={setPeekId}
                 onEditDue={(id, dueAt) => dueMutation.mutate({ id, dueAt })}
                 onTag={onTag}
                 hideEmpty
@@ -212,7 +199,7 @@ export function TodayPage({ onQuickAdd }: { onQuickAdd: () => void }) {
                 title="执行中"
                 items={doingOnly}
                 emptyText="暂无执行中事项。"
-                showCheck
+                onOpen={setPeekId}
                 onEditDue={(id, dueAt) => dueMutation.mutate({ id, dueAt })}
                 onTag={onTag}
                 hideEmpty
@@ -294,6 +281,7 @@ export function TodayPage({ onQuickAdd }: { onQuickAdd: () => void }) {
           </section>
         </aside>
       </div>
+      {peekId !== null && <ItemPeek itemId={peekId} onClose={() => setPeekId(null)} />}
     </div>
   );
 }

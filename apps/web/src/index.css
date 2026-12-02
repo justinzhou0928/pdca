@@ -4402,3 +4402,256 @@ body {
   color: var(--alert) !important;
 }
 
+
+/* ---------- v5：行内子菜单（右侧抽屉），列表不再放动作按钮 ---------- */
+
+/* 标题现在是打开子菜单的按钮，整行仍用 ::after 覆盖点击 */
+.row__title {
+  padding: 0;
+  border: 0;
+  background: none;
+  font-family: inherit;
+  font-size: 13.5px;
+  font-weight: 600;
+  line-height: inherit;
+  color: var(--ink);
+  text-align: left;
+  cursor: pointer;
+}
+
+.row__title:hover {
+  color: var(--accent);
+}
+
+/* 列表去掉操作列 */
+.table-head {
+  grid-template-columns: minmax(0, 1fr) 72px 124px minmax(0, 160px);
+}
+
+.row--table {
+  grid-template-columns: minmax(0, 1fr) 72px 124px minmax(0, 160px);
+}
+
+/* 行尾的轻量箭头：提示整行可点开子菜单，不放按钮 */
+.row:not(.admin-row) {
+  padding-right: 30px;
+}
+
+.row:not(.admin-row)::after {
+  content: "›";
+  position: absolute;
+  top: 50%;
+  right: 11px;
+  transform: translateY(-50%);
+  color: var(--ink-3);
+  font-size: 16px;
+  line-height: 1;
+  opacity: 0.45;
+  pointer-events: none;
+}
+
+.row:not(.admin-row):hover::after {
+  color: var(--accent);
+  opacity: 1;
+}
+
+/* 右侧抽屉 */
+.peek-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 70;
+}
+
+.peek__backdrop {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  background: rgb(10 14 18 / 34%);
+  -webkit-backdrop-filter: blur(2px);
+  backdrop-filter: blur(2px);
+  cursor: default;
+}
+
+.peek {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  display: flex;
+  flex-direction: column;
+  width: min(400px, 100%);
+  background: var(--surface);
+  border-left: 1px solid var(--line);
+  box-shadow: -20px 0 48px -24px rgb(16 24 40 / 40%);
+  animation: peek-in 0.18s var(--ease);
+}
+
+@keyframes peek-in {
+  from {
+    transform: translateX(18px);
+    opacity: 0.6;
+  }
+}
+
+.peek__head {
+  padding: 14px 18px 12px;
+  border-bottom: 1px solid var(--line);
+}
+
+.peek__eyebrow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 11px;
+  color: var(--ink-3);
+  font-variant-numeric: tabular-nums;
+}
+
+.peek__close {
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--ink-3);
+  font-size: 19px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.peek__close:hover {
+  background: var(--surface-2);
+  color: var(--ink);
+}
+
+.peek__title {
+  margin: 4px 0 0;
+  font-size: 17px;
+  font-weight: 700;
+  line-height: 1.35;
+  letter-spacing: -0.01em;
+}
+
+.peek__meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-top: 8px;
+}
+
+.peek__body {
+  display: grid;
+  flex: 1;
+  align-content: start;
+  gap: 18px;
+  overflow: auto;
+  padding: 16px 18px 20px;
+}
+
+.peek__block h3 {
+  margin: 0 0 5px;
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  color: var(--ink-3);
+}
+
+.peek__goal {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--ink);
+}
+
+.peek__muted {
+  margin: 0;
+  font-size: 12px;
+  color: var(--ink-3);
+}
+
+.peek__stats {
+  display: flex;
+  gap: 10px;
+}
+
+.peek__stats div {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 1px;
+  padding: 9px 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface-2);
+}
+
+.peek__stats strong {
+  font-size: 18px;
+  font-variant-numeric: tabular-nums;
+}
+
+.peek__stats span {
+  font-size: 11px;
+  color: var(--ink-3);
+}
+
+.peek__foot {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 18px;
+  border-top: 1px solid var(--line);
+  background: var(--surface);
+}
+
+.peek__foot-gap {
+  flex: 1;
+}
+
+.peek__archive {
+  color: var(--alert);
+}
+
+.peek__sealed {
+  font-size: 12px;
+  color: var(--ink-3);
+}
+
+/* 抽屉里的 PDCA 步骤条更紧凑 */
+.peek .cycle-steps {
+  margin: 0;
+}
+
+.peek .cycle-step__label {
+  font-size: 11px;
+}
+
+@media (max-width: 860px) {
+  .peek {
+    width: 100%;
+  }
+
+  .peek__foot {
+    padding-bottom: calc(12px + env(safe-area-inset-bottom));
+  }
+
+  .row--table {
+    grid-template-columns: minmax(0, 1fr);
+    row-gap: 2px;
+  }
+
+  .row--table .row__titlecell {
+    grid-column: 1;
+    grid-row: 1;
+  }
+
+  .row--table .row__cell--due {
+    grid-column: 1;
+    grid-row: 2;
+  }
+}
+
