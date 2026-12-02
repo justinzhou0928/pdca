@@ -316,7 +316,6 @@ export function ItemsPage({ onQuickAdd }: { onQuickAdd: () => void }) {
                   showStatus
                   showArchived
                   showCheck
-                  showLog
                   variant="table"
                   onStart={(id) => startMutation.mutate(id)}
                   starting={startMutation.isPending && startMutation.variables === item.id}

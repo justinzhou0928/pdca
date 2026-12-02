@@ -213,7 +213,6 @@ export function TodayPage({ onQuickAdd }: { onQuickAdd: () => void }) {
                 items={doingOnly}
                 emptyText="暂无执行中事项。"
                 showCheck
-                showLog
                 onEditDue={(id, dueAt) => dueMutation.mutate({ id, dueAt })}
                 onTag={onTag}
                 hideEmpty

@@ -10,7 +10,6 @@ interface ItemCardProps {
   onStart?: (id: number) => void;
   starting?: boolean;
   showCheck?: boolean;
-  showLog?: boolean;
   onEditDue?: (id: number, dueAt: number | null) => void;
   onTag?: (tag: string) => void;
   showStatus?: boolean;
@@ -109,35 +108,33 @@ function Actions({
   onStart,
   starting,
   showCheck,
-  showLog,
-}: Pick<ItemCardProps, "item" | "onStart" | "starting" | "showCheck" | "showLog">) {
+}: Pick<ItemCardProps, "item" | "onStart" | "starting" | "showCheck">) {
   const canStart = item.status === "plan" && item.archivedAt === null;
   const canAct = item.archivedAt === null && item.status === "doing";
 
-  return (
-    <>
-      {onStart && canStart && (
-        <button
-          type="button"
-          className="btn btn--line btn--sm"
-          onClick={() => onStart(item.id)}
-          disabled={starting}
-        >
-          {starting ? "启动中" : "开始"}
-        </button>
-      )}
-      {showCheck && canAct && (
-        <Link to={`/items/${item.id}#check`} className="btn btn--line btn--sm">
-          去检查
-        </Link>
-      )}
-      {showLog && canAct && (
-        <Link to={`/items/${item.id}#log`} className="btn btn--text">
-          记录
-        </Link>
-      )}
-    </>
-  );
+  // 每行只保留一个“下一步”动作，其余操作进详情页，避免按钮堆叠。
+  if (onStart && canStart) {
+    return (
+      <button
+        type="button"
+        className="btn btn--line btn--sm"
+        onClick={() => onStart(item.id)}
+        disabled={starting}
+      >
+        {starting ? "启动中" : "开始"}
+      </button>
+    );
+  }
+
+  if (showCheck && canAct) {
+    return (
+      <Link to={`/items/${item.id}#check`} className="btn btn--line btn--sm">
+        去检查
+      </Link>
+    );
+  }
+
+  return null;
 }
 
 export function ItemCard({
@@ -145,7 +142,6 @@ export function ItemCard({
   onStart,
   starting = false,
   showCheck = false,
-  showLog = false,
   onEditDue,
   onTag,
   showStatus = false,
@@ -193,7 +189,6 @@ export function ItemCard({
             onStart={onStart}
             starting={starting}
             showCheck={showCheck}
-            showLog={showLog}
           />
         </div>
       </article>
@@ -229,7 +224,6 @@ export function ItemCard({
           onStart={onStart}
           starting={starting}
           showCheck={showCheck}
-          showLog={showLog}
         />
       </div>
     </article>

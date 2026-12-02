@@ -145,30 +145,40 @@ export function ItemDetailPage() {
             </a>
           )}
           {!archived && item.status !== "done" && (
-            <button type="button" className="btn btn--line" onClick={() => setEditOpen(true)}>
-              编辑
-            </button>
-          )}
-          {!archived && item.status !== "done" && (
-            <button
-              type="button"
-              className="btn btn--line"
-              onClick={() =>
-                archiveMutation.mutate(undefined, {
-                  onSuccess: () =>
-                    setToast({
-                      text: "已归档",
-                      undo: () =>
-                        restoreMutation.mutate(undefined, {
-                          onSuccess: () => setToast({ text: "已恢复" }),
+            <details className="more-menu">
+              <summary className="btn btn--line">更多</summary>
+              <div className="more-menu__list">
+                <button
+                  type="button"
+                  onClick={(event) => {
+                    event.currentTarget.closest("details")?.removeAttribute("open");
+                    setEditOpen(true);
+                  }}
+                >
+                  编辑事项
+                </button>
+                <button
+                  type="button"
+                  className="more-menu__danger"
+                  disabled={archiveMutation.isPending}
+                  onClick={(event) => {
+                    event.currentTarget.closest("details")?.removeAttribute("open");
+                    archiveMutation.mutate(undefined, {
+                      onSuccess: () =>
+                        setToast({
+                          text: "已归档",
+                          undo: () =>
+                            restoreMutation.mutate(undefined, {
+                              onSuccess: () => setToast({ text: "已恢复" }),
+                            }),
                         }),
-                    }),
-                })
-              }
-              disabled={archiveMutation.isPending}
-            >
-              {archiveMutation.isPending ? "归档中" : "归档"}
-            </button>
+                    });
+                  }}
+                >
+                  {archiveMutation.isPending ? "归档中…" : "归档"}
+                </button>
+              </div>
+            </details>
           )}
           {archived && (
             <button

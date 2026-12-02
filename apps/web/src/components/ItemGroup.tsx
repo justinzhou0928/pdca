@@ -9,7 +9,6 @@ interface ItemGroupProps {
   onStart?: (id: number) => void;
   startingId?: number | null;
   showCheck?: boolean;
-  showLog?: boolean;
   onEditDue?: (id: number, dueAt: number | null) => void;
   onTag?: (tag: string) => void;
   showStatus?: boolean;
@@ -25,7 +24,6 @@ export function ItemGroup({
   onStart,
   startingId,
   showCheck = false,
-  showLog = false,
   onEditDue,
   onTag,
   showStatus = false,
@@ -51,7 +49,6 @@ export function ItemGroup({
               onStart={onStart}
               starting={startingId === item.id}
               showCheck={showCheck}
-              showLog={showLog}
               onEditDue={onEditDue}
               onTag={onTag}
               showStatus={showStatus}

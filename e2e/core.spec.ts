@@ -73,7 +73,8 @@ test("编辑事项并改期", async ({ page }) => {
     .getByRole("link", { name: title, exact: true })
     .click();
 
-  await page.locator(".item-head__actions").getByRole("button", { name: "编辑" }).click();
+  await page.locator(".item-head__actions").getByText("更多", { exact: true }).click();
+  await page.getByRole("button", { name: "编辑事项" }).click();
   await page.getByLabel("标题").fill(`${title} 改`);
   await page.getByLabel("截止").fill("2026-12-31");
   await page.getByRole("button", { name: "保存更改" }).click();
