@@ -1,10 +1,9 @@
 import { useEffect, useRef, useState } from "react";
 import { Navigate, Route, Routes, useNavigate } from "react-router-dom";
-import dayjs from "dayjs";
-import isoWeek from "dayjs/plugin/isoWeek.js";
 import { MobileTabs } from "./components/MobileTabs";
 import { QuickAddDialog } from "./components/QuickAddDialog";
-import { TopNav } from "./components/TopNav";
+import { SideNav } from "./components/SideNav";
+import { TopBar } from "./components/TopBar";
 import { ActionsPage } from "./pages/ActionsPage";
 import { AdminUsersPage } from "./pages/AdminUsersPage";
 import { ItemDetailPage } from "./pages/ItemDetailPage";
@@ -13,10 +12,6 @@ import { LoginPage } from "./pages/LoginPage";
 import { TodayPage } from "./pages/TodayPage";
 import { WeeklyPage } from "./pages/WeeklyPage";
 import { useAuth } from "./lib/auth";
-
-dayjs.extend(isoWeek);
-
-const WEEKDAYS = ["周日", "周一", "周二", "周三", "周四", "周五", "周六"];
 
 function UserMenu() {
   const { user, signOutOf } = useAuth();
@@ -58,20 +53,14 @@ function Shell() {
         跳到主要内容
       </a>
 
-      <header className="topbar">
-        <div className="topbar__inner">
-          <TopNav />
-          <div className="topbar__meta">
-            <span className="topbar__week">
-              第 {dayjs().isoWeek()} 周 · {WEEKDAYS[dayjs().day()]}
-            </span>
-            <UserMenu />
-          </div>
-        </div>
-      </header>
+      <SideNav />
+      <div className="app-main">
+        <TopBar>
+          <UserMenu />
+        </TopBar>
 
-      <main className="main-body" id="main">
-        <Routes>
+        <main className="main-body" id="main">
+          <Routes>
           <Route path="/" element={<Navigate to="/today" replace />} />
           <Route path="/today" element={<TodayPage onQuickAdd={() => setQuickOpen(true)} />} />
           <Route path="/items" element={<ItemsPage onQuickAdd={() => setQuickOpen(true)} />} />
@@ -84,8 +73,9 @@ function Shell() {
           <Route path="/check" element={<Navigate to="/items?stage=check" replace />} />
           <Route path="/actions" element={<Navigate to="/act" replace />} />
           <Route path="*" element={<Navigate to="/" replace />} />
-        </Routes>
-      </main>
+          </Routes>
+        </main>
+      </div>
 
       <MobileTabs onQuickAdd={() => setQuickOpen(true)} />
       {quickOpen && <QuickAddDialog onClose={() => setQuickOpen(false)} />}

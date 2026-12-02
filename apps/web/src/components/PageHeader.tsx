@@ -9,7 +9,6 @@ export function PageHeader({ title, note, onQuickAdd }: PageHeaderProps) {
   return (
     <header className="page-head page-head--main">
       <div className="page-head__text">
-        <p className="page-head__eyebrow">工作台 / {title}</p>
         <h1 className="page__title">{title}</h1>
         <p className="page__note">{note}</p>
       </div>
