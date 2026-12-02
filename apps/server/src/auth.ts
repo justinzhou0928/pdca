@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { betterAuth } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
-import { admin } from "better-auth/plugins";
+import { genericOAuth } from "better-auth/plugins/generic-oauth";
 import { drizzle } from "drizzle-orm/node-postgres";
 import { and, eq, like } from "drizzle-orm";
 import { getAppPool, getAuthPool, withTenant } from "./db/pg/client.js";
@@ -19,6 +19,30 @@ const authPool = getAuthPool();
 const appPool = getAppPool();
 const schema = { ...domainSchema, ...authSchema };
 const db = drizzle(authPool, { schema });
+
+/** Casdoor OIDC：配置齐全才启用；未配置时保留本地登录，避免开发环境锁死。 */
+const casdoorUrl = process.env.CASDOOR_URL?.trim().replace(/\/+$/, "");
+const casdoorClientId = process.env.CASDOOR_CLIENT_ID?.trim();
+const casdoorClientSecret = process.env.CASDOOR_CLIENT_SECRET?.trim();
+export const casdoorEnabled = Boolean(casdoorUrl && casdoorClientId && casdoorClientSecret);
+export const localLoginEnabled = process.env.AUTH_LOCAL_LOGIN !== "0";
+
+const casdoorPlugin = casdoorEnabled
+  ? genericOAuth({
+      config: [
+        {
+          providerId: "casdoor",
+          name: "Casdoor",
+          discoveryUrl: `${casdoorUrl}/.well-known/openid-configuration`,
+          clientId: casdoorClientId!,
+          clientSecret: casdoorClientSecret!,
+          scopes: ["openid", "profile", "email"],
+          pkce: true,
+          requireIdTokenVerification: true,
+        },
+      ],
+    })
+  : null;
 
 /** 给新用户建个人空间（Better Auth organization）+ owner 成员关系。 */
 export async function ensurePersonalOrganization(userId: string): Promise<string> {
@@ -64,7 +88,7 @@ const extraTrustedOrigins = (process.env.EXTRA_TRUSTED_ORIGINS ?? "")
 export const auth = betterAuth({
   database: drizzleAdapter(db, { provider: "pg", schema }),
   emailAndPassword: {
-    enabled: true,
+    enabled: localLoginEnabled,
     // 仅 bootstrap 脚本会临时打开；正常运行关闭自助注册
     disableSignUp: process.env.ALLOW_BOOTSTRAP_SIGNUP !== "1",
   },
@@ -92,7 +116,14 @@ export const auth = betterAuth({
   },
   // 纯个人空间：不启用组织/邀请插件，避免暴露团队相关接口。
   // organization / member 表仍作为租户边界由领域代码直接读写。
-  plugins: [admin()],
+  plugins: [...(casdoorPlugin ? [casdoorPlugin] : [])],
+  // Casdoor 首次登录按已验证邮箱与既有账号合并，避免迁移后出现重复账号。
+  account: {
+    accountLinking: {
+      enabled: true,
+      trustedProviders: ["casdoor"],
+    },
+  },
   // 生产环境限流按客户端 IP 计桶。Node 只监听 127.0.0.1，前面是同机 nginx，
   // 因此信任回环代理：从 XFF 链右侧跳过 127.0.0.1 取真实客户端 IP，
   // 多跳代理（公司网关）场景也能解析；不配这项时多值 XFF 会被判不可信，

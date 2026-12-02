@@ -95,7 +95,7 @@ describe("RLS：租户隔离", () => {
     expect(seen).toContain(bItem.id);
   });
 
-  it("API：管理员会话也只看自己的业务数据，账号维护走显式提权", async () => {
+  it("API：平台管理员会话也只看自己的业务数据", async () => {
     const a = await createTestContext();
     const b = await createTestContext();
 
@@ -121,12 +121,5 @@ describe("RLS：租户隔离", () => {
     expect(asAdmin.status).toBe(200);
     expect(asAdmin.body.items.map((item) => item.id)).not.toContain(created.body.id);
 
-    // 账号维护是唯一的跨租户通道，只能拿到计数，不会返回业务内容
-    const preview = await requestJson<{ counts: { items: number } }>(
-      adminCtx.app,
-      `/api/admin/users/${b.user.id}/deletion-preview`,
-    );
-    expect(preview.status).toBe(200);
-    expect(preview.body.counts.items).toBe(1);
   });
 });

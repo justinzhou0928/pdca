@@ -17,6 +17,7 @@
 - 后端：Hono + Drizzle ORM（pg 驱动）+ Zod
 - 数据库：PostgreSQL 18，`timestamptz` 存储，API 返回 Unix 毫秒
 - 前端：Vite + React 18 + React Router + TanStack Query + Ant Design 5 + ECharts 6（柱图按需）
+- 认证：Casdoor OIDC 统一身份；Better Auth 只负责会话；本地邮箱密码仅在 `AUTH_LOCAL_LOGIN=1` 时作为应急通道
 - 测试：Vitest（单元与集成）、Playwright（e2e）
 - 开发运行：tsx
 
@@ -26,7 +27,7 @@ Schema 边界：
 
 - `auth`：Better Auth 身份核心（user / session / account / verification）
 - `tenancy`：空间边界（organization / member），不启用 organization 插件，由领域代码直读
-- `app`：业务（items / logs / reviews / actions / admin_audit_events）；前四张表带 `tenant_id`，指向 `tenancy.organization.id`，删除规则 `RESTRICT`；审计表无 `tenant_id`，仅平台管理员读写
+- `app`：业务（items / logs / reviews / actions）；四张表都带 `tenant_id`，指向 `tenancy.organization.id`，删除规则 `RESTRICT`
 
 `reviews` 关键字段：`achieved`、`evidence`（达成时的实际结果）、`gap`、`reason`、`nextAction`、`outcome`。
 
@@ -39,9 +40,7 @@ Schema 边界：
 隔离规则：
 
 - 业务表全部启用 RLS，策略为 `tenant_id = app.tenant_id` 或显式管理员标记
-- `app.admin_audit_events` 无 `tenant_id`，只允许 `app.is_platform_admin=on` 读写
 - 每个请求在事务里设置 `app.tenant_id`；普通请求的管理员标记固定关闭
-- 平台管理员只在账号维护路径（删除计数/清理、审计写入与读取）使用提权，不返回业务内容
 - 迁移账本在 `app._migrations`，SQL 手写，文件名与 `meta/_journal.json` 必须一致
 
 ## 4. 状态机
@@ -69,7 +68,7 @@ Schema 边界：
 
 统一前缀 `/api`。错误响应 `{ "error": { "code", "message" } }`。
 
-认证：`/api/auth/*` 由 Better Auth 处理；业务接口无会话一律 401。会话闲置 12 小时过期，活跃期间自动续期（最多每小时一次）。
+认证：`/api/auth/*` 由 Better Auth 处理（Casdoor OIDC 登录、会话、登出）；`GET /api/auth-mode` 返回可用的登录方式。业务接口无会话一律 401。会话闲置 12 小时过期，活跃期间自动续期（最多每小时一次）。
 
 事项：
 
@@ -97,8 +96,6 @@ Schema 边界：
 
 - `GET /api/export`
 - `GET /api/health`：免登录，执行 `select current_database()` 后返回 `{ status, time, database }`；数据库异常返回非 200
-- 管理员接口：查看账号、创建账号（自动开通个人空间）、禁用/启用、重置密码、删除（计数与清理）
-- `GET /api/admin/audit?limit=30`：平台管理员审计日志；创建/禁用/启用/重置/撤销会话走 Better Auth 端点后自动补记
 
 ## 6. 前端
 
@@ -106,10 +103,10 @@ Schema 边界：
 
 - `/today` 今日总览（默认首页）：逾期 / 待检查 / 未排期 / 今日到期 / 执行中，同一事项只出现一次；桌面页面头部右侧（今日 / 全部 / 改进 / 周回顾）或移动端底部中央 + 新建（桌面快捷键 N），快速新建默认只填标题
 - `/items` 唯一事项列表，`?stage=plan|doing|check|done|archived` 阶段筛选；`/items/:id` 详情（四段循环，可编辑/改期）
-- `/act` 改进池（跨任务外环）；`/weekly` 本周回顾；`/admin/users` 账号管理
+- `/act` 改进池（跨任务外环）；`/weekly` 本周回顾；旧 `/admin/*` 重定向到今日
 - `/plan`、`/do`、`/check` 重定向到 `/items` 对应透镜；`/actions` 重定向到 `/act`
 
-组件：`PageHeader`、`MobileTabs`、`WheelMark`、`ItemForm`、`ItemEditDialog`、`QuickAddDialog`、`ItemPeek`、`LogForm`、`LogList`、`ReviewForm`、`AdminAuditPanel`、`AdminUserDialogs`。
+组件：`PageHeader`、`MobileTabs`、`WheelMark`、`ItemForm`、`ItemEditDialog`、`QuickAddDialog`、`ItemPeek`、`LogForm`、`LogList`、`ReviewForm`。
 
 视觉：组件外观由 Ant Design token 控制，集中在 `theme.tsx`（主色 indigo `#4b57e0`、fontSize 13、controlHeight 32、圆角 8，暗色由 `prefers-color-scheme` 切换）；`index.css` 只保留布局、表格/抽屉微调与四阶段色；`WheelMark` 四轮环为唯一自绘标志。
 
@@ -128,8 +125,8 @@ Schema 边界：
     apps/server/src/
       app.ts auth.ts bootstrap-admin.ts index.ts
       db/pg/{schema,auth-schema,client,migrate-cli}.ts + migrations/
-      routes/{items,logs,reviews,actions,dashboard,data,admin}.ts
-      services/{item,log,review,action,stage,closure,weekly,week-stats,dashboard,export,user-admin,admin-audit}-service.ts
+      routes/{items,logs,reviews,actions,dashboard,data}.ts
+      services/{item,log,review,action,stage,closure,weekly,week-stats,dashboard,export}-service.ts
       lib/{errors,validation,http,dto,pagination,session,env}.ts
       test/{helpers,boundaries,rls}.ts
     apps/web/src/
@@ -149,7 +146,7 @@ Schema 边界：
 
 另外：
 
-- `npm run test:e2e`：10 条主链路，需要本机 Chrome 与测试库
+- `npm run test:e2e`：7 条主链路，需要本机 Chrome 与测试库
 - 覆盖率只统计 `apps/server/src/services/**`，不为 UI 追数字
 
 ## 9. 部署与数据

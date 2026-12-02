@@ -1,7 +1,6 @@
 import { sql } from "drizzle-orm";
 import {
   boolean,
-  bigserial,
   index,
   integer,
   jsonb,
@@ -107,27 +106,8 @@ export const actions = appSchema.table(
   (table) => [index("actions_tenant_idx").on(table.tenantId)],
 );
 
-/** 管理员操作审计：只允许平台管理员读写，不进入普通业务查询。 */
-export const adminAuditEvents = appSchema.table(
-  "admin_audit_events",
-  {
-    id: bigserial("id", { mode: "number" }).primaryKey(),
-    actorId: text("actor_id").notNull(),
-    actorEmail: text("actor_email").notNull(),
-    action: text("action").notNull(),
-    targetUserId: text("target_user_id"),
-    targetEmail: text("target_email"),
-    detail: jsonb("detail").$type<Record<string, unknown>>().notNull().default(sql`'{}'::jsonb`),
-    ip: text("ip"),
-    userAgent: text("user_agent"),
-    createdAt: timestamp("created_at", { withTimezone: true }).notNull(),
-  },
-  (table) => [index("admin_audit_created_idx").on(table.createdAt)],
-);
-
 export type ItemRow = typeof items.$inferSelect;
 export type NewItemRow = typeof items.$inferInsert;
 export type LogRow = typeof logs.$inferSelect;
 export type ReviewRow = typeof reviews.$inferSelect;
 export type ActionRow = typeof actions.$inferSelect;
-export type AdminAuditEventRow = typeof adminAuditEvents.$inferSelect;

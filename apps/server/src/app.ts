@@ -1,15 +1,13 @@
 import { Hono } from "hono";
 import { secureHeaders } from "hono/secure-headers";
 import { randomUUID } from "node:crypto";
-import { auth } from "./auth.js";
+import { auth, casdoorEnabled, localLoginEnabled } from "./auth.js";
 import type { PgPool } from "./db/pg/client.js";
 import { errorHandler } from "./lib/http.js";
-import { adminAuditMiddleware } from "./lib/admin-audit-middleware.js";
 import type { AppEnv } from "./lib/http.js";
 import { unauthorized, forbidden } from "./lib/errors.js";
 import { resolveSession, getSessionUser, type SessionUser } from "./lib/session.js";
 import { actionRoutes } from "./routes/actions.js";
-import { adminRoutes } from "./routes/admin.js";
 import { dashboardRoutes } from "./routes/dashboard.js";
 import { dataRoutes } from "./routes/data.js";
 import { itemRoutes } from "./routes/items.js";
@@ -46,8 +44,8 @@ export function createApp(deps: AppDeps): Hono<AppEnv> {
     }
   });
 
-  // Better Auth：/api/auth/*（登录、登出、会话、管理员建号等）
-  app.use("/api/auth/admin/*", adminAuditMiddleware(deps.pool, getSession));
+  // 认证入口：Better Auth 负责会话，Casdoor 负责身份；站内不提供账号管理。
+  app.get("/api/auth-mode", (c) => c.json({ casdoor: casdoorEnabled, local: localLoginEnabled }));
   app.on(["GET", "POST"], "/api/auth/*", (c) => auth.handler(c.req.raw));
 
   const api = new Hono<AppEnv>();
@@ -70,7 +68,6 @@ export function createApp(deps: AppDeps): Hono<AppEnv> {
   });
 
   api.route("/items", itemRoutes());
-  api.route("/admin", adminRoutes());
   api.route("/actions", actionRoutes());
   api.route("/dashboard", dashboardRoutes());
   api.route("/", dataRoutes());

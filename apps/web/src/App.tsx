@@ -9,7 +9,6 @@ import {
   ExperimentOutlined,
   MenuFoldOutlined,
   MenuUnfoldOutlined,
-  TeamOutlined,
   UnorderedListOutlined,
 } from "@ant-design/icons";
 import { useQuery } from "@tanstack/react-query";
@@ -24,7 +23,6 @@ import { ItemsPage } from "./pages/ItemsPage";
 import { ItemDetailPage } from "./pages/ItemDetailPage";
 import { WeeklyPage } from "./pages/WeeklyPage";
 import { ActionsPage } from "./pages/ActionsPage";
-import { AdminUsersPage } from "./pages/AdminUsersPage";
 import { LoginPage } from "./pages/LoginPage";
 import { useAuth } from "./lib/auth";
 
@@ -79,9 +77,7 @@ function Shell() {
       ? "/act"
       : location.pathname.startsWith("/weekly")
         ? "/weekly"
-        : location.pathname.startsWith("/admin")
-          ? "/admin/users"
-          : "/today";
+        : "/today";
 
   async function handleExport(): Promise<void> {
     await downloadExport();
@@ -151,15 +147,6 @@ function Shell() {
           label: "导出数据",
           onClick: () => void handleExport(),
         },
-        ...(user?.role === "admin"
-          ? [
-              {
-                key: "/admin/users",
-                icon: <TeamOutlined />,
-                label: <Link to="/admin/users">账号管理</Link>,
-              },
-            ]
-          : []),
       ],
     },
   ];
@@ -262,7 +249,7 @@ function Shell() {
               <Route path="/items/:id" element={<ItemDetailPage />} />
               <Route path="/act" element={<ActionsPage onQuickAdd={() => setQuickOpen(true)} />} />
               <Route path="/weekly" element={<WeeklyPage onQuickAdd={() => setQuickOpen(true)} />} />
-              <Route path="/admin/users" element={<AdminUsersPage />} />
+              <Route path="/admin/*" element={<Navigate to="/today" replace />} />
               <Route path="/plan" element={<Navigate to="/items?stage=plan" replace />} />
               <Route path="/do" element={<Navigate to="/items?stage=doing" replace />} />
               <Route path="/check" element={<Navigate to="/items?stage=check" replace />} />
@@ -280,7 +267,6 @@ function Shell() {
 }
 
 function getPageTitle(pathname: string): string {
-  if (pathname.startsWith("/admin")) return "账号管理";
   if (pathname.startsWith("/weekly")) return "周回顾";
   if (pathname.startsWith("/act")) return "改进项";
   if (pathname.startsWith("/items/")) return "事项详情";

@@ -14,14 +14,8 @@ import type {
   TodayDashboard,
   WeeklyDashboard,
 } from "@pdca/shared";
-import {
-  asPlatformAdmin,
-  createTestContext,
-  managePoolLifecycle,
-  requestJson,
-} from "../test/helpers.js";
+import { createTestContext, managePoolLifecycle, requestJson } from "../test/helpers.js";
 import { reviews } from "../db/pg/schema.js";
-import { recordAdminAudit } from "../services/admin-audit-service.js";
 
 managePoolLifecycle();
 
@@ -695,30 +689,5 @@ describe("API：事项纵向切片", () => {
     expect(Array.isArray(res.body.logs)).toBe(true);
     expect(Array.isArray(res.body.reviews)).toBe(true);
     expect(Array.isArray(res.body.actions)).toBe(true);
-  });
-
-  it("管理员审计接口只给平台管理员", async () => {
-    const admin = await createTestContext({ role: "admin" });
-    await asPlatformAdmin(admin, (db) =>
-      recordAdminAudit(db, {
-        actorId: admin.user.id,
-        actorEmail: admin.user.email,
-        action: "user.ban",
-        targetUserId: "target-user",
-        detail: { reason: "接口测试" },
-      }),
-    );
-
-    const allowed = await requestJson<{ events: Array<{ action: string }> }>(
-      admin.app,
-      "/api/admin/audit?limit=5",
-    );
-    expect(allowed.status).toBe(200);
-    expect(allowed.body.events.some((event) => event.action === "user.ban")).toBe(true);
-
-    const normal = await createTestContext();
-    const denied = await requestJson<ApiErrorPayload>(normal.app, "/api/admin/audit");
-    expect(denied.status).toBe(403);
-    expect(denied.body.error.code).toBe("FORBIDDEN");
   });
 });

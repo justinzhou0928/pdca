@@ -67,6 +67,12 @@ BETTER_AUTH_URL=https://<DOMAIN>
 
 BOOTSTRAP_ADMIN_EMAIL=admin@pdca.local
 BOOTSTRAP_ADMIN_PASSWORD=<首次建号密码>
+
+# Casdoor 统一身份（OIDC）
+CASDOOR_URL=https://casdoor.example.com
+CASDOOR_CLIENT_ID=<Casdoor 应用 client id>
+CASDOOR_CLIENT_SECRET=<Casdoor 应用 client secret>
+AUTH_LOCAL_LOGIN=0
 ```
 
 说明：
@@ -120,6 +126,17 @@ sudo -u pdca -H bash -lc 'cd /opt/pdca && npm run db:bootstrap-admin -w @pdca/se
 - 第二条创建首个管理员与个人空间；密码取自 `.env.local`。
 
 ## 7. 登录来源配置
+
+Casdoor 侧新建应用，回调地址填 `https://<DOMAIN>/api/auth/callback/casdoor`，授权范围选 `openid profile email`。然后在 `.env.local` 配置：
+
+```dotenv
+CASDOOR_URL=https://casdoor.example.com
+CASDOOR_CLIENT_ID=<client id>
+CASDOOR_CLIENT_SECRET=<client secret>
+AUTH_LOCAL_LOGIN=0
+```
+
+迁移期可先保留 `AUTH_LOCAL_LOGIN=1`，用一个本地管理员验证业务；确认 Casdoor 登录、用户按邮箱合并、个人空间解析都正常后，再改成 `0` 并重启。Casdoor 账号首次登录会按邮箱匹配本地用户；新用户自动创建个人空间。
 
 Better Auth 会自动信任 `BETTER_AUTH_URL` 的 origin，同时代码已内置信任本地开发地址（`127.0.0.1` 与 `localhost` 的 5173 / 3000 端口）。因此只要第 4 节的 `BETTER_AUTH_URL` 与浏览器地址完全一致（协议 + 主机 + 端口，结尾不加 `/`），登录就能通过，无需改代码。
 
@@ -255,14 +272,13 @@ add_header Strict-Transport-Security "max-age=31536000; includeSubDomains" alway
 
 1. `curl https://<DOMAIN>/api/health` 返回 200。
 2. 浏览器打开站点，出现登录页。
-3. 用管理员账号登录成功，刷新后仍保持登录。
+3. 用 Casdoor 账号登录成功，刷新后仍保持登录。
 4. 创建一条事项，出现在今日总览或全部事项页。
 5. 开始执行、写一条执行记录。
 6. 提交未达成检查，必须填偏差或原因与去向，缺项被拒。
 7. 提交达成检查，必须填实际结果，成功后事项变已完成。
 8. 用另一个账号登录，看不到第一个账号的事项。
 9. 重启机器后，`systemctl status pdca` 仍为 running。
-10. 管理员创建或删除账号后，“操作日志”出现对应记录。
 
 ## 12. 日常升级
 

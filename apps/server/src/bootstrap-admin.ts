@@ -56,7 +56,7 @@ if (userId) {
 await ensurePersonalOrganization(userId);
 
 await withTenant(pool, { tenantId: "", userId, isPlatformAdmin: true }, async (db) => {
-  await db.execute(`update auth."user" set role = 'admin' where id = '${userId}'`);
+  await db.execute(`update auth."user" set role = 'admin', email_verified = true where id = '${userId}'`);
   const rows = await db
     .select({ tenantId: organization.id })
     .from(member)
