@@ -13,6 +13,8 @@ interface ItemGroupProps {
   onEditDue?: (id: number, dueAt: number | null) => void;
   onTag?: (tag: string) => void;
   showStatus?: boolean;
+  /** 队列面板里为空的组直接隐藏，减少空行。 */
+  hideEmpty?: boolean;
 }
 
 export function ItemGroup({
@@ -27,7 +29,10 @@ export function ItemGroup({
   onEditDue,
   onTag,
   showStatus = false,
+  hideEmpty = false,
 }: ItemGroupProps) {
+  if (hideEmpty && items.length === 0) return null;
+
   return (
     <section className={tone === "alert" ? "section section--alert" : "section"}>
       <header className="section__head">
@@ -38,7 +43,7 @@ export function ItemGroup({
       {items.length === 0 ? (
         <p className="section__empty">{emptyText}</p>
       ) : (
-        <div>
+        <div className="section__rows">
           {items.map((item) => (
             <ItemCard
               key={item.id}

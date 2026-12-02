@@ -179,22 +179,23 @@ export function ItemsPage({ onQuickAdd }: { onQuickAdd: () => void }) {
         onQuickAdd={onQuickAdd}
       />
 
-      <div className="lens-tabs" role="tablist" aria-label="阶段筛选">
-        {LENSES.map((option) => (
-          <button
-            key={option.value}
-            type="button"
-            role="tab"
-            aria-selected={lens === option.value}
-            className={lens === option.value ? "lens-tab lens-tab--on" : "lens-tab"}
-            onClick={() => setLens(option.value)}
-          >
-            {option.label}
-          </button>
-        ))}
-      </div>
+      <div className="toolbar">
+        <div className="lens-tabs" role="tablist" aria-label="阶段筛选">
+          {LENSES.map((option) => (
+            <button
+              key={option.value}
+              type="button"
+              role="tab"
+              aria-selected={lens === option.value}
+              className={lens === option.value ? "lens-tab lens-tab--on" : "lens-tab"}
+              onClick={() => setLens(option.value)}
+            >
+              {option.label}
+            </button>
+          ))}
+        </div>
 
-      <div className="filters">
+        <div className="filters">
         <input
           className="filters__search"
           value={keyword}
@@ -243,16 +244,25 @@ export function ItemsPage({ onQuickAdd }: { onQuickAdd: () => void }) {
           <option value="2">中</option>
           <option value="3">低</option>
         </select>
-        <span className="filters__count">{items.length} 条</span>
+          <span className="filters__count">{items.length} 条</span>
+        </div>
       </div>
 
-      {tag && (
-        <button type="button" className="tag-chip" onClick={() => chooseTag("")}>
-          #{tag} <span aria-hidden="true">×</span>
-        </button>
-      )}
-
       {error && <p className="error">{error}</p>}
+
+      <div className="list-panel">
+        <header className="list-panel__head">
+          <span className="list-panel__title">
+            {LENSES.find((option) => option.value === lens)?.label ?? "全部"}
+          </span>
+          <span className="list-panel__count">{items.length} 条结果</span>
+          {tag && (
+            <button type="button" className="tag-chip" onClick={() => chooseTag("")}>
+              #{tag} <span aria-hidden="true">×</span>
+            </button>
+          )}
+          <span className="list-panel__hint">点标签可只看同类，截止日期可直接点开修改</span>
+        </header>
 
       {pending || queryError ? (
         <QueryState
@@ -260,13 +270,13 @@ export function ItemsPage({ onQuickAdd }: { onQuickAdd: () => void }) {
           loading="正在加载事项。"
         />
       ) : items.length === 0 ? (
-        <p className="section__empty">
+        <p className="section__empty section__empty--panel">
           {lens === "check"
             ? "暂无到期事项。执行中事项到达截止日后将进入待检查。"
             : "没有符合条件的事项，可调整筛选条件或清空搜索。"}
         </p>
       ) : lens === "check" ? (
-        <div>
+        <div className="list-rows">
           {items.map((item) => (
             <ItemCard
               key={item.id}
@@ -310,6 +320,7 @@ export function ItemsPage({ onQuickAdd }: { onQuickAdd: () => void }) {
           ))}
         </div>
       )}
+      </div>
 
       {lens !== "check" && listQuery.hasNextPage && (
         <div className="load-more">

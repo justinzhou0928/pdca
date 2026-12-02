@@ -61,6 +61,7 @@ export function AdminUsersPage() {
     <div className="page">
       <header className="page-head">
         <div>
+          <p className="page-head__eyebrow">工作台 / 账号管理</p>
           <h1 className="page__title">账号管理</h1>
           <p className="page__note">
             自助注册已关闭。新账号创建后自动开通个人空间；删除有数据的空间需要二次确认。

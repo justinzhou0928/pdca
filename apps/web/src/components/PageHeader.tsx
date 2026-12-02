@@ -9,13 +9,14 @@ export function PageHeader({ title, note, onQuickAdd }: PageHeaderProps) {
   return (
     <header className="page-head page-head--main">
       <div className="page-head__text">
+        <p className="page-head__eyebrow">工作台 / {title}</p>
         <h1 className="page__title">{title}</h1>
         <p className="page__note">{note}</p>
       </div>
       <div className="page-head__actions">
         <button
           type="button"
-          className="btn btn--line btn--sm quick-add"
+          className="btn btn--solid btn--sm quick-add"
           onClick={onQuickAdd}
           aria-keyshortcuts="N"
           title="新建事项（快捷键 N）"

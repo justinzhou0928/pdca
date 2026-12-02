@@ -8,6 +8,7 @@ import { formatTime } from "../lib/format";
 import { OUTCOME_TEXT } from "../lib/labels";
 import { QueryState } from "../components/QueryState";
 import { PageHeader } from "../components/PageHeader";
+import { BarList, ColumnChart, Donut, StatCard } from "../components/viz";
 
 dayjs.extend(isoWeek);
 
@@ -28,6 +29,7 @@ export function WeeklyPage({ onQuickAdd }: { onQuickAdd: () => void }) {
     queryFn: () => api.weekly(week),
   });
   const closure = useQuery({ queryKey: ["dashboard", "closure"], queryFn: api.closure });
+  const stages = useQuery({ queryKey: ["dashboard", "stages"], queryFn: api.stages });
 
   if (query.isPending || query.isError) {
     return (
@@ -42,6 +44,10 @@ export function WeeklyPage({ onQuickAdd }: { onQuickAdd: () => void }) {
     data.counts.reviews === 0
       ? "0%"
       : `${Math.round((data.counts.achieved / data.counts.reviews) * 100)}%`;
+  const rateNumber =
+    data.counts.reviews === 0
+      ? 0
+      : Math.round((data.counts.achieved / data.counts.reviews) * 100);
   const periodStart = dayjs(data.period.from);
   const previousWeek = periodStart.subtract(7, "day");
   const nextWeek = periodStart.add(7, "day");
@@ -79,27 +85,78 @@ export function WeeklyPage({ onQuickAdd }: { onQuickAdd: () => void }) {
         </button>
       </div>
 
-      <div className="ledger ledger--four">
-        <div className="ledger__cell">
-          <span className="ledger__value">{data.counts.planned}</span>
-          <span className="ledger__label">新增计划</span>
-        </div>
-        <div className="ledger__cell">
-          <span className="ledger__value">{data.counts.logs}</span>
-          <span className="ledger__label">执行记录</span>
-        </div>
-        <div className="ledger__cell">
-          <span className="ledger__value">{data.counts.reviews}</span>
-          <span className="ledger__label">检查</span>
-        </div>
-        <div className="ledger__cell">
-          <span className="ledger__value">{rate}</span>
-          <span className="ledger__label">达成率</span>
-        </div>
+      <div className="stat-grid stat-grid--four">
+        <StatCard
+          label="新增计划"
+          value={data.counts.planned}
+          tone="info"
+          hint="本周进入 P 阶段"
+          ratio={data.counts.planned === 0 ? 0 : 1}
+        />
+        <StatCard
+          label="执行记录"
+          value={data.counts.logs}
+          tone="ok"
+          hint="D 阶段流水"
+          ratio={data.counts.planned === 0 ? 0 : Math.min(1, data.counts.logs / Math.max(1, data.counts.planned))}
+        />
+        <StatCard
+          label="检查"
+          value={data.counts.reviews}
+          tone="warn"
+          hint="C 阶段收口"
+          ratio={data.counts.logs === 0 ? 0 : Math.min(1, data.counts.reviews / Math.max(1, data.counts.logs))}
+        />
+        <StatCard
+          label="达成率"
+          value={rate}
+          tone={rateNumber >= 60 ? "ok" : "alert"}
+          hint={`${data.counts.achieved} / ${data.counts.reviews} 达成`}
+          ratio={rateNumber / 100}
+        />
       </div>
       {data.counts.reviews === 0 && (
         <p className="weekly-note">本周还没有检查记录，达成率按 0% 展示。</p>
       )}
+
+      <div className="dash-grid dash-grid--weekly">
+        <section className="panel">
+          <header className="panel__head panel__head--tight">
+            <h2 className="panel__title">闭环节奏</h2>
+            <span className="panel__hint">计划 → 执行 → 检查 → 达成</span>
+          </header>
+          <ColumnChart
+            items={[
+              { label: "计划", value: data.counts.planned, color: "var(--st-p)" },
+              { label: "执行", value: data.counts.logs, color: "var(--st-d)" },
+              { label: "检查", value: data.counts.reviews, color: "var(--st-c)" },
+              { label: "达成", value: data.counts.achieved, color: "var(--accent)" },
+            ]}
+            height={118}
+          />
+        </section>
+
+        <section className="panel">
+          <header className="panel__head panel__head--tight">
+            <h2 className="panel__title">达成质量</h2>
+            <span className="panel__hint">{data.week}</span>
+          </header>
+          <div className="panel__donut">
+            <Donut percent={rateNumber} label="达成率" sublabel="达成" size={104} />
+            <BarList
+              items={[
+                { label: "达成", value: data.counts.achieved, color: "var(--accent)" },
+                {
+                  label: "未达成",
+                  value: Math.max(0, data.counts.reviews - data.counts.achieved),
+                  color: "var(--alert)",
+                },
+                { label: "改进项", value: stages.data?.actionsOpen ?? 0, color: "var(--st-a)" },
+              ]}
+            />
+          </div>
+        </section>
+      </div>
 
       <section className={isCurrent ? "section" : "section section--hidden"}>
         <header className="section__head">

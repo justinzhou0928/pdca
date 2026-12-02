@@ -81,10 +81,21 @@ export function ItemCard({
 
   return (
     <article className="row">
+      <span className={`row__dot row__dot--${item.status}`} aria-hidden="true" />
       <div className="row__body">
-        <Link to={`/items/${item.id}`} className="row__title">
-          {item.title}
-        </Link>
+        <div className="row__line">
+          <Link to={`/items/${item.id}`} className="row__title">
+            {item.title}
+          </Link>
+          {showStatus && (
+            <span className={`row__status row__status--${item.status}`}>
+              {STATUS_TEXT[item.status]}
+            </span>
+          )}
+          {showArchived && item.archivedAt !== null && (
+            <span className="row__status">已归档</span>
+          )}
+        </div>
 
         {item.goal && <p className="row__goal">{item.goal}</p>}
 
@@ -92,10 +103,6 @@ export function ItemCard({
           <DuePill item={item} onEditDue={onEditDue} />
           {item.priority === 1 && (!item.dueAt || !formatDue(item.dueAt).overdue) && (
             <span className="flag">高优先级</span>
-          )}
-          {showStatus && <span className="row__status">{STATUS_TEXT[item.status]}</span>}
-          {showArchived && item.archivedAt !== null && (
-            <span className="row__status">已归档</span>
           )}
           {item.tags.length > 0 && (
             <span className="tags">

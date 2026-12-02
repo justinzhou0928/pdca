@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Navigate, Route, Routes, useNavigate } from "react-router-dom";
 import dayjs from "dayjs";
+import isoWeek from "dayjs/plugin/isoWeek.js";
 import { MobileTabs } from "./components/MobileTabs";
 import { PdcaRail } from "./components/PdcaRail";
 import { QuickAddDialog } from "./components/QuickAddDialog";
@@ -12,6 +13,10 @@ import { LoginPage } from "./pages/LoginPage";
 import { TodayPage } from "./pages/TodayPage";
 import { WeeklyPage } from "./pages/WeeklyPage";
 import { useAuth } from "./lib/auth";
+
+dayjs.extend(isoWeek);
+
+const WEEKDAYS = ["周日", "周一", "周二", "周三", "周四", "周五", "周六"];
 
 function UserMenu() {
   const { user, signOutOf } = useAuth();
@@ -58,6 +63,9 @@ function Shell() {
         <div className="main-col">
           <header className="masthead">
             <div className="masthead__inner">
+              <div className="masthead__crumb">
+                第 {dayjs().isoWeek()} 周 <span>{WEEKDAYS[dayjs().day()]} · 个人空间</span>
+              </div>
               <div className="masthead__meta">
                 <span className="masthead__date">{dayjs().format("YYYY.MM.DD")}</span>
                 <UserMenu />
