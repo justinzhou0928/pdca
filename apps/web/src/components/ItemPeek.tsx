@@ -172,7 +172,7 @@ export function ItemPeek({ itemId, onClose }: { itemId: number; onClose: () => v
 
           <Steps size="small" responsive={false} current={current} items={STEP_ITEMS} />
 
-          <section>
+          <section className="peek-log-section">
             <Typography.Text type="secondary" className="peek-label">
               预期结果
             </Typography.Text>
@@ -197,7 +197,7 @@ export function ItemPeek({ itemId, onClose }: { itemId: number; onClose: () => v
                   name="content"
                   rules={[{ required: true, message: "记录不能为空" }]}
                 >
-                  <Input.TextArea rows={2} placeholder="记录执行内容与进展" />
+                  <Input.TextArea rows={3} placeholder="记录执行内容与进展" />
                 </Form.Item>
                 <Space.Compact block>
                   <Form.Item name="when" noStyle>

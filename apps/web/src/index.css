@@ -538,6 +538,17 @@ a {
   gap: 16px;
 }
 
+.peek-log-section {
+  padding: 14px 16px;
+  border: 1px solid var(--ui-border);
+  border-radius: 10px;
+  background: var(--ui-fill);
+}
+
+.peek-log-section .peek-log-form .ant-form-item {
+  margin-bottom: 8px;
+}
+
 .peek-label,
 .peek-hint {
   font-size: 12px;
@@ -553,13 +564,19 @@ a {
 .peek-log__body {
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: 4px;
   min-width: 0;
+}
+
+.peek-log__body span {
+  font-size: 14px;
+  line-height: 1.65;
+  color: var(--ui-text);
 }
 
 .peek-log em {
   flex: none;
-  font-size: 11px;
+  font-size: 12px;
   font-style: normal;
   color: var(--ui-text-3);
 }
@@ -580,6 +597,16 @@ a {
 
 .peek-timeline {
   margin-top: 12px;
+  padding-top: 4px;
+}
+
+.peek-timeline .ant-timeline-item {
+  padding-bottom: 18px;
+}
+
+.log-list .ant-list-item-meta-description {
+  font-size: 14px;
+  line-height: 1.65;
 }
 
 /* 移动端 */
