@@ -4992,3 +4992,25 @@ body {
   }
 }
 
+/* 侧栏与顶栏同色，连成一体 */
+.side-nav {
+  min-height: 100vh;
+}
+
+.topbar {
+  background: var(--surface);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+/* 顶部 56px 内不画竖分隔线，让侧栏与顶栏连成一整块 */
+.side-nav::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: 1px;
+  height: 56px;
+  background: var(--surface);
+}
+
