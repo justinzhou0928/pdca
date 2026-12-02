@@ -7,6 +7,8 @@ import { formatDue, formatTime } from "../lib/format";
 import { PRIORITY_TEXT, STATUS_TEXT } from "../lib/labels";
 import { useItemActions } from "../lib/item-actions";
 import { CycleSteps } from "./CycleSteps";
+import { LogForm } from "./LogForm";
+import { LogList } from "./LogList";
 
 /**
  * 行内“子菜单”：点任务行后从右侧滑出，先看任务信息和 PDCA 进度，
@@ -36,6 +38,7 @@ export function ItemPeek({ itemId, onClose }: { itemId: number; onClose: () => v
 
   const archived = item ? item.archivedAt !== null : false;
   const status = item?.status ?? "plan";
+  const canLog = !archived && status === "doing";
   const current = archived ? -1 : status === "plan" ? 0 : status === "doing" ? 1 : 3;
   const due = item ? formatDue(item.dueAt) : null;
 
@@ -81,11 +84,27 @@ export function ItemPeek({ itemId, onClose }: { itemId: number; onClose: () => v
             )}
           </section>
 
+          <section className="peek__block peek__logs">
+            <h3>执行记录 · {detail.data?.logs.length ?? 0}</h3>
+            {canLog ? (
+              <LogForm itemId={itemId} />
+            ) : (
+              <p className="peek__muted">
+                {archived
+                  ? "已归档，记录只读。"
+                  : status === "plan"
+                    ? "开始执行后可以记录过程。"
+                    : "已完成，记录只读。"}
+              </p>
+            )}
+            {detail.data && detail.data.logs.length > 0 ? (
+              <LogList itemId={itemId} logs={detail.data.logs} editable={false} />
+            ) : (
+              canLog && <p className="peek__muted">还没有执行记录。</p>
+            )}
+          </section>
+
           <section className="peek__stats">
-            <div>
-              <strong>{detail.data?.logs.length ?? 0}</strong>
-              <span>执行记录</span>
-            </div>
             <div>
               <strong>{detail.data?.reviews.length ?? 0}</strong>
               <span>检查</span>

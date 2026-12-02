@@ -4630,6 +4630,80 @@ body {
   font-size: 11px;
 }
 
+/* 子菜单内的执行记录：紧凑表单 + 只读时间线 */
+.peek__logs .log-form {
+  padding: 0 0 12px;
+  border-bottom: 1px solid var(--line);
+}
+
+.peek__logs .log-form .field {
+  margin-bottom: 8px;
+}
+
+.peek__logs .log-form textarea {
+  min-height: 58px;
+}
+
+/* 文案区已标明“执行记录”，输入框的重复标签只留给读屏 */
+.peek__logs .log-form > .field:first-child .field__label {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+.peek__logs .log-form__foot {
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 0;
+}
+
+.peek__logs .field--when,
+.peek__logs .field--minutes {
+  flex: 1 1 120px;
+  min-width: 0;
+}
+
+.peek__logs .log-form__foot .btn {
+  flex: 1 1 100%;
+  height: 32px;
+}
+
+.peek__logs .log-list {
+  margin-top: 2px;
+}
+
+.peek__logs .log-entry {
+  grid-template-columns: 64px minmax(0, 1fr);
+  gap: 8px;
+  padding: 9px 0;
+  border-bottom: 1px solid var(--line);
+  border-radius: 0;
+}
+
+.peek__logs .log-entry:last-child {
+  border-bottom: 0;
+}
+
+.peek__logs .log-entry__time {
+  font-size: 10.5px;
+  white-space: nowrap;
+}
+
+.peek__logs .log-entry__body p {
+  font-size: 12px;
+  line-height: 1.55;
+}
+
+.peek__logs .log-entry__minutes {
+  display: none;
+}
+
 @media (max-width: 860px) {
   .peek {
     width: 100%;
