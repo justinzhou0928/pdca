@@ -22,7 +22,7 @@ export async function getClosureSummary(
   const stats = await getWeekStats(db, range);
 
   // 执行中事项的过程信息一次取全，用相关子查询限定在 doing 集合内，
-  // 不再把该租户的全部执行记录拉出来做 group by。
+  // 不再把该项目的全部执行记录拉出来做 group by。
   const board = await getExecutionBoard(db, now);
 
   const needsClose = board

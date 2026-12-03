@@ -5,6 +5,7 @@ import { isoWeekStart, type WeeklyDashboard } from "@pdca/shared";
 import type { PgDb } from "../db/pg/client.js";
 import { actions, items, reviews } from "../db/pg/schema.js";
 import { countOf, toItem, toReview } from "../lib/dto.js";
+import { actorOf, loadActors } from "../lib/actors.js";
 import { badRequest } from "../lib/errors.js";
 import { getWeekStats } from "./week-stats-service.js";
 
@@ -49,6 +50,10 @@ export async function getWeeklyDashboard(
       await db.select({ n: count() }).from(actions).where(isNull(actions.convertedToItemId))
     )[0],
   );
+  const actors = await loadActors(
+    db,
+    reviewRows.map((row) => row.review.createdBy),
+  );
 
   return {
     week: `${start.isoWeekYear()}-W${String(start.isoWeek()).padStart(2, "0")}`,
@@ -60,7 +65,7 @@ export async function getWeeklyDashboard(
       achieved: stats.achieved,
     },
     reviews: reviewRows.map((row) => ({
-      review: toReview(row.review),
+      review: toReview(row.review, actorOf(actors, row.review.createdBy)),
       item: toItem(row.item),
     })),
     openActions,

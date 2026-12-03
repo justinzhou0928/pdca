@@ -12,9 +12,7 @@
     "build": "tsc -p tsconfig.build.json && node scripts/copy-migrations.mjs",
     "db:migrate": "tsx src/db/pg/migrate-cli.ts",
     "db:migrate:test": "tsx src/db/pg/migrate-cli.ts --test",
-    "db:cleanup:test": "node scripts/cleanup-test-db.mjs",
-    "db:bootstrap-admin": "tsx src/bootstrap-admin.ts",
-    "db:bootstrap-admin:test": "tsx src/bootstrap-admin.ts --test"
+    "db:cleanup:test": "node scripts/cleanup-test-db.mjs"
   },
   "dependencies": {
     "@hono/node-server": "^1.13.7",

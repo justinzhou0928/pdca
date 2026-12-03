@@ -4,14 +4,14 @@ import { drizzle } from "drizzle-orm/node-postgres";
 import { createApp } from "../app.js";
 import {
   createPgPool,
-  withTenant,
+  withProject,
   type PgDb,
   type PgPool,
-  type TenantContext,
+  type ProjectContext,
 } from "../db/pg/client.js";
-import { member, organization, user } from "../db/pg/auth-schema.js";
 import * as schema from "../db/pg/schema.js";
 import * as authSchema from "../db/pg/auth-schema.js";
+import { user } from "../db/pg/auth-schema.js";
 import { loadLocalEnv } from "../lib/env.js";
 import type { SessionUser } from "../lib/session.js";
 import type { ListItemsQuery } from "../lib/validation.js";
@@ -40,13 +40,12 @@ export function getTestPool(): PgPool {
 }
 
 let sharedAuthPool: PgPool | null = null;
-/** 身份夹具专用池：auth.user 的写入在应用角色权限之外，走 pdca_auth。 */
+/** 身份与项目成员池：auth.user / app.projects 的写入走 pdca_auth。 */
 export function getTestAuthPool(): PgPool {
   if (!sharedAuthPool) sharedAuthPool = createPgPool(AUTH_TEST_URL);
   return sharedAuthPool;
 }
 
-/** 关闭共享池，避免 vitest 进程挂住；每个测试文件顶层调用 managePoolLifecycle()。 */
 export async function closeTestPool(): Promise<void> {
   if (sharedPool) {
     await sharedPool.end();
@@ -60,37 +59,30 @@ export async function closeTestPool(): Promise<void> {
 
 export interface TestContext {
   pool: PgPool;
-  /** 当前登录用户（fake 会话） */
   user: SessionUser;
-  tenantId: string;
-  ctx: TenantContext;
+  projectId: string;
+  ctx: ProjectContext;
   app: ReturnType<typeof createApp>;
-  /** 以本测试租户的事务直接跑 service */
-  inTenant: <T>(fn: (db: PgDb, ctx: TenantContext) => Promise<T>) => Promise<T>;
+  inProject: <T>(fn: (db: PgDb, ctx: ProjectContext) => Promise<T>) => Promise<T>;
 }
 
 export interface CreateContextOptions {
-  /** 传 null 模拟未登录；默认返回 fake 会话 */
   session?: SessionUser | null;
-  /** false 时不建个人租户（模拟无租户账号） */
-  withTenant?: boolean;
-  /** 覆盖 fake 会话里的平台角色，用于管理员接口测试 */
+  withProject?: boolean;
   role?: string | null;
 }
 
-/**
- * 每个测试用独立用户 + 独立个人租户（随机 UUID），互不干扰；
- * 数据留在 pdca_test，靠租户隔离，不跨用例串数据。
- */
+/** 每个测试用例独立用户 + 独立项目，数据留在 pdca_test，靠 project 边界隔离。 */
 export async function createTestContext(
   options: CreateContextOptions = {},
 ): Promise<TestContext> {
   const pool = getTestPool();
+  const membershipPool = getTestAuthPool();
   const userId = randomUUID();
-  const tenantId = randomUUID();
+  const projectId = randomUUID();
   const email = `${userId.slice(0, 8)}@pdca.test`;
 
-  const authDb = drizzle(getTestAuthPool(), { schema: { ...schema, ...authSchema } });
+  const authDb = drizzle(membershipPool, { schema: { ...schema, ...authSchema } });
   const now = new Date();
   await authDb.insert(user).values({
     id: userId,
@@ -101,24 +93,23 @@ export async function createTestContext(
     updatedAt: now,
   });
 
-  await withTenant(pool, { tenantId: "", userId, isPlatformAdmin: true }, async (db) => {
-    if (options.withTenant !== false) {
-      await db.insert(organization).values({
-        id: tenantId,
-        name: "个人空间",
-        slug: `personal-${tenantId}`,
-        createdAt: now,
-        metadata: '{"type":"personal"}',
-      });
-      await db.insert(member).values({
-        id: randomUUID(),
-        organizationId: tenantId,
-        userId,
-        role: "owner",
-        createdAt: now,
-      });
-    }
-  });
+  if (options.withProject !== false) {
+    await authDb.insert(schema.projects).values({
+      id: projectId,
+      name: "测试项目",
+      ownerId: userId,
+      visibility: "private",
+      createdAt: now,
+      updatedAt: now,
+    });
+    await authDb.insert(schema.projectMembers).values({
+      projectId,
+      userId,
+      email,
+      role: "owner",
+      createdAt: now,
+    });
+  }
 
   const fake = options.session === undefined
     ? { id: userId, email, name: "测试用户", role: options.role ?? null }
@@ -126,30 +117,22 @@ export async function createTestContext(
 
   const app = createApp({
     pool,
+    membershipPool,
     getSessionUser: async () => fake,
   });
 
-  const ctx: TenantContext = { tenantId, userId, isPlatformAdmin: false };
+  const ctx: ProjectContext = { projectId, userId, role: "owner" };
 
   return {
     pool,
     user: fake ?? { id: "", email: "", name: "", role: null },
-    tenantId,
+    projectId,
     ctx,
     app,
-    inTenant: (fn) => withTenant(pool, ctx, fn),
+    inProject: (fn) => withProject(pool, ctx, fn),
   };
 }
 
-/** 平台管理员全租户视图（RLS 测试用）。 */
-export function asPlatformAdmin<T>(
-  t: TestContext,
-  fn: (db: PgDb, ctx: TenantContext) => Promise<T>,
-): Promise<T> {
-  return withTenant(t.pool, { tenantId: t.tenantId, userId: t.ctx.userId, isPlatformAdmin: true }, fn);
-}
-
-/** 测试里需要「全部结果」时用这两个包装，避免为了测试保留生产端不分页接口。 */
 export async function listAllItems(
   db: PgDb,
   query: ListItemsQuery = {},
@@ -164,7 +147,6 @@ export async function listAllActions(
   return (await listActionsPage(db, filter)).items;
 }
 
-/** 注册 afterAll 释放连接池；每个测试文件顶层调用一次。 */
 export function managePoolLifecycle(): void {
   afterAll(async () => {
     await closeTestPool();
@@ -174,10 +156,11 @@ export function managePoolLifecycle(): void {
 export async function requestJson<T>(
   app: ReturnType<typeof createApp>,
   path: string,
-  init: { method?: string; body?: unknown } = {},
+  init: { method?: string; body?: unknown; projectId?: string } = {},
 ): Promise<{ status: number; body: T }> {
   const headers: Record<string, string> = {};
   if (init.body !== undefined) headers["Content-Type"] = "application/json";
+  if (init.projectId) headers["X-Project-Id"] = init.projectId;
 
   const res = await app.request(path, {
     method: init.method ?? "GET",
@@ -185,6 +168,6 @@ export async function requestJson<T>(
     body: init.body === undefined ? undefined : JSON.stringify(init.body),
   });
 
-  const body = (await res.json()) as T;
+  const body = (res.status === 204 ? null : await res.json()) as T;
   return { status: res.status, body };
 }

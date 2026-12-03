@@ -1,14 +1,12 @@
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { getSession, signIn, signOut, type AuthUser } from "../api/auth";
+import { getSession, signOut, type AuthUser } from "../api/auth";
 
 type AuthStatus = "loading" | "authed" | "anon";
 
 interface AuthContextValue {
   status: AuthStatus;
   user: AuthUser | null;
-  refresh: () => Promise<void>;
-  signInWith: (email: string, password: string) => Promise<string | null>;
   signOutOf: () => Promise<void>;
 }
 
@@ -36,15 +34,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return () => window.removeEventListener("pdca:unauthorized", onUnauthorized);
   }, [refresh, queryClient]);
 
-  const signInWith = useCallback(async (email: string, password: string) => {
-    const error = await signIn(email, password);
-    if (error) return error;
-    // 登录成功后先清空上一账号的查询缓存，再拉新会话，避免跨账号短暂展示旧数据
-    queryClient.clear();
-    await refresh();
-    return null;
-  }, [refresh, queryClient]);
-
   const signOutOf = useCallback(async () => {
     await signOut();
     queryClient.clear();
@@ -53,7 +42,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [queryClient]);
 
   return (
-    <AuthContext.Provider value={{ status, user, refresh, signInWith, signOutOf }}>
+    <AuthContext.Provider value={{ status, user, signOutOf }}>
       {children}
     </AuthContext.Provider>
   );

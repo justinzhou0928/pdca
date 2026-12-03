@@ -14,18 +14,12 @@ import type {
   TodayDashboard,
   WeeklyDashboard,
 } from "@pdca/shared";
-import {
-  asPlatformAdmin,
-  createTestContext,
-  managePoolLifecycle,
-  requestJson,
-} from "../test/helpers.js";
+import { createTestContext, managePoolLifecycle, requestJson } from "../test/helpers.js";
 import { reviews } from "../db/pg/schema.js";
-import { recordAdminAudit } from "../services/admin-audit-service.js";
 
 managePoolLifecycle();
 
-describe("API：认证与租户", () => {
+describe("API：认证与项目", () => {
   it("GET /api/health 免登录返回 200", async () => {
     const { app } = await createTestContext();
     const res = await app.request("/api/health");
@@ -43,12 +37,102 @@ describe("API：认证与租户", () => {
     expect(res.body.error.code).toBe("UNAUTHORIZED");
   });
 
-  it("登录但没有个人租户返回 403", async () => {
-    const { app } = await createTestContext({ withTenant: false });
+  it("登录但没有项目返回 403", async () => {
+    const { app } = await createTestContext({ withProject: false });
     const res = await requestJson<ApiErrorPayload>(app, "/api/items");
 
     expect(res.status).toBe(403);
-    expect(res.body.error.code).toBe("NO_TENANT");
+    expect(res.body.error.code).toBe("NO_PROJECT");
+  });
+});
+
+describe("API：项目共享", () => {
+  it("共享项目可指定成员访问，移除后权限立即失效", async () => {
+    const owner = await createTestContext();
+    const guest = await createTestContext();
+
+    const created = await requestJson<{ id: string; visibility: string }>(owner.app, "/api/projects", {
+      method: "POST",
+      body: { name: "共享项目" },
+    });
+    expect(created.status).toBe(201);
+    const projectId = created.body.id;
+
+    const invited = await requestJson<{ id: string; email: string }>(owner.app, `/api/projects/${projectId}/members`, {
+      method: "POST",
+      body: { email: guest.user.email, role: "editor" },
+    });
+    expect(invited.status).toBe(201);
+
+    const guestProjects = await requestJson<Array<{ id: string }>>(guest.app, "/api/projects");
+    expect(guestProjects.body.map((item) => item.id)).toContain(projectId);
+
+    const item = await requestJson<Item>(guest.app, "/api/items", {
+      method: "POST",
+      projectId,
+      body: { title: "共享项目里的事项" },
+    });
+    expect(item.status).toBe(201);
+
+    const ownerItems = await requestJson<PageResult<Item>>(owner.app, "/api/items", { projectId });
+    expect(ownerItems.body.items.map((row) => row.id)).toContain(item.body.id);
+
+    await requestJson(owner.app, `/api/projects/${projectId}/members/${invited.body.id}`, { method: "DELETE" });
+    const denied = await requestJson<ApiErrorPayload>(guest.app, "/api/items", { projectId });
+    expect(denied.status).toBe(403);
+    expect(denied.body.error.code).toBe("NO_PROJECT");
+  });
+
+  it("执行记录、检查和改进项都记录操作者", async () => {
+    const owner = await createTestContext();
+    const guest = await createTestContext();
+
+    await requestJson(owner.app, `/api/projects/${owner.projectId}/members`, {
+      method: "POST",
+      body: { email: guest.user.email, role: "editor" },
+    });
+    const item = await requestJson<Item>(owner.app, "/api/items", {
+      method: "POST",
+      projectId: owner.projectId,
+      body: { title: "记录操作者" },
+    });
+    await requestJson(owner.app, `/api/items/${item.body.id}/start`, {
+      method: "POST",
+      projectId: owner.projectId,
+    });
+
+    const log = await requestJson<Log>(guest.app, `/api/items/${item.body.id}/logs`, {
+      method: "POST",
+      projectId: owner.projectId,
+      body: { content: "成员完成一段执行", minutes: 15 },
+    });
+    expect(log.body.createdBy?.email).toBe(guest.user.email);
+    const editedLog = await requestJson<Log>(guest.app, `/api/items/${item.body.id}/logs/${log.body.id}`, {
+      method: "PATCH",
+      projectId: owner.projectId,
+      body: { content: "成员修订执行记录" },
+    });
+    expect(editedLog.body.updatedBy?.email).toBe(guest.user.email);
+
+    const review = await requestJson<SubmitReviewResult>(
+      guest.app,
+      `/api/items/${item.body.id}/reviews`,
+      {
+        method: "POST",
+        projectId: owner.projectId,
+        body: { achieved: true, evidence: "结果已验证", nextAction: "沉淀为经验" },
+      },
+    );
+    expect(review.status).toBe(201);
+    expect(review.body.review.createdBy?.email).toBe(guest.user.email);
+    expect(review.body.action?.createdBy?.email).toBe(guest.user.email);
+
+    const detail = await requestJson<ItemDetail>(owner.app, `/api/items/${item.body.id}`, {
+      projectId: owner.projectId,
+    });
+    expect(detail.body.logs[0]?.createdBy?.email).toBe(guest.user.email);
+    expect(detail.body.reviews[0]?.createdBy?.email).toBe(guest.user.email);
+    expect(detail.body.actions[0]?.createdBy?.email).toBe(guest.user.email);
   });
 });
 
@@ -150,8 +234,8 @@ describe("API：事项纵向切片", () => {
     expect(detail.body.actions).toHaveLength(1);
     expect(detail.body.actions[0]?.content).toBe("把比价模板固化");
 
-    // 数据库落库校验（本租户 RLS 视角）
-    const rows = await t.inTenant((db) => db.select().from(reviews));
+    // 数据库落库校验（本项目 RLS 视角）
+    const rows = await t.inProject((db) => db.select().from(reviews));
     expect(rows).toHaveLength(1);
   });
 
@@ -181,7 +265,7 @@ describe("API：事项纵向切片", () => {
     expect(done.body.review.evidence).toBe("3 家报价已比完，推荐 A");
   });
 
-  it("未达成且未填偏差/原因返回 400", async () => {
+  it("未达成但未填实际结果返回 400", async () => {
     const { app } = await createTestContext();
     const created = await requestJson<Item>(app, "/api/items", {
       method: "POST",
@@ -194,16 +278,12 @@ describe("API：事项纵向切片", () => {
       `/api/items/${created.body.id}/reviews`,
       {
         method: "POST",
-        body: {
-          achieved: false,
-          outcome: "continue",
-          dueAt: Date.now() + 7 * 86400000,
-        },
+        body: { achieved: false },
       },
     );
 
     expect(res.status).toBe(400);
-    expect(res.body.error.code).toBe("REVIEW_REQUIRES_REASON");
+    expect(res.body.error.code).toBe("VALIDATION_ERROR");
   });
 
   it("归档事项写日志返回 409", async () => {
@@ -405,10 +485,8 @@ describe("API：事项纵向切片", () => {
       method: "POST",
       body: {
         achieved: false,
-        reason: "排期冲突",
+        evidence: "排期冲突",
         nextAction: "提前锁定会议室",
-        outcome: "continue",
-        dueAt: Date.now() + 7 * 86400000,
       },
     });
 
@@ -457,7 +535,7 @@ describe("API：事项纵向切片", () => {
     expect(restored.body.archivedAt).toBeNull();
   });
 
-  it("未达成检查可直接选择顺延", async () => {
+  it("未达成检查保持执行中并沉淀改进项", async () => {
     const { app } = await createTestContext();
     const created = await requestJson<Item>(app, "/api/items", {
       method: "POST",
@@ -472,89 +550,17 @@ describe("API：事项纵向切片", () => {
         method: "POST",
         body: {
           achieved: false,
-          gap: "材料不完整",
-          outcome: "carryOver",
-          dueAt: Date.now() + 7 * 86400000,
-          tasks: [{ title: "补齐材料后再评审" }],
+          evidence: "材料不完整",
+          nextAction: "补齐材料后再评审",
         },
       },
     );
 
     expect(res.status).toBe(201);
-    expect(res.body.carriedItems).toHaveLength(1);
-    expect(res.body.carriedItems[0]?.status).toBe("plan");
-    expect(res.body.item.archivedAt).not.toBeNull();
-  });
-
-  it("未达成但未选去向返回 400", async () => {
-    const { app } = await createTestContext();
-    const created = await requestJson<Item>(app, "/api/items", {
-      method: "POST",
-      body: { title: "完成方案评审" },
-    });
-    await requestJson<Item>(app, `/api/items/${created.body.id}/start`, { method: "POST" });
-
-    const res = await requestJson<ApiErrorPayload>(
-      app,
-      `/api/items/${created.body.id}/reviews`,
-      { method: "POST", body: { achieved: false, reason: "没做完" } },
-    );
-
-    expect(res.status).toBe(400);
-    expect(res.body.error.code).toBe("VALIDATION_ERROR");
-  });
-
-  it("放弃时携带截止或事项返回 400", async () => {
-    const { app } = await createTestContext();
-    const created = await requestJson<Item>(app, "/api/items", {
-      method: "POST",
-      body: { title: "放弃的校验" },
-    });
-    await requestJson<Item>(app, `/api/items/${created.body.id}/start`, { method: "POST" });
-
-    const res = await requestJson<ApiErrorPayload>(
-      app,
-      `/api/items/${created.body.id}/reviews`,
-      {
-        method: "POST",
-        body: {
-          achieved: false,
-          reason: "不做了",
-          outcome: "abandon",
-          dueAt: Date.now() + 7 * 86400000,
-        },
-      },
-    );
-
-    expect(res.status).toBe(400);
-    expect(res.body.error.code).toBe("VALIDATION_ERROR");
-  });
-
-  it("继续当前事项时携带事项返回 400", async () => {
-    const { app } = await createTestContext();
-    const created = await requestJson<Item>(app, "/api/items", {
-      method: "POST",
-      body: { title: "继续的校验" },
-    });
-    await requestJson<Item>(app, `/api/items/${created.body.id}/start`, { method: "POST" });
-
-    const res = await requestJson<ApiErrorPayload>(
-      app,
-      `/api/items/${created.body.id}/reviews`,
-      {
-        method: "POST",
-        body: {
-          achieved: false,
-          reason: "还要做",
-          outcome: "continue",
-          dueAt: Date.now() + 7 * 86400000,
-          tasks: [{ title: "多余的事项" }],
-        },
-      },
-    );
-
-    expect(res.status).toBe(400);
-    expect(res.body.error.code).toBe("VALIDATION_ERROR");
+    expect(res.body.review.achieved).toBe(false);
+    expect(res.body.item.status).toBe("doing");
+    expect(res.body.item.archivedAt).toBeNull();
+    expect(res.body.action?.content).toBe("补齐材料后再评审");
   });
 
   it("时间范围起点晚于终点返回 400", async () => {
@@ -695,30 +701,5 @@ describe("API：事项纵向切片", () => {
     expect(Array.isArray(res.body.logs)).toBe(true);
     expect(Array.isArray(res.body.reviews)).toBe(true);
     expect(Array.isArray(res.body.actions)).toBe(true);
-  });
-
-  it("管理员审计接口只给平台管理员", async () => {
-    const admin = await createTestContext({ role: "admin" });
-    await asPlatformAdmin(admin, (db) =>
-      recordAdminAudit(db, {
-        actorId: admin.user.id,
-        actorEmail: admin.user.email,
-        action: "user.ban",
-        targetUserId: "target-user",
-        detail: { reason: "接口测试" },
-      }),
-    );
-
-    const allowed = await requestJson<{ events: Array<{ action: string }> }>(
-      admin.app,
-      "/api/admin/audit?limit=5",
-    );
-    expect(allowed.status).toBe(200);
-    expect(allowed.body.events.some((event) => event.action === "user.ban")).toBe(true);
-
-    const normal = await createTestContext();
-    const denied = await requestJson<ApiErrorPayload>(normal.app, "/api/admin/audit");
-    expect(denied.status).toBe(403);
-    expect(denied.body.error.code).toBe("FORBIDDEN");
   });
 });

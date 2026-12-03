@@ -1,7 +1,6 @@
 import { sql } from "drizzle-orm";
 import {
   boolean,
-  bigserial,
   index,
   integer,
   jsonb,
@@ -9,25 +8,65 @@ import {
   serial,
   text,
   timestamp,
+  uniqueIndex,
+  uuid,
   type AnyPgColumn,
 } from "drizzle-orm/pg-core";
-import { organization } from "./auth-schema.js";
+import { user } from "./auth-schema.js";
 
 /**
- * 多租户领域模型（PostgreSQL）。
- * 所有业务表都带 tenant_id，隔离由数据库 RLS 强制，应用层过滤只是第一道。
- * 时间统一用 timestamptz；tenant_id 指向 tenancy.organization，删除租户被 RESTRICT 阻止。
+ * 业务边界是 project，不是身份账号。
+ * 所有业务表都带 project_id，隔离由数据库 RLS 强制，应用层先做成员校验。
+ * 项目/成员表由服务层通过 pdca_auth 访问，业务数据通过 pdca_app 访问。
  */
-
 export const appSchema = pgSchema("app");
+
+export const projects = appSchema.table(
+  "projects",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    name: text("name").notNull(),
+    ownerId: text("owner_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "restrict" }),
+    visibility: text("visibility", { enum: ["private", "shared"] })
+      .notNull()
+      .default("private"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull(),
+    archivedAt: timestamp("archived_at", { withTimezone: true }),
+  },
+  (table) => [index("projects_owner_idx").on(table.ownerId)],
+);
+
+export const projectMembers = appSchema.table(
+  "project_members",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    projectId: uuid("project_id")
+      .notNull()
+      .references(() => projects.id, { onDelete: "cascade" }),
+    userId: text("user_id").references(() => user.id, { onDelete: "cascade" }),
+    email: text("email").notNull(),
+    role: text("role", { enum: ["owner", "editor", "viewer"] })
+      .notNull()
+      .default("viewer"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull(),
+  },
+  (table) => [
+    uniqueIndex("project_members_project_email_uidx").on(table.projectId, table.email),
+    index("project_members_project_idx").on(table.projectId),
+    index("project_members_user_idx").on(table.userId),
+  ],
+);
 
 export const items = appSchema.table(
   "items",
   {
     id: serial("id").primaryKey(),
-    tenantId: text("tenant_id")
+    projectId: uuid("project_id")
       .notNull()
-      .references(() => organization.id, { onDelete: "restrict" }),
+      .references(() => projects.id, { onDelete: "restrict" }),
     title: text("title").notNull(),
     goal: text("goal"),
     status: text("status", { enum: ["plan", "doing", "done"] })
@@ -45,8 +84,8 @@ export const items = appSchema.table(
     ),
   },
   (table) => [
-    index("items_tenant_idx").on(table.tenantId),
-    index("items_tenant_updated_idx").on(table.tenantId, table.updatedAt),
+    index("items_project_idx").on(table.projectId),
+    index("items_project_updated_idx").on(table.projectId, table.updatedAt),
   ],
 );
 
@@ -54,26 +93,28 @@ export const logs = appSchema.table(
   "logs",
   {
     id: serial("id").primaryKey(),
-    tenantId: text("tenant_id")
+    projectId: uuid("project_id")
       .notNull()
-      .references(() => organization.id, { onDelete: "restrict" }),
+      .references(() => projects.id, { onDelete: "restrict" }),
     itemId: integer("item_id")
       .notNull()
       .references(() => items.id, { onDelete: "cascade" }),
     content: text("content").notNull(),
     minutes: integer("minutes"),
+    createdBy: text("created_by").references(() => user.id, { onDelete: "set null" }),
+    updatedBy: text("updated_by").references(() => user.id, { onDelete: "set null" }),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull(),
   },
-  (table) => [index("logs_tenant_item_idx").on(table.tenantId, table.itemId)],
+  (table) => [index("logs_project_item_idx").on(table.projectId, table.itemId)],
 );
 
 export const reviews = appSchema.table(
   "reviews",
   {
     id: serial("id").primaryKey(),
-    tenantId: text("tenant_id")
+    projectId: uuid("project_id")
       .notNull()
-      .references(() => organization.id, { onDelete: "restrict" }),
+      .references(() => projects.id, { onDelete: "restrict" }),
     itemId: integer("item_id")
       .notNull()
       .references(() => items.id, { onDelete: "cascade" }),
@@ -83,18 +124,19 @@ export const reviews = appSchema.table(
     reason: text("reason"),
     nextAction: text("next_action"),
     outcome: text("outcome", { enum: ["carryOver", "continue", "abandon"] }),
+    createdBy: text("created_by").references(() => user.id, { onDelete: "set null" }),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull(),
   },
-  (table) => [index("reviews_tenant_idx").on(table.tenantId)],
+  (table) => [index("reviews_project_idx").on(table.projectId)],
 );
 
 export const actions = appSchema.table(
   "actions",
   {
     id: serial("id").primaryKey(),
-    tenantId: text("tenant_id")
+    projectId: uuid("project_id")
       .notNull()
-      .references(() => organization.id, { onDelete: "restrict" }),
+      .references(() => projects.id, { onDelete: "restrict" }),
     reviewId: integer("review_id")
       .notNull()
       .references(() => reviews.id, { onDelete: "cascade" }),
@@ -102,27 +144,11 @@ export const actions = appSchema.table(
     convertedToItemId: integer("converted_to_item_id").references(() => items.id, {
       onDelete: "set null",
     }),
+    createdBy: text("created_by").references(() => user.id, { onDelete: "set null" }),
+    updatedBy: text("updated_by").references(() => user.id, { onDelete: "set null" }),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull(),
   },
-  (table) => [index("actions_tenant_idx").on(table.tenantId)],
-);
-
-/** 管理员操作审计：只允许平台管理员读写，不进入普通业务查询。 */
-export const adminAuditEvents = appSchema.table(
-  "admin_audit_events",
-  {
-    id: bigserial("id", { mode: "number" }).primaryKey(),
-    actorId: text("actor_id").notNull(),
-    actorEmail: text("actor_email").notNull(),
-    action: text("action").notNull(),
-    targetUserId: text("target_user_id"),
-    targetEmail: text("target_email"),
-    detail: jsonb("detail").$type<Record<string, unknown>>().notNull().default(sql`'{}'::jsonb`),
-    ip: text("ip"),
-    userAgent: text("user_agent"),
-    createdAt: timestamp("created_at", { withTimezone: true }).notNull(),
-  },
-  (table) => [index("admin_audit_created_idx").on(table.createdAt)],
+  (table) => [index("actions_project_idx").on(table.projectId)],
 );
 
 export type ItemRow = typeof items.$inferSelect;
@@ -130,4 +156,3 @@ export type NewItemRow = typeof items.$inferInsert;
 export type LogRow = typeof logs.$inferSelect;
 export type ReviewRow = typeof reviews.$inferSelect;
 export type ActionRow = typeof actions.$inferSelect;
-export type AdminAuditEventRow = typeof adminAuditEvents.$inferSelect;

@@ -1,15 +1,16 @@
-# PDCA 个人任务台 — 项目规格
+# PDCA 项目任务台 — 项目规格
 
 本文件是当前实现的唯一规格来源。与 README 冲突时以本文件为准；发现冲突先记录假设，再改文档。
 
 ## 1. 产品边界
 
-- 纯个人空间：一个账号对应一个个人空间，不提供团队、邀请、成员角色或事项共享。
-- 不做评审实体：检查提交本身就是确认。达成看实际结果，未达成必须填完去向。
+- 项目是唯一业务边界：项目可私有或共享；私有仅所有者，共享按邮箱邀请指定成员，角色为 owner/editor/viewer。
+- 平台管理员只做运维与元数据：用户/项目列表、成员数、归档/转让；不读取事项正文，也不能绕过项目成员关系。
+- 不做评审实体：检查提交本身就是确认。达成与未达成共用模板，只记录实际结果与可选的经验/下一步。
 - 单用户回路优先：Plan 定标准，Do 留记录，Check 判达成，Act 沉淀改进项。
 - 任务中心 IA：一个事项自带 P→D→C→A 完整循环；阶段是事项列表的筛选维度而非独立页面；改进池是跨任务的外环。
 
-非目标：计费、权限矩阵、复杂报表、拖拽看板、消息推送、移动端原生 App、微服务、GraphQL、tRPC。
+非目标：计费、复杂权限矩阵、复杂报表、拖拽看板、消息推送、移动端原生 App、微服务、GraphQL、tRPC。
 
 ## 2. 技术栈
 
@@ -17,6 +18,8 @@
 - 后端：Hono + Drizzle ORM（pg 驱动）+ Zod
 - 数据库：PostgreSQL 18，`timestamptz` 存储，API 返回 Unix 毫秒
 - 前端：Vite + React 18 + React Router + TanStack Query + Ant Design 5 + ECharts 6（柱图按需）
+- 认证：Casdoor OIDC 统一身份；Better Auth 只负责会话；应用不提供本地账号、本地密码或管理员预置
+- 角色：Casdoor `roles` claim 映射本地 `admin` / `user`；命中 `CASDOOR_ADMIN_ROLE`（默认 `pdca_admin`）即管理员，同时有普通角色也取管理员；每次登录同步
 - 测试：Vitest（单元与集成）、Playwright（e2e）
 - 开发运行：tsx
 
@@ -25,23 +28,23 @@
 Schema 边界：
 
 - `auth`：Better Auth 身份核心（user / session / account / verification）
-- `tenancy`：空间边界（organization / member），不启用 organization 插件，由领域代码直读
-- `app`：业务（items / logs / reviews / actions / admin_audit_events）；前四张表带 `tenant_id`，指向 `tenancy.organization.id`，删除规则 `RESTRICT`；审计表无 `tenant_id`，仅平台管理员读写
+- `app.projects` / `app.project_members`：项目与成员，由 `pdca_auth` 访问
+- `app` 业务表（items / logs / reviews / actions）都带 `project_id`，指向 `app.projects.id`，删除规则 `RESTRICT`；`app.admin_audit` 记录平台支持操作
 
-`reviews` 关键字段：`achieved`、`evidence`（达成时的实际结果）、`gap`、`reason`、`nextAction`、`outcome`。
+`reviews` 关键字段：`achieved`、`evidence`（两种结果都必须填写的实际结果）、`nextAction`；历史库仍有旧的 `gap/reason/outcome` 列，但新流程不再写入或展示。
+
+操作者归属：`logs/reviews/actions` 都有 `created_by`；`logs/actions` 另有 `updated_by`，写入时默认取 `app.user_id`，API 返回 `Actor { id, name, email }`；迁移前历史记录回填为项目 owner。
 
 数据库角色：
 
 - `pdca`：owner，仅迁移与运维
 - `pdca_app`：应用连接，受 RLS 约束
-- `pdca_auth`：BYPASSRLS，仅 `auth.ts` 使用
+- `pdca_auth`：BYPASSRLS，仅身份、项目成员解析与项目服务使用
 
 隔离规则：
 
-- 业务表全部启用 RLS，策略为 `tenant_id = app.tenant_id` 或显式管理员标记
-- `app.admin_audit_events` 无 `tenant_id`，只允许 `app.is_platform_admin=on` 读写
-- 每个请求在事务里设置 `app.tenant_id`；普通请求的管理员标记固定关闭
-- 平台管理员只在账号维护路径（删除计数/清理、审计写入与读取）使用提权，不返回业务内容
+- 业务表全部启用 RLS，策略为 `project_id = app.project_id`；项目/成员表由服务层校验后经 `pdca_auth` 访问
+- 每个请求在事务里设置 `app.project_id` 和 `app.user_id`；没有项目上下文时默认看不到任何业务行
 - 迁移账本在 `app._migrations`，SQL 手写，文件名与 `meta/_journal.json` 必须一致
 
 ## 4. 状态机
@@ -52,16 +55,15 @@ Schema 边界：
 
 - `plan -> doing`：开始执行
 - `doing -> done`：检查达成
-- `doing -> doing`：未达成且选择 `continue`，更新截止时间
-- `doing -> 归档`：归档；未达成选择 `abandon` 或 `carryOver` 时同样归档
+- `doing -> doing`：未达成只记录检查，事项保持执行中
+- `doing -> 归档`：通过详情页“更多 → 归档”手动归档
 
 规则：
 
 - 只有 `doing` 可提交检查；`plan`、`done`、归档事项一律拒绝
-- 达成必须提供 `evidence`（非空，≤2000 字），事项转 `done`；可选 `nextAction` 沉淀为改进项
-- 未达成必须提供 `gap` 或 `reason` 至少一项，并选择 `continue` / `carryOver` / `abandon`
-- `continue` 必须给未来 `dueAt`；`carryOver` 必须给 1–5 条下一轮事项，原事项归档
-- `nextAction` 非空时同时生成一条改进项
+- 两种结果都必须提供 `evidence`（非空，≤2000 字）
+- 达成时事项转 `done`；未达成时保持 `doing`，可继续执行并再次检查
+- `nextAction` 非空时生成一条改进项，不强制拆下一轮事项
 - `done` 是终态，不可编辑、不可归档；归档可恢复，恢复后回到归档前状态
 - 所有禁止动作在 service 层抛错，路由不重复判断；Zod 负责入参形状
 
@@ -69,7 +71,11 @@ Schema 边界：
 
 统一前缀 `/api`。错误响应 `{ "error": { "code", "message" } }`。
 
-认证：`/api/auth/*` 由 Better Auth 处理；业务接口无会话一律 401。会话闲置 12 小时过期，活跃期间自动续期（最多每小时一次）。
+认证：`/api/auth/*` 由 Better Auth 处理（Casdoor OIDC 登录、会话、登出）；应用不提供本地登录或 auth-mode 切换。业务接口无会话一律 401。会话闲置 12 小时过期，活跃期间自动续期（最多每小时一次）。
+
+项目：`GET/POST /api/projects`；`GET/PATCH /api/projects/:id`；`POST /api/projects/:id/members`；`DELETE /api/projects/:id/members/:memberId`。业务接口必须带 `X-Project-Id`（单项目时可省略），服务端校验成员关系后设置项目上下文。
+
+平台管理：`GET /api/admin/{overview,users,projects,audit}`；`POST /api/admin/projects/:id/{archive,restore,transfer}`。仅 `role=admin` 可访问，只回元数据并写 `app.admin_audit`，不进入业务表。
 
 事项：
 
@@ -97,45 +103,44 @@ Schema 边界：
 
 - `GET /api/export`
 - `GET /api/health`：免登录，执行 `select current_database()` 后返回 `{ status, time, database }`；数据库异常返回非 200
-- 管理员接口：查看账号、创建账号（自动开通个人空间）、禁用/启用、重置密码、删除（计数与清理）
-- `GET /api/admin/audit?limit=30`：平台管理员审计日志；创建/禁用/启用/重置/撤销会话走 Better Auth 端点后自动补记
 
 ## 6. 前端
 
 路由：
 
+- 侧栏顶部项目切换器 + 项目设置（改名、私有/共享、成员邀请/移除）；移动端在顶栏左侧显示紧凑切换器；首次登录自动创建一个私有项目
 - `/today` 今日总览（默认首页）：逾期 / 待检查 / 未排期 / 今日到期 / 执行中，同一事项只出现一次；桌面页面头部右侧（今日 / 全部 / 改进 / 周回顾）或移动端底部中央 + 新建（桌面快捷键 N），快速新建默认只填标题
 - `/items` 唯一事项列表，`?stage=plan|doing|check|done|archived` 阶段筛选；`/items/:id` 详情（四段循环，可编辑/改期）
-- `/act` 改进池（跨任务外环）；`/weekly` 本周回顾；`/admin/users` 账号管理
+- `/act` 改进池（跨任务外环）；`/weekly` 本周回顾；`/admin` 仅平台管理员可见，其他账号重定向到今日
 - `/plan`、`/do`、`/check` 重定向到 `/items` 对应透镜；`/actions` 重定向到 `/act`
 
-组件：`PageHeader`、`MobileTabs`、`WheelMark`、`ItemForm`、`ItemEditDialog`、`QuickAddDialog`、`ItemPeek`、`LogForm`、`LogList`、`ReviewForm`、`AdminAuditPanel`、`AdminUserDialogs`。
+组件：`PageHeader`、`MobileTabs`、`WheelMark`、`ProjectSwitcher`、`ProjectDialog`、`ItemForm`、`ItemEditDialog`、`QuickAddDialog`、`LogForm`、`LogList`、`ItemLogPanel`、`ActorLabel`、`ReviewForm`。
 
-视觉：组件外观由 Ant Design token 控制，集中在 `theme.tsx`（主色 indigo `#4b57e0`、fontSize 13、controlHeight 32、圆角 8，暗色由 `prefers-color-scheme` 切换）；`index.css` 只保留布局、表格/抽屉微调与四阶段色；`WheelMark` 四轮环为唯一自绘标志。
+视觉：组件外观由 Ant Design token 控制，集中在 `theme.tsx`（主色 indigo `#4b57e0`、fontSize 13、controlHeight 32、圆角 8，暗色由 `prefers-color-scheme` 切换）；`index.css` 只保留布局、表格微调与四阶段色；`WheelMark` 四轮环为唯一自绘标志。
 
 交互：
 
 - TanStack Query 管请求与缓存失效，失效范围集中在 `lib/cache.ts`
-- 检查表单：选达成显示“实际结果”；选未达成显示偏差/原因/去向
-- 任务中心：P·D·C 不再是独立页面，而是事项列表的阶段筛选；详情页按 P 预期 / D 记录 / C 检查 / A 改进四段展开，顶部循环进度条定位当前步
-- 列表只读：点行打开右侧抽屉（`ItemPeek`）；抽屉内可开始/归档/恢复、记录执行、编辑事项，完整四段循环走“完整详情”
-- 执行记录可填执行时间与用时，执行中可编辑/删除；抽屉与详情页共用同一套表单语义
+- 检查表单：达成/未达成共用“实际结果 + 经验/下一步（可选）+ 提交”模板
+- 任务中心：P·D·C 不再是独立页面，而是事项列表的阶段筛选；详情页左侧是执行记录与新增记录，右侧固定 P 预期 / C 检查 / A 改进，顶部循环进度条定位当前步
+- 列表只读：点行直接打开完整详情；详情页左侧是执行记录卡片（含新增输入），右侧固定 P 预期/C 检查/A 改进卡片，只有执行记录列表滚动
+- 执行记录可填执行时间与用时，执行中可编辑/删除
 - “待检查”筛选与今日页分组共用同一口径（今天到期/已逾期的执行中事项）；周回顾独立在 `/weekly`，可切上一周/下一周
 - 表单错误就近展示；空状态给明确下一步；界面中文
 
 ## 7. 目录
 
     apps/server/src/
-      app.ts auth.ts bootstrap-admin.ts index.ts
+      app.ts auth.ts index.ts
       db/pg/{schema,auth-schema,client,migrate-cli}.ts + migrations/
-      routes/{items,logs,reviews,actions,dashboard,data,admin}.ts
-      services/{item,log,review,action,stage,closure,weekly,week-stats,dashboard,export,user-admin,admin-audit}-service.ts
-      lib/{errors,validation,http,dto,pagination,session,env}.ts
+      routes/{items,logs,reviews,actions,dashboard,data,projects,admin}.ts
+      services/{item,log,review,action,stage,closure,weekly,week-stats,dashboard,export,project,admin}-service.ts
+      lib/{errors,validation,http,dto,pagination,session,env,actors,heartbeat}.ts
       test/{helpers,boundaries,rls}.ts
     apps/web/src/
-      api/{client,auth}.ts
+      api/{client,auth,projects,admin}.ts
       lib/{format,labels,cache,hooks,item-actions,auth}
-      components/  pages/
+      components/  pages/（含 AdminPage）
     packages/shared/src/{types,time,index}.ts
 
 ## 8. 质量门禁
@@ -149,7 +154,7 @@ Schema 边界：
 
 另外：
 
-- `npm run test:e2e`：10 条主链路，需要本机 Chrome 与测试库
+- `npm run test:e2e`：7 条主链路，需要本机 Chrome 与测试库
 - 覆盖率只统计 `apps/server/src/services/**`，不为 UI 追数字
 
 ## 9. 部署与数据
@@ -158,7 +163,7 @@ Schema 边界：
 - 连接串在 `.env.local`：owner、应用、认证三个角色分开
 - 迁移用 `npm run db:migrate`，不在启动时自动跑 DDL
 - 默认监听 `127.0.0.1`；公网必须反向代理 + HTTPS + 访问控制
-- `GET /api/export` 导出当前空间 JSON；全库备份与同步由外部 Flink / DataX 负责，不在应用内实现
+- `GET /api/export` 导出当前项目 JSON；全库备份与同步由外部 Flink / DataX 负责，不在应用内实现
 - 监控优先由 Kuma 主动抓 `/api/health`；仅当 Kuma 抓不到时才配置 `KUMA_PUSH_URL` 推送心跳，发送前先做数据库探活
 - 不提交 `.env.local`
 

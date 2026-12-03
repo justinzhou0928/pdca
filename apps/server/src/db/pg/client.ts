@@ -2,16 +2,16 @@ import pg from "pg";
 import { drizzle, type NodePgDatabase } from "drizzle-orm/node-postgres";
 import * as schema from "./schema.js";
 
-
 const { Pool } = pg;
 
 export type PgDb = NodePgDatabase<typeof schema>;
 export type PgPool = InstanceType<typeof Pool>;
 
-export interface TenantContext {
-  tenantId: string;
+export type ProjectRole = "owner" | "editor" | "viewer";
+export interface ProjectContext {
+  projectId: string;
   userId: string;
-  isPlatformAdmin: boolean;
+  role: ProjectRole;
 }
 
 export function createPgPool(connectionString: string): PgPool {
@@ -25,7 +25,7 @@ export function createPgPool(connectionString: string): PgPool {
     idle_in_transaction_session_timeout: 30_000,
   });
 
-  // 空闲连接报错若无人监听会直接打崩进程。
+  // 空闲连接报错若无人监听会直接打穿进程。
   pool.on("error", (error) => {
     console.error("[pg] 连接池错误", error.message);
   });
@@ -46,9 +46,8 @@ export function getAppPool(): PgPool {
 }
 
 /**
- * 身份与租户边界专用池（pdca_auth，BYPASSRLS）。
- * 只有 Better Auth 与个人租户初始化使用；业务读写一律走 getAppPool，
- * 二者不互相顶替，避免把业务查询带进高权限通道。
+ * 身份、会话与项目成员专用池（pdca_auth，BYPASSRLS）。
+ * 只有 Better Auth、项目解析和项目成员维护使用；业务读写一律走 getAppPool。
  */
 let authPool: PgPool | null = null;
 
@@ -57,7 +56,7 @@ export function getAuthPool(): PgPool {
     const url = process.env.AUTH_DATABASE_URL;
     if (!url) {
       throw new Error(
-        "[pdca] 缺少 AUTH_DATABASE_URL（pdca_auth 连接串，用于 auth 与 tenancy 表）",
+        "[pdca] 缺少 AUTH_DATABASE_URL（pdca_auth 连接串，用于 auth 与项目成员表）",
       );
     }
     authPool = createPgPool(url);
@@ -66,13 +65,13 @@ export function getAuthPool(): PgPool {
 }
 
 /**
- * 每个请求在自己的事务里设置租户上下文。
- * RLS 策略读取 app.tenant_id / app.is_platform_admin，未设置时默认看不到任何行。
+ * 每个业务请求在自己的事务里设置项目上下文。
+ * RLS 策略读取 app.project_id / app.user_id，未设置时默认看不到任何行。
  */
-export async function withTenant<T>(
+export async function withProject<T>(
   pool: PgPool,
-  context: TenantContext,
-  run: (db: PgDb, ctx: TenantContext) => Promise<T>,
+  context: ProjectContext,
+  run: (db: PgDb, ctx: ProjectContext) => Promise<T>,
 ): Promise<T> {
   const client = await pool.connect();
 
@@ -80,10 +79,9 @@ export async function withTenant<T>(
     await client.query("begin");
     await client.query(
       `select
-         set_config('app.tenant_id', $1, true),
-         set_config('app.user_id', $2, true),
-         set_config('app.is_platform_admin', $3, true)`,
-      [context.tenantId, context.userId, context.isPlatformAdmin ? "on" : "off"],
+         set_config('app.project_id', $1, true),
+         set_config('app.user_id', $2, true)`,
+      [context.projectId, context.userId],
     );
 
     const db = drizzle(client, { schema });
@@ -96,13 +94,4 @@ export async function withTenant<T>(
   } finally {
     client.release();
   }
-}
-
-/** 平台管理员的全租户读取；写操作仍应带上具体 tenant_id */
-export function withPlatformAdmin<T>(
-  pool: PgPool,
-  userId: string,
-  run: (db: PgDb) => Promise<T>,
-): Promise<T> {
-  return withTenant(pool, { tenantId: "", userId, isPlatformAdmin: true }, run);
 }

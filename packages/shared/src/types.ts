@@ -5,6 +5,13 @@
 export type ItemStatus = "plan" | "doing" | "done";
 export type Priority = 1 | 2 | 3;
 
+/** 业务记录的操作者快照；已删除账号的历史记录保留为空。 */
+export interface Actor {
+  id: string;
+  name: string;
+  email: string;
+}
+
 /** Plan：事项本身 */
 export interface Item {
   id: number;
@@ -20,34 +27,25 @@ export interface Item {
   carriedFromItemId: number | null;
 }
 
-export interface CarryOverTask {
-  title: string;
-  goal?: string | null;
-  priority?: Priority;
-}
-
 /** Do：执行流水 */
 export interface Log {
   id: number;
   itemId: number;
   content: string;
   minutes: number | null;
+  createdBy: Actor | null;
+  updatedBy: Actor | null;
   createdAt: number;
 }
-
-export type ReviewOutcome = "carryOver" | "continue" | "abandon";
 
 /** Check：检查记录 */
 export interface Review {
   id: number;
   itemId: number;
   achieved: boolean;
-  /** 实际结果或证据，仅达成时填写 */
   evidence: string | null;
-  gap: string | null;
-  reason: string | null;
   nextAction: string | null;
-  outcome: ReviewOutcome | null;
+  createdBy: Actor | null;
   createdAt: number;
 }
 
@@ -57,6 +55,8 @@ export interface Action {
   reviewId: number;
   content: string;
   convertedToItemId: number | null;
+  createdBy: Actor | null;
+  updatedBy: Actor | null;
   createdAt: number;
 }
 
@@ -194,32 +194,17 @@ export interface CreateLogInput {
   createdAt?: number;
 }
 
-export interface SubmitReviewAchievedInput {
-  achieved: true;
-  /** Check 的核心：实际结果，不能只写“已完成”。 */
+export interface SubmitReviewInput {
+  achieved: boolean;
+  /** Check 的核心：实际结果，达成和未达成都要填写。 */
   evidence: string;
-  gap?: string | null;
-  reason?: string | null;
   nextAction?: string | null;
 }
-
-export interface SubmitReviewUnmetInput {
-  achieved: false;
-  gap?: string | null;
-  reason?: string | null;
-  nextAction?: string | null;
-  outcome: ReviewOutcome;
-  dueAt?: number;
-  tasks?: CarryOverTask[];
-}
-
-export type SubmitReviewInput = SubmitReviewAchievedInput | SubmitReviewUnmetInput;
 
 export interface SubmitReviewResult {
   review: Review;
   item: Item;
   action: Action | null;
-  carriedItems: Item[];
 }
 
 export interface ApiErrorPayload {

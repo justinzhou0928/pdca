@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Navigate, Route, Routes, Link, useLocation, useNavigate } from "react-router-dom";
-import { Layout, Menu, Breadcrumb, Button, Tooltip, theme } from "antd";
+import { Layout, Menu, Breadcrumb, Button, Tooltip, theme, Empty, Spin } from "antd";
 import type { MenuProps } from "antd";
 import {
   BarChartOutlined,
@@ -9,14 +9,19 @@ import {
   ExperimentOutlined,
   MenuFoldOutlined,
   MenuUnfoldOutlined,
-  TeamOutlined,
+  PlusOutlined,
+  SafetyCertificateOutlined,
   UnorderedListOutlined,
 } from "@ant-design/icons";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import dayjs from "dayjs";
 import isoWeek from "dayjs/plugin/isoWeek.js";
 import { api, downloadExport } from "./api/client";
+import { setCurrentProjectId } from "./api/client";
+import { projectsApi, type ProjectSummary } from "./api/projects";
 import { MobileTabs } from "./components/MobileTabs";
+import { ProjectDialog } from "./components/ProjectDialog";
+import { ProjectSwitcher } from "./components/ProjectSwitcher";
 import { QuickAddDialog } from "./components/QuickAddDialog";
 import { WheelMark } from "./components/WheelMark";
 import { TodayPage } from "./pages/TodayPage";
@@ -24,14 +29,14 @@ import { ItemsPage } from "./pages/ItemsPage";
 import { ItemDetailPage } from "./pages/ItemDetailPage";
 import { WeeklyPage } from "./pages/WeeklyPage";
 import { ActionsPage } from "./pages/ActionsPage";
-import { AdminUsersPage } from "./pages/AdminUsersPage";
 import { LoginPage } from "./pages/LoginPage";
+import { AdminPage } from "./pages/AdminPage";
+import { WEEKDAYS, getPageTitle } from "./lib/format";
 import { useAuth } from "./lib/auth";
 
 dayjs.extend(isoWeek);
 
 const { Sider, Header, Content } = Layout;
-const WEEKDAYS = ["周日", "周一", "周二", "周三", "周四", "周五", "周六"];
 const COLLAPSE_KEY = "pdca.nav.collapsed";
 
 function UserMenu() {
@@ -52,12 +57,56 @@ function UserMenu() {
 
 function Shell() {
   const { user } = useAuth();
+  const queryClient = useQueryClient();
   const location = useLocation();
   const navigate = useNavigate();
   const [quickOpen, setQuickOpen] = useState(false);
   const [collapsed, setCollapsed] = useState(() => localStorage.getItem(COLLAPSE_KEY) === "1");
-  const stages = useQuery({ queryKey: ["dashboard", "stages"], queryFn: api.stages, enabled: !!user });
+  const [currentProject, setCurrentProject] = useState<ProjectSummary | null>(null);
+  const [projectDialogOpen, setProjectDialogOpen] = useState(false);
+  const [dialogProject, setDialogProject] = useState<ProjectSummary | null>(null);
+  const stages = useQuery({
+    queryKey: ["dashboard", "stages", currentProject?.id],
+    queryFn: api.stages,
+    enabled: !!user && !!currentProject,
+  });
+  const projects = useQuery({ queryKey: ["projects"], queryFn: projectsApi.list, enabled: !!user });
   const { token } = theme.useToken();
+
+  useEffect(() => {
+    const list = projects.data;
+    if (!list) return;
+    setCurrentProject((previous) => {
+      const saved = localStorage.getItem("pdca.project.id");
+      const next = previous
+        ? list.find((item) => item.id === previous.id) ?? null
+        : list.find((item) => item.id === saved) ?? list[0] ?? null;
+      return next;
+    });
+  }, [projects.data]);
+
+  setCurrentProjectId(currentProject?.id ?? null);
+
+  function switchProject(projectId: string): void {
+    const next = projects.data?.find((item) => item.id === projectId) ?? null;
+    setCurrentProject(next);
+    setCurrentProjectId(next?.id ?? null);
+    if (next) localStorage.setItem("pdca.project.id", next.id);
+    void queryClient.invalidateQueries();
+  }
+
+  function openProjectDialog(project: ProjectSummary | null): void {
+    setDialogProject(project);
+    setProjectDialogOpen(true);
+  }
+
+  async function handleProjectChanged(project: ProjectSummary): Promise<void> {
+    await projects.refetch();
+    setCurrentProject(project);
+    localStorage.setItem("pdca.project.id", project.id);
+    setCurrentProjectId(project.id);
+    void queryClient.invalidateQueries();
+  }
 
   useEffect(() => {
     function onKeyDown(event: KeyboardEvent): void {
@@ -80,8 +129,8 @@ function Shell() {
       : location.pathname.startsWith("/weekly")
         ? "/weekly"
         : location.pathname.startsWith("/admin")
-          ? "/admin/users"
-          : "/today";
+          ? "/admin"
+        : "/today";
 
   async function handleExport(): Promise<void> {
     await downloadExport();
@@ -151,17 +200,23 @@ function Shell() {
           label: "导出数据",
           onClick: () => void handleExport(),
         },
-        ...(user?.role === "admin"
-          ? [
-              {
-                key: "/admin/users",
-                icon: <TeamOutlined />,
-                label: <Link to="/admin/users">账号管理</Link>,
-              },
-            ]
-          : []),
       ],
     },
+    ...(user?.role === "admin"
+      ? [
+          {
+            type: "group" as const,
+            label: "平台",
+            children: [
+              {
+                key: "/admin",
+                icon: <SafetyCertificateOutlined />,
+                label: <Link to="/admin">平台管理</Link>,
+              },
+            ],
+          },
+        ]
+      : []),
   ];
 
   const activeKey = selectedKey;
@@ -189,10 +244,19 @@ function Shell() {
             {!collapsed && (
               <span className="sider-brand__text">
                 <strong>PDCA</strong>
-                <small>个人工作台</small>
+                <small>项目工作台</small>
               </span>
             )}
           </Link>
+
+          <ProjectSwitcher
+            projects={projects.data ?? []}
+            current={currentProject}
+            collapsed={collapsed}
+            onSwitch={switchProject}
+            onNew={() => openProjectDialog(null)}
+            onSettings={() => currentProject && openProjectDialog(currentProject)}
+          />
 
           <Menu
             className="nav"
@@ -222,7 +286,7 @@ function Shell() {
                 {!collapsed && <span>收起侧栏</span>}
               </Button>
             </Tooltip>
-            {!collapsed && <p className="sider-note">所有数据仅自己可见</p>}
+            {!collapsed && <p className="sider-note">项目数据按成员可见</p>}
           </div>
         </div>
       </Sider>
@@ -244,6 +308,16 @@ function Shell() {
                 { title: getPageTitle(location.pathname) },
               ]}
             />
+            <div className="header-project-switch">
+              <ProjectSwitcher
+                compact
+                projects={projects.data ?? []}
+                current={currentProject}
+                onSwitch={switchProject}
+                onNew={() => openProjectDialog(null)}
+                onSettings={() => currentProject && openProjectDialog(currentProject)}
+              />
+            </div>
           </div>
           <div className="app-header__meta">
             <span className="app-header__week">
@@ -255,6 +329,15 @@ function Shell() {
 
         <Content className="app-content">
           <div className="app-content__inner">
+            {projects.isLoading ? (
+              <Spin style={{ display: "block", margin: "80px auto" }} />
+            ) : !currentProject && !location.pathname.startsWith("/admin") ? (
+              <Empty description="还没有项目，先创建一个">
+                <Button type="primary" icon={<PlusOutlined />} onClick={() => openProjectDialog(null)}>
+                  新建项目
+                </Button>
+              </Empty>
+            ) : (
             <Routes>
               <Route path="/" element={<Navigate to="/today" replace />} />
               <Route path="/today" element={<TodayPage onQuickAdd={() => setQuickOpen(true)} />} />
@@ -262,30 +345,32 @@ function Shell() {
               <Route path="/items/:id" element={<ItemDetailPage />} />
               <Route path="/act" element={<ActionsPage onQuickAdd={() => setQuickOpen(true)} />} />
               <Route path="/weekly" element={<WeeklyPage onQuickAdd={() => setQuickOpen(true)} />} />
-              <Route path="/admin/users" element={<AdminUsersPage />} />
+              <Route
+                path="/admin"
+                element={user?.role === "admin" ? <AdminPage /> : <Navigate to="/today" replace />}
+              />
+              <Route path="/admin/*" element={<Navigate to="/today" replace />} />
               <Route path="/plan" element={<Navigate to="/items?stage=plan" replace />} />
               <Route path="/do" element={<Navigate to="/items?stage=doing" replace />} />
               <Route path="/check" element={<Navigate to="/items?stage=check" replace />} />
               <Route path="/actions" element={<Navigate to="/act" replace />} />
               <Route path="*" element={<Navigate to="/" replace />} />
             </Routes>
+            )}
           </div>
         </Content>
       </Layout>
 
       <MobileTabs onQuickAdd={() => setQuickOpen(true)} />
       {quickOpen && <QuickAddDialog onClose={() => setQuickOpen(false)} />}
+      <ProjectDialog
+        open={projectDialogOpen}
+        project={dialogProject}
+        onClose={() => setProjectDialogOpen(false)}
+        onChanged={(project) => void handleProjectChanged(project)}
+      />
     </Layout>
   );
-}
-
-function getPageTitle(pathname: string): string {
-  if (pathname.startsWith("/admin")) return "账号管理";
-  if (pathname.startsWith("/weekly")) return "周回顾";
-  if (pathname.startsWith("/act")) return "改进项";
-  if (pathname.startsWith("/items/")) return "事项详情";
-  if (pathname.startsWith("/items")) return "全部事项";
-  return "今日总览";
 }
 
 export default function App() {

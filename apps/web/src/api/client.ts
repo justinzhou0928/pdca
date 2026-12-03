@@ -46,9 +46,17 @@ export class ApiError extends Error {
   }
 }
 
+let currentProjectId: string | null = null;
+
+/** 由项目切换器设置；业务请求统一带项目上下文。 */
+export function setCurrentProjectId(projectId: string | null): void {
+  currentProjectId = projectId;
+}
+
 async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   const headers = new Headers(init.headers);
   if (init.body !== undefined) headers.set("Content-Type", "application/json");
+  if (currentProjectId) headers.set("X-Project-Id", currentProjectId);
 
   const response = await fetch(`/api${path}`, { ...init, headers });
   const payload: unknown = await response.json().catch(() => null);

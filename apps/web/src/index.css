@@ -134,6 +134,71 @@ a {
   color: var(--ui-text-3);
 }
 
+.project-switcher-wrap {
+  padding: 0 6px 12px;
+}
+
+.project-switcher-wrap--compact {
+  padding: 0;
+}
+
+.project-switcher {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  height: 34px;
+  padding: 0 10px;
+  border: 1px solid var(--ui-border);
+  border-radius: 8px;
+  background: var(--ui-fill);
+  text-align: left;
+}
+
+.project-switcher:hover {
+  border-color: var(--ui-primary);
+  background: var(--ui-primary-soft);
+}
+
+.project-switcher__label {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.project-switcher__arrow {
+  flex: none;
+  font-size: 10px;
+  color: var(--ui-text-3);
+}
+
+.project-switcher--compact {
+  width: 148px;
+  height: 28px;
+  padding: 0 8px;
+  border: none;
+  background: transparent;
+}
+
+.project-switcher--compact .project-switcher__label {
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.project-option {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.header-project-switch {
+  display: none;
+}
+
 .app-sider .ant-menu-group-title {
   font-size: 10px;
   letter-spacing: 0.08em;
@@ -455,15 +520,108 @@ a {
   padding: 12px 0;
 }
 
-/* 详情页 */
+/* 详情页：左侧固定卡片，右侧执行记录独立滚动 */
 
-.cycle-card--on {
-  border-color: var(--ui-primary) !important;
-  box-shadow: 0 0 0 2px var(--ui-primary-soft);
+.item-detail-page {
+  height: calc(100vh - 128px);
+  min-height: 560px;
+}
+
+.detail-layout {
+  display: grid;
+  flex: 1;
+  grid-template-columns: minmax(0, 1.1fr) minmax(360px, 0.9fr);
+  gap: 14px;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.detail-layout__cards {
+  order: 2;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-height: 0;
+  overflow-y: auto;
+  scrollbar-width: none;
+}
+
+.detail-layout__cards::-webkit-scrollbar {
+  display: none;
+}
+
+.detail-card {
+  flex: none;
+}
+
+.detail-card .ant-card-body {
+  padding: 10px 12px;
+}
+
+.detail-logs {
+  order: 1;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.detail-logs .ant-card-body {
+  flex: 1;
+  min-height: 0;
+  padding: 0;
+}
+
+.detail-logs__form {
+  flex: none;
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--ui-border);
+}
+
+.detail-logs__form .log-form .ant-form-item {
+  margin-bottom: 6px;
+}
+
+.detail-logs__scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 8px 16px 12px;
+}
+
+@media (max-height: 860px) {
+  .item-detail-page {
+    height: auto;
+    min-height: 0;
+  }
+
+  .detail-layout {
+    overflow: visible;
+  }
+
+  .detail-layout__cards {
+    overflow: visible;
+  }
+
+  .detail-logs {
+    height: 520px;
+  }
 }
 
 .log-form .ant-form-item {
   margin-bottom: 10px;
+}
+
+.review-result-choice {
+  display: flex !important;
+  width: 100%;
+}
+
+.review-result-choice .ant-radio-button-wrapper {
+  flex: 1;
+  height: 36px;
+  line-height: 34px;
+  text-align: center;
 }
 
 .log-form__foot {
@@ -489,100 +647,6 @@ a {
   }
 }
 
-/* 抽屉 */
-
-.peek-title {
-  display: flex;
-  flex-direction: column;
-}
-
-.peek-drawer .ant-drawer-body {
-  padding: 20px 24px;
-}
-
-.peek-drawer .ant-typography {
-  font-size: 13px;
-}
-
-@media (max-width: 760px) {
-  .peek-drawer .ant-drawer-content-wrapper {
-    width: 100% !important;
-    max-width: 100vw;
-  }
-}
-
-.peek-body {
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
-}
-
-.peek-log-section {
-  padding: 14px 16px;
-  border: 1px solid var(--ui-border);
-  border-radius: 10px;
-  background: var(--ui-fill);
-}
-
-.peek-log-section .peek-log-form .ant-form-item {
-  margin-bottom: 8px;
-}
-
-.peek-label,
-.peek-hint {
-  font-size: 12px;
-}
-
-.peek-log {
-  display: flex;
-  justify-content: space-between;
-  gap: 12px;
-  align-items: flex-start;
-}
-
-.peek-log__body {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  min-width: 0;
-}
-
-.peek-log__body span {
-  font-size: 14px;
-  line-height: 1.65;
-  color: var(--ui-text);
-}
-
-.peek-log em {
-  flex: none;
-  font-size: 12px;
-  font-style: normal;
-  color: var(--ui-text-3);
-}
-
-.peek-log-form .ant-form-item {
-  margin-bottom: 8px;
-}
-
-.peek-foot {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
-
-.peek-foot__gap {
-  flex: 1;
-}
-
-.peek-timeline {
-  margin-top: 12px;
-  padding-top: 4px;
-}
-
-.peek-timeline .ant-timeline-item {
-  padding-bottom: 18px;
-}
-
 .log-list .ant-list-item-meta-description {
   font-size: 14px;
   line-height: 1.65;
@@ -599,6 +663,14 @@ a {
     display: none !important;
   }
 
+  .header-project-switch {
+    display: block;
+  }
+
+  .app-header__crumb .ant-breadcrumb {
+    display: none;
+  }
+
   .app-header {
     padding-inline: 14px !important;
   }
@@ -609,6 +681,26 @@ a {
 
   .app-content {
     padding: 14px 14px 84px;
+  }
+
+  .item-detail-page {
+    height: auto;
+    min-height: 0;
+  }
+
+  .detail-layout {
+    grid-template-columns: 1fr;
+    overflow: visible;
+  }
+
+  .detail-layout__cards {
+    order: 1;
+    overflow: visible;
+  }
+
+  .detail-logs {
+    order: 2;
+    height: 420px;
   }
 
   .mobile-tabs {
@@ -647,3 +739,14 @@ a {
     cursor: pointer;
   }
 }
+
+/* 平台管理 */
+
+.admin-page {
+  max-width: 1180px;
+}
+
+.admin-page .ant-statistic-content {
+  font-size: 22px;
+}
+

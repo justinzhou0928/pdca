@@ -1,38 +1,47 @@
 import { Hono } from "hono";
+import type { PgPool } from "../db/pg/client.js";
 import type { AppEnv } from "../lib/http.js";
-import { forbidden } from "../lib/errors.js";
-import { deleteUser, previewUserDeletion } from "../services/user-admin-service.js";
-import { listAdminAuditAsPlatformAdmin } from "../services/admin-audit-service.js";
+import { zodHook } from "../lib/http.js";
+import { transferProjectOwnerSchema } from "../lib/validation.js";
+import { zValidator } from "@hono/zod-validator";
+import {
+  adminAuditLog,
+  adminOverview,
+  adminProjects,
+  adminUsers,
+  setProjectArchived,
+  transferProjectOwner,
+} from "../services/admin-service.js";
 
-function requireAdmin(c: { var: { pdca: { user: { role: string | null } } } }): void {
-  if (c.var.pdca.user.role !== "admin") {
-    throw forbidden("FORBIDDEN", "需要平台管理员权限");
-  }
-}
-
-export function adminRoutes(): Hono<AppEnv> {
+export function adminRoutes(pool: PgPool): Hono<AppEnv> {
   const router = new Hono<AppEnv>();
 
-  router.get("/users/:id/deletion-preview", async (c) => {
-    requireAdmin(c);
-    const { pool, user } = c.var.pdca;
-    return c.json(await previewUserDeletion(pool, user.id, c.req.param("id")));
+  router.get("/overview", async (c) => c.json(await adminOverview(pool, c.var.user)));
+  router.get("/users", async (c) => c.json(await adminUsers(pool, c.var.user)));
+  router.get("/projects", async (c) => c.json(await adminProjects(pool, c.var.user)));
+  router.get("/audit", async (c) => c.json(await adminAuditLog(pool, c.var.user)));
+
+  router.post("/projects/:id/archive", async (c) => {
+    return c.json(await setProjectArchived(pool, c.var.user, c.req.param("id")!, true));
   });
 
-  router.delete("/users/:id", async (c) => {
-    requireAdmin(c);
-    const { pool, user } = c.var.pdca;
-    const force = c.req.query("force") === "true";
-    return c.json(await deleteUser(pool, user.id, c.req.param("id"), force, user.email));
+  router.post("/projects/:id/restore", async (c) => {
+    return c.json(await setProjectArchived(pool, c.var.user, c.req.param("id")!, false));
   });
 
-  router.get("/audit", async (c) => {
-    requireAdmin(c);
-    const { pool, user } = c.var.pdca;
-    const raw = Number(c.req.query("limit") ?? "50");
-    const limit = Number.isInteger(raw) ? raw : 50;
-    return c.json({ events: await listAdminAuditAsPlatformAdmin(pool, user.id, limit) });
-  });
+  router.post(
+    "/projects/:id/transfer",
+    zValidator("json", transferProjectOwnerSchema, zodHook),
+    async (c) =>
+      c.json(
+        await transferProjectOwner(
+          pool,
+          c.var.user,
+          c.req.param("id")!,
+          c.req.valid("json").email,
+        ),
+      ),
+  );
 
   return router;
 }

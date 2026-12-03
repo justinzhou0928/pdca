@@ -75,7 +75,7 @@ try {
     process.exit(1);
   }
   if (!authRoleRow.rolbypassrls) {
-    console.error("[db] 拒绝继续：pdca_auth 必须带 BYPASSRLS，否则 Better Auth 无法读取租户表。");
+    console.error("[db] 拒绝继续：pdca_auth 必须带 BYPASSRLS，否则 Better Auth 无法读取身份与项目成员表。");
     process.exit(1);
   }
 
@@ -89,7 +89,6 @@ try {
 
   await pool.query(`
     create schema if not exists app;
-    create schema if not exists tenancy;
     create schema if not exists auth;
     grant usage on schema public to pdca_app;
     grant select, insert, update, delete on all tables in schema public to pdca_app;
@@ -97,15 +96,14 @@ try {
     alter default privileges in schema public grant select, insert, update, delete on tables to pdca_app;
     alter default privileges in schema public grant usage, select, update on sequences to pdca_app;
     grant usage on schema app to pdca_app;
+    grant usage on schema app to pdca_auth;
+    grant select, insert, update, delete on all tables in schema app to pdca_auth;
+    grant usage, select, update on all sequences in schema app to pdca_auth;
+    alter default privileges in schema app grant select, insert, update, delete on tables to pdca_auth;
     grant select, insert, update, delete on all tables in schema app to pdca_app;
     grant usage, select, update on all sequences in schema app to pdca_app;
     alter default privileges in schema app grant select, insert, update, delete on tables to pdca_app;
     alter default privileges in schema app grant usage, select, update on sequences to pdca_app;
-    grant usage on schema tenancy to pdca_app;
-    grant select, insert, update, delete on all tables in schema tenancy to pdca_app;
-    grant usage, select, update on all sequences in schema tenancy to pdca_app;
-    alter default privileges in schema tenancy grant select, insert, update, delete on tables to pdca_app;
-    alter default privileges in schema tenancy grant usage, select, update on sequences to pdca_app;
     /* ---------- pdca_app：业务全量 + 身份最小面 ---------- */
     grant usage on schema auth to pdca_app;
     revoke all on all tables in schema auth from pdca_app;
@@ -113,17 +111,12 @@ try {
     alter default privileges in schema auth revoke usage, select, update on sequences from pdca_app;
     grant select, update, delete on auth."user" to pdca_app;
 
-    /* ---------- pdca_auth：身份与租户边界专用，BYPASSRLS ---------- */
+    /* ---------- pdca_auth：身份与项目成员边界专用，BYPASSRLS ---------- */
     grant usage on schema auth to pdca_auth;
     grant select, insert, update, delete on all tables in schema auth to pdca_auth;
     grant usage, select, update on all sequences in schema auth to pdca_auth;
     alter default privileges in schema auth grant select, insert, update, delete on tables to pdca_auth;
     alter default privileges in schema auth grant usage, select, update on sequences to pdca_auth;
-    grant usage on schema tenancy to pdca_auth;
-    grant select, insert, update, delete on all tables in schema tenancy to pdca_auth;
-    grant usage, select, update on all sequences in schema tenancy to pdca_auth;
-    alter default privileges in schema tenancy grant select, insert, update, delete on tables to pdca_auth;
-    alter default privileges in schema tenancy grant usage, select, update on sequences to pdca_auth;
   `);
   console.log(`[db] pdca_app / pdca_auth 权限已授予（${dbName}）`);
 } finally {

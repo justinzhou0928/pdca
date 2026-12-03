@@ -25,11 +25,10 @@ try {
     throw new Error(`refusing to clean non-test database: ${name}`);
   }
 
-  // tenancy.invitation 已在 0010 迁移删除，不能再列在 truncate 清单里
   await client.query(`
     truncate table
-      app.actions, app.logs, app.reviews, app.items, app.admin_audit_events,
-      tenancy.member, tenancy.organization,
+      app.actions, app.logs, app.reviews, app.items,
+      app.project_members, app.projects,
       auth.session, auth.account, auth.verification, auth.user
     restart identity cascade
   `);

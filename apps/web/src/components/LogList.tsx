@@ -6,6 +6,7 @@ import type { Log } from "@pdca/shared";
 import { ApiError, api } from "../api/client";
 import { invalidateItemViews } from "../lib/cache";
 import { formatTime } from "../lib/format";
+import { ActorLabel } from "./ActorLabel";
 
 type EditValues = { content: string; when: Dayjs; minutes?: number | null };
 
@@ -98,6 +99,7 @@ export function LogList({
               title={
                 <Space size={8}>
                   <Typography.Text type="secondary">{formatTime(log.createdAt)}</Typography.Text>
+                  <ActorLabel actor={log.createdBy} prefix="记录人 " />
                   {log.minutes !== null && <Tag bordered={false}>{log.minutes} 分钟</Tag>}
                 </Space>
               }

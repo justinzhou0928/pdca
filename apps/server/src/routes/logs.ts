@@ -17,7 +17,7 @@ export function registerLogRoutes(router: Hono<AppEnv>): void {
     async (c) =>
       c.json(
         await runIn(c, (db, ctx) =>
-          addLog(db, ctx.tenantId, parseId(c.req.param("id")), c.req.valid("json")),
+          addLog(db, ctx.projectId, parseId(c.req.param("id")), c.req.valid("json")),
         ),
         201,
       ),

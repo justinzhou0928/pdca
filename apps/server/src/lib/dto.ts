@@ -1,11 +1,11 @@
 import type {
   Action,
+  Actor,
   Item,
   ItemStatus,
   Log,
   Priority,
   Review,
-  ReviewOutcome,
 } from "@pdca/shared";
 import type { ActionRow, ItemRow, LogRow, ReviewRow } from "../db/pg/schema.js";
 import { invalidTransition } from "./errors.js";
@@ -50,36 +50,46 @@ export function toItem(row: ItemRow): Item {
   };
 }
 
-export function toLog(row: LogRow): Log {
+export function toLog(
+  row: LogRow,
+  createdBy: Actor | null = null,
+  updatedBy: Actor | null = null,
+): Log {
   return {
     id: row.id,
     itemId: row.itemId,
     content: row.content,
     minutes: row.minutes,
+    createdBy,
+    updatedBy,
     createdAt: row.createdAt.getTime(),
   };
 }
 
-export function toReview(row: ReviewRow): Review {
+export function toReview(row: ReviewRow, createdBy: Actor | null = null): Review {
   return {
     id: row.id,
     itemId: row.itemId,
     achieved: row.achieved,
     evidence: row.evidence,
-    gap: row.gap,
-    reason: row.reason,
     nextAction: row.nextAction,
-    outcome: (row.outcome ?? null) as ReviewOutcome | null,
+    createdBy,
     createdAt: row.createdAt.getTime(),
   };
 }
 
-export function toAction(row: ActionRow): Action {
+export function toAction(
+  row: ActionRow,
+  createdBy: Actor | null = null,
+  updatedBy: Actor | null = null,
+): Action {
   return {
     id: row.id,
     reviewId: row.reviewId,
     content: row.content,
     convertedToItemId: row.convertedToItemId,
+    createdBy,
+    updatedBy,
     createdAt: row.createdAt.getTime(),
   };
 }

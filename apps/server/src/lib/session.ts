@@ -1,11 +1,5 @@
-import { and, eq, like } from "drizzle-orm";
 import { auth } from "../auth.js";
-import {
-  withTenant,
-  type PgPool,
-  type TenantContext,
-} from "../db/pg/client.js";
-import { member, organization } from "../db/pg/auth-schema.js";
+import type { PgPool, ProjectContext, ProjectRole } from "../db/pg/client.js";
 
 export interface SessionUser {
   id: string;
@@ -24,39 +18,61 @@ export async function getSessionUser(headers: Headers): Promise<SessionUser | nu
 
 export interface ResolvedSession {
   user: SessionUser;
-  ctx: TenantContext;
+  ctx: ProjectContext;
+}
+
+interface MembershipRow {
+  id: string;
+  owner_id: string;
+  role: string | null;
+}
+
+function toContext(row: MembershipRow, userId: string): ProjectContext {
+  const role: ProjectRole =
+    row.owner_id === userId
+      ? "owner"
+      : row.role === "editor" || row.role === "viewer"
+        ? row.role
+        : "viewer";
+  return { projectId: row.id, userId, role };
 }
 
 /**
- * 解析当前用户所属租户（阶段 1：个人租户）。
- * 用 Better Auth organization 的 member / organization 表解析个人空间，
- * 查询条件锁定为会话用户本人。
+ * 解析当前请求的项目。显式传 projectId 时校验成员关系；
+ * 未传时仅在用户恰好只有一个项目时自动选中，避免多项目误写。
  */
-export async function resolveSession(
-  pool: PgPool,
+export async function resolveProject(
+  membershipPool: PgPool,
   user: SessionUser,
+  projectId?: string | null,
 ): Promise<ResolvedSession | null> {
-  const membership = await withTenant(
-    pool,
-    { tenantId: "", userId: user.id, isPlatformAdmin: false },
-    async (db) => {
-      const rows = await db
-        .select({ tenantId: organization.id })
-        .from(member)
-        .innerJoin(organization, eq(member.organizationId, organization.id))
-        .where(
-          and(eq(member.userId, user.id), like(organization.slug, "personal-%")),
-        )
-        .limit(1);
-      return rows[0]?.tenantId ?? null;
-    },
+  if (projectId) {
+    const result = await membershipPool.query<MembershipRow>(
+      `select p.id, p.owner_id, pm.role
+         from app.projects p
+         left join app.project_members pm
+           on pm.project_id = p.id and pm.user_id = $2
+        where p.id = $1
+          and p.archived_at is null
+          and (p.owner_id = $2 or (p.visibility = 'shared' and pm.user_id is not null))
+        limit 1`,
+      [projectId, user.id],
+    );
+    const row = result.rows[0];
+    return row ? { user, ctx: toContext(row, user.id) } : null;
+  }
+
+  const result = await membershipPool.query<MembershipRow>(
+    `select p.id, p.owner_id, pm.role
+       from app.projects p
+       left join app.project_members pm
+         on pm.project_id = p.id and pm.user_id = $1
+      where p.archived_at is null
+        and (p.owner_id = $1 or (p.visibility = 'shared' and pm.user_id is not null))
+      order by p.created_at
+      limit 2`,
+    [user.id],
   );
-
-  if (!membership) return null;
-
-  return {
-    user,
-    // 业务请求永远只带自己的租户上下文；跨租户读取只允许在账号维护的显式提权路径里发生。
-    ctx: { tenantId: membership, userId: user.id, isPlatformAdmin: false },
-  };
+  if (result.rows.length !== 1) return null;
+  return { user, ctx: toContext(result.rows[0]!, user.id) };
 }

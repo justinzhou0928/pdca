@@ -3,10 +3,12 @@ import { Link } from "react-router-dom";
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Alert, Button, Card, Empty, Flex, Table, Tabs, Tag, Typography } from "antd";
 import type { ColumnsType } from "antd/es/table";
+import type { Actor } from "@pdca/shared";
 import { ApiError, api } from "../api/client";
 import { formatTime } from "../lib/format";
 import { invalidateActionViews } from "../lib/cache";
 import { PageHeader } from "../components/PageHeader";
+import { ActorLabel } from "../components/ActorLabel";
 
 type Tab = "open" | "converted";
 type ActionRow = {
@@ -16,6 +18,7 @@ type ActionRow = {
   itemTitle: string;
   createdAt: number;
   convertedToItemId: number | null;
+  createdBy: Actor | null;
 };
 
 export function ActionsPage({ onQuickAdd }: { onQuickAdd: () => void }) {
@@ -67,6 +70,11 @@ export function ActionsPage({ onQuickAdd }: { onQuickAdd: () => void }) {
       render: (_, action) => <Link to={`/items/${action.itemId}`}>{action.itemTitle}</Link>,
     },
     {
+      title: "记录人",
+      width: 110,
+      render: (_, action) => <ActorLabel actor={action.createdBy} />,
+    },
+    {
       title: "记录时间",
       width: 130,
       render: (_, action) => (
@@ -116,7 +124,6 @@ export function ActionsPage({ onQuickAdd }: { onQuickAdd: () => void }) {
     <Flex vertical gap={14}>
       <PageHeader
         title="改进项"
-        note="检查里写下的“经验 / 下一步”会沉淀在这里；转成事项后回到计划，循环才算闭上。"
         onQuickAdd={onQuickAdd}
       />
 

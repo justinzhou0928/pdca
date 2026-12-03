@@ -1,7 +1,8 @@
-import { and, asc, eq } from "drizzle-orm";
+import { and, asc, eq, sql, type SQL } from "drizzle-orm";
 import type { Log } from "@pdca/shared";
 import type { PgDb } from "../db/pg/client.js";
 import { items, logs, type ItemRow } from "../db/pg/schema.js";
+import { actorOf, loadActors } from "../lib/actors.js";
 import { toLog } from "../lib/dto.js";
 import { badRequest, conflict, invalidTransition, notFound } from "../lib/errors.js";
 import type { CreateLogBody, UpdateLogBody } from "../lib/validation.js";
@@ -32,7 +33,7 @@ function assertEditable(row: ItemRow, action: string): void {
 
 export async function addLog(
   db: PgDb,
-  tenantId: string,
+  projectId: string,
   itemId: number,
   input: CreateLogBody,
 ): Promise<Log> {
@@ -46,7 +47,7 @@ export async function addLog(
   const rows = await db
     .insert(logs)
     .values({
-      tenantId,
+      projectId,
       itemId,
       content: input.content,
       minutes: input.minutes ?? null,
@@ -56,7 +57,8 @@ export async function addLog(
 
   const row = rows[0];
   if (!row) throw notFound("执行记录创建失败");
-  return toLog(row);
+  const actors = await loadActors(db, [row.createdBy, row.updatedBy]);
+  return toLog(row, actorOf(actors, row.createdBy), actorOf(actors, row.updatedBy));
 }
 
 export async function updateLog(
@@ -79,10 +81,16 @@ export async function updateLog(
     .limit(1);
   if (!existing[0]) throw notFound("执行记录不存在");
 
-  const patch: Partial<typeof logs.$inferInsert> = {};
+  const patch: {
+    content?: string;
+    minutes?: number | null;
+    createdAt?: Date;
+    updatedBy?: SQL;
+  } = {};
   if (input.content !== undefined) patch.content = input.content;
   if (input.minutes !== undefined) patch.minutes = input.minutes;
   if (input.createdAt !== undefined) patch.createdAt = new Date(input.createdAt);
+  patch.updatedBy = sql`nullif(current_setting('app.user_id', true), '')`;
 
   const rows = await db
     .update(logs)
@@ -91,7 +99,8 @@ export async function updateLog(
     .returning();
   const row = rows[0];
   if (!row) throw notFound("执行记录不存在");
-  return toLog(row);
+  const actors = await loadActors(db, [row.createdBy, row.updatedBy]);
+  return toLog(row, actorOf(actors, row.createdBy), actorOf(actors, row.updatedBy));
 }
 
 export async function deleteLog(db: PgDb, itemId: number, logId: number): Promise<{ id: number }> {
@@ -113,5 +122,11 @@ export async function listLogs(db: PgDb, itemId: number): Promise<Log[]> {
     .from(logs)
     .where(eq(logs.itemId, itemId))
     .orderBy(asc(logs.createdAt));
-  return rows.map(toLog);
+  const actors = await loadActors(
+    db,
+    rows.flatMap((row) => [row.createdBy, row.updatedBy]),
+  );
+  return rows.map((row) =>
+    toLog(row, actorOf(actors, row.createdBy), actorOf(actors, row.updatedBy)),
+  );
 }

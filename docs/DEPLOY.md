@@ -65,8 +65,10 @@ AUTH_DATABASE_URL=postgresql://pdca_auth:<密码>@10.53.52.10:5432/pdca?options=
 BETTER_AUTH_SECRET=<至少 32 位随机串>
 BETTER_AUTH_URL=https://<DOMAIN>
 
-BOOTSTRAP_ADMIN_EMAIL=admin@pdca.local
-BOOTSTRAP_ADMIN_PASSWORD=<首次建号密码>
+# Casdoor 统一身份（OIDC）
+CASDOOR_URL=https://casdoor.example.com
+CASDOOR_CLIENT_ID=<Casdoor 应用 client id>
+CASDOOR_CLIENT_SECRET=<Casdoor 应用 client secret>
 ```
 
 说明：
@@ -108,18 +110,31 @@ SQL
 
 把 `.env.local` 里的主机改为 `127.0.0.1`。防火墙不要放行 5432。
 
-## 6. 迁移与首个管理员
+## 6. 数据库迁移
 
 ```bash
 cd /opt/pdca
 sudo -u pdca -H bash -lc 'cd /opt/pdca && npm run db:migrate'
-sudo -u pdca -H bash -lc 'cd /opt/pdca && npm run db:bootstrap-admin -w @pdca/server'
 ```
 
-- 第一条创建 `app` / `tenancy` / `auth` 三个 schema、全部表与 RLS 策略，并给应用角色授权。
-- 第二条创建首个管理员与个人空间；密码取自 `.env.local`。
+- 第一条创建 `app` / `auth` 两个 schema、项目与业务表、RLS 策略，并给应用角色授权。
+- 首个用户由 Casdoor 首次登录自动创建，应用不再预置本地管理员或密码。
 
 ## 7. 登录来源配置
+
+Casdoor 侧新建应用，回调地址填 `https://<DOMAIN>/api/auth/callback/casdoor`，授权范围选 `openid profile email`。然后在 `.env.local` 配置：
+
+```dotenv
+CASDOOR_URL=https://casdoor.example.com
+CASDOOR_CLIENT_ID=<client id>
+CASDOOR_CLIENT_SECRET=<client secret>
+```
+
+Casdoor 账号首次登录会按邮箱匹配本地用户；新用户自动创建一个私有项目。应用不再提供本地账号、本地密码或管理员预置入口。
+
+角色映射：在 Casdoor 建 `pdca_admin` 角色并分配给管理员；应用的 Token 配置使用 `JWT-Custom`，在 Token attributes 增加 `roles → Existing Field → Roles → Array`。后端默认把命中 `pdca_admin` 的账号映射为 `admin`，其余为 `user`；一个用户同时有普通和管理员角色时取管理员。角色名不同可用 `CASDOOR_ADMIN_ROLE` 覆盖。
+
+平台管理员只访问 `/admin` 的运维元数据（用户/项目列表、成员数、归档/恢复、转让 owner），不读取事项与执行记录；`admin_audit` 记录支持操作。项目业务权限仍由项目 owner 管理，平台角色不会自动获得项目访问权。
 
 Better Auth 会自动信任 `BETTER_AUTH_URL` 的 origin，同时代码已内置信任本地开发地址（`127.0.0.1` 与 `localhost` 的 5173 / 3000 端口）。因此只要第 4 节的 `BETTER_AUTH_URL` 与浏览器地址完全一致（协议 + 主机 + 端口，结尾不加 `/`），登录就能通过，无需改代码。
 
@@ -141,7 +156,7 @@ sudo systemctl restart pdca
 
 ```ini
 [Unit]
-Description=PDCA personal task board
+Description=PDCA task board
 After=network-online.target
 Wants=network-online.target
 
@@ -255,14 +270,13 @@ add_header Strict-Transport-Security "max-age=31536000; includeSubDomains" alway
 
 1. `curl https://<DOMAIN>/api/health` 返回 200。
 2. 浏览器打开站点，出现登录页。
-3. 用管理员账号登录成功，刷新后仍保持登录。
+3. 用 Casdoor 账号登录成功，刷新后仍保持登录。
 4. 创建一条事项，出现在今日总览或全部事项页。
 5. 开始执行、写一条执行记录。
-6. 提交未达成检查，必须填偏差或原因与去向，缺项被拒。
+6. 提交未达成检查只需填写实际结果；提交后事项保持执行中，可选经验/下一步沉淀为改进项。
 7. 提交达成检查，必须填实际结果，成功后事项变已完成。
-8. 用另一个账号登录，看不到第一个账号的事项。
+8. 用另一个账号登录，看不到未共享项目的业务数据；共享项目需由 owner 按邮箱邀请。
 9. 重启机器后，`systemctl status pdca` 仍为 running。
-10. 管理员创建或删除账号后，“操作日志”出现对应记录。
 
 ## 12. 日常升级
 
@@ -325,7 +339,7 @@ KUMA_PUSH_INTERVAL_MS=30000
 ## 15. 已知限制
 
 - 后端监听地址硬编码为 `127.0.0.1`，反向代理必须同机。
-- 单进程运行，不支持多实例水平扩展；个人使用足够。
+- 单进程运行，不支持多实例水平扩展；单项目小团队使用足够。
 - 后端不提供静态文件服务，必须由 nginx 托管 `apps/web/dist`。
 - `BETTER_AUTH_URL` 必须与访问地址一致；多地址场景才需要扩展 `trustedOrigins`，见第 7 节。
 - 数据库备份与同步由外部 Flink / DataX 负责，应用本身不提供备份任务。

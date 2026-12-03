@@ -43,7 +43,7 @@ export function LogForm({ itemId }: { itemId: number }) {
         label="执行记录"
         rules={[{ required: true, message: "执行记录不能为空" }]}
       >
-        <Input.TextArea rows={2} placeholder="记录执行内容与进展" />
+        <Input.TextArea rows={4} placeholder="记录执行内容与进展" />
       </Form.Item>
       <div className="log-form__foot">
         <Form.Item name="when" label="执行时间">

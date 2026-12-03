@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
-import { useSearchParams } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import {
   Button,
   Empty,
@@ -18,7 +18,6 @@ import type { ColumnsType } from "antd/es/table";
 import dayjs from "dayjs";
 import { isoWeekStart, type Item, type ItemStatus, type Priority } from "@pdca/shared";
 import { api, type ListItemsParams } from "../api/client";
-import { ItemPeek } from "../components/ItemPeek";
 import { PageHeader } from "../components/PageHeader";
 import { useDebouncedValue } from "../lib/hooks";
 import { formatDue } from "../lib/format";
@@ -106,7 +105,7 @@ export function ItemsPage({ onQuickAdd }: { onQuickAdd: () => void }) {
   const [sort, setSort] = useState<Sort>("updated");
   const [priority, setPriority] = useState<Priority | null>(null);
   const [tag, setTag] = useState(urlTag);
-  const [peekId, setPeekId] = useState<number | null>(null);
+  const navigate = useNavigate();
 
   useEffect(() => {
     setTag(urlTag);
@@ -177,7 +176,7 @@ export function ItemsPage({ onQuickAdd }: { onQuickAdd: () => void }) {
               className="cell-title__text"
               onClick={(event) => {
                 event.stopPropagation();
-                setPeekId(item.id);
+                navigate(`/items/${item.id}`);
               }}
             >
               {item.title}
@@ -231,7 +230,6 @@ export function ItemsPage({ onQuickAdd }: { onQuickAdd: () => void }) {
     <Flex vertical gap={14}>
       <PageHeader
         title="全部事项"
-        note="列表只读；点行打开子菜单，在子菜单里编辑或推进。点标签可只看同类。"
         onQuickAdd={onQuickAdd}
       />
 
@@ -296,7 +294,7 @@ export function ItemsPage({ onQuickAdd }: { onQuickAdd: () => void }) {
           pagination={false}
           rowClassName={() => "row"}
           onRow={(item) => ({
-            onClick: () => setPeekId(item.id),
+            onClick: () => navigate(`/items/${item.id}`),
           })}
           locale={{
             emptyText: (
@@ -322,8 +320,6 @@ export function ItemsPage({ onQuickAdd }: { onQuickAdd: () => void }) {
           </div>
         )}
       </div>
-
-      {peekId !== null && <ItemPeek itemId={peekId} onClose={() => setPeekId(null)} />}
     </Flex>
   );
 }

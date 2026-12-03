@@ -2,27 +2,30 @@ import { Hono } from "hono";
 import { secureHeaders } from "hono/secure-headers";
 import { randomUUID } from "node:crypto";
 import { auth } from "./auth.js";
-import type { PgPool } from "./db/pg/client.js";
+import { getAuthPool, type PgPool } from "./db/pg/client.js";
 import { errorHandler } from "./lib/http.js";
-import { adminAuditMiddleware } from "./lib/admin-audit-middleware.js";
 import type { AppEnv } from "./lib/http.js";
 import { unauthorized, forbidden } from "./lib/errors.js";
-import { resolveSession, getSessionUser, type SessionUser } from "./lib/session.js";
+import { resolveProject, getSessionUser, type SessionUser } from "./lib/session.js";
 import { actionRoutes } from "./routes/actions.js";
-import { adminRoutes } from "./routes/admin.js";
 import { dashboardRoutes } from "./routes/dashboard.js";
 import { dataRoutes } from "./routes/data.js";
 import { itemRoutes } from "./routes/items.js";
+import { projectRoutes } from "./routes/projects.js";
+import { adminRoutes } from "./routes/admin.js";
 
 export interface AppDeps {
   pool: PgPool;
   /** 会话解析，测试可注入假会话 */
   getSessionUser?: (headers: Headers) => Promise<SessionUser | null>;
+  /** 项目成员解析，测试注入测试库连接 */
+  membershipPool?: PgPool;
 }
 
 export function createApp(deps: AppDeps): Hono<AppEnv> {
   const app = new Hono<AppEnv>();
   const getSession = deps.getSessionUser ?? getSessionUser;
+  const membershipPool = deps.membershipPool ?? getAuthPool();
 
   app.onError(errorHandler);
   app.notFound((c) =>
@@ -46,8 +49,7 @@ export function createApp(deps: AppDeps): Hono<AppEnv> {
     }
   });
 
-  // Better Auth：/api/auth/*（登录、登出、会话、管理员建号等）
-  app.use("/api/auth/admin/*", adminAuditMiddleware(deps.pool, getSession));
+  // 认证入口：Better Auth 负责会话，Casdoor 负责身份；站内不提供账号管理。
   app.on(["GET", "POST"], "/api/auth/*", (c) => auth.handler(c.req.raw));
 
   const api = new Hono<AppEnv>();
@@ -61,16 +63,29 @@ export function createApp(deps: AppDeps): Hono<AppEnv> {
   api.use("*", async (c, next) => {
     const user = await getSession(c.req.raw.headers);
     if (!user) throw unauthorized();
+    c.set("user", user);
+    return next();
+  });
 
-    const resolved = await resolveSession(deps.pool, user);
-    if (!resolved) throw forbidden("NO_TENANT", "账号还没有可用的个人租户，请联系管理员");
+  api.route("/projects", projectRoutes(membershipPool));
+  api.route("/admin", adminRoutes(membershipPool));
 
+  api.use("*", async (c, next) => {
+    if (c.req.path === "/api/projects" || c.req.path.startsWith("/api/projects/")) {
+      return next();
+    }
+    const user = c.var.user;
+    const projectId = c.req.header("x-project-id")?.trim() || undefined;
+    const resolved = await resolveProject(membershipPool, user, projectId);
+    if (!resolved) throw forbidden("NO_PROJECT", "请选择有权访问的项目");
+    if (resolved.ctx.role === "viewer" && c.req.method !== "GET" && c.req.method !== "HEAD") {
+      throw forbidden("FORBIDDEN", "只读成员不能修改项目数据");
+    }
     c.set("pdca", { pool: deps.pool, ctx: resolved.ctx, user: resolved.user });
     return next();
   });
 
   api.route("/items", itemRoutes());
-  api.route("/admin", adminRoutes());
   api.route("/actions", actionRoutes());
   api.route("/dashboard", dashboardRoutes());
   api.route("/", dataRoutes());

@@ -1,55 +1,94 @@
 import { randomUUID } from "node:crypto";
 import { betterAuth } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
-import { admin } from "better-auth/plugins";
+import { genericOAuth } from "better-auth/plugins/generic-oauth";
+import { eq } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/node-postgres";
-import { and, eq, like } from "drizzle-orm";
-import { getAppPool, getAuthPool, withTenant } from "./db/pg/client.js";
+import { getAuthPool } from "./db/pg/client.js";
 import * as domainSchema from "./db/pg/schema.js";
-import { member, organization } from "./db/pg/auth-schema.js";
 import * as authSchema from "./db/pg/auth-schema.js";
 import { loadLocalEnv } from "./lib/env.js";
 
 // 必须在读 env 前加载（ESM import 提升，这里靠模块自身顺序执行保证）
 loadLocalEnv();
 
-// Better Auth 需要读写 auth / tenancy 两张边界表，走独立的 pdca_auth 连接；
+// Better Auth 需要读写身份表与项目成员表，走独立的 pdca_auth 连接；
 // 业务查询仍留在 pdca_app，两个职责不混用。
 const authPool = getAuthPool();
-const appPool = getAppPool();
 const schema = { ...domainSchema, ...authSchema };
 const db = drizzle(authPool, { schema });
 
-/** 给新用户建个人空间（Better Auth organization）+ owner 成员关系。 */
-export async function ensurePersonalOrganization(userId: string): Promise<string> {
-  return withTenant(appPool, { tenantId: "", userId, isPlatformAdmin: true }, async (tx) => {
-    const existing = await tx
-      .select({ tenantId: organization.id })
-      .from(member)
-      .innerJoin(organization, eq(member.organizationId, organization.id))
-      .where(and(eq(member.userId, userId), like(organization.slug, "personal-%")))
-      .limit(1);
+/** Casdoor OIDC：配置齐全才启用；未配置时保留本地登录，避免开发环境锁死。 */
+const casdoorUrl = process.env.CASDOOR_URL?.trim().replace(/\/+$/, "");
+const casdoorClientId = process.env.CASDOOR_CLIENT_ID?.trim();
+const casdoorClientSecret = process.env.CASDOOR_CLIENT_SECRET?.trim();
+const casdoorEnabled = Boolean(casdoorUrl && casdoorClientId && casdoorClientSecret);
+const casdoorAdminRole = process.env.CASDOOR_ADMIN_ROLE?.trim() || "pdca_admin";
 
-    if (existing[0]) return existing[0].tenantId;
+/** Casdoor 的 roles 可能是字符串数组或角色对象数组，统一成角色名。 */
+function normalizeRoleNames(value: unknown): string[] {
+  if (!Array.isArray(value)) return [];
+  return value
+    .map((item) => {
+      if (typeof item === "string") return item;
+      if (item && typeof item === "object" && "name" in item) {
+        return String((item as { name?: unknown }).name ?? "");
+      }
+      return "";
+    })
+    .map((name) => name.trim())
+    .filter(Boolean);
+}
 
-    const tenantId = randomUUID();
-    const now = new Date();
-    await tx.insert(organization).values({
-      id: tenantId,
-      name: "个人空间",
-      slug: `personal-${tenantId}`,
-      createdAt: now,
-      metadata: '{"type":"personal"}',
-    });
-    await tx.insert(member).values({
-      id: randomUUID(),
-      organizationId: tenantId,
-      userId,
-      role: "owner",
-      createdAt: now,
-    });
-    return tenantId;
-  });
+/** 一个用户可以同时是普通用户和管理员；只要命中管理员角色就取 admin。 */
+function resolveCasdoorRole(profile: Record<string, unknown>): "admin" | "user" {
+  const roles = normalizeRoleNames(profile.roles ?? profile.Roles);
+  return roles.includes(casdoorAdminRole) ? "admin" : "user";
+}
+
+const casdoorPlugin = casdoorEnabled
+  ? genericOAuth({
+      config: [
+        {
+          providerId: "casdoor",
+          name: "Casdoor",
+          discoveryUrl: `${casdoorUrl}/.well-known/openid-configuration`,
+          clientId: casdoorClientId!,
+          clientSecret: casdoorClientSecret!,
+          scopes: ["openid", "profile", "email"],
+          pkce: true,
+          requireIdTokenVerification: true,
+          mapProfileToUser: (profile) => {
+            const role = resolveCasdoorRole(profile as Record<string, unknown>);
+            return { role };
+          },
+        },
+      ],
+    })
+  : null;
+
+/** 新用户首次登录时创建一个私有项目；项目是业务边界。 */
+export async function ensureDefaultProject(userId: string, email: string): Promise<string> {
+  const existing = await authPool.query<{ id: string }>(
+    "select id from app.projects where owner_id = $1 limit 1",
+    [userId],
+  );
+  if (existing.rows[0]) return existing.rows[0].id;
+
+  const projectId = randomUUID();
+  const now = new Date();
+  await authPool.query(
+    `insert into app.projects (id, name, owner_id, visibility, created_at, updated_at)
+     values ($1, $2, $3, 'private', $4, $4)`,
+    [projectId, "我的项目", userId, now],
+  );
+  await authPool.query(
+    `insert into app.project_members (project_id, user_id, email, role, created_at)
+     values ($1, $2, lower($3), 'owner', $4)
+     on conflict (project_id, email) do nothing`,
+    [projectId, userId, email, now],
+  );
+  return projectId;
 }
 
 // 信任来源：BETTER_AUTH_URL 自身 + 本地开发地址。
@@ -63,20 +102,30 @@ const extraTrustedOrigins = (process.env.EXTRA_TRUSTED_ORIGINS ?? "")
 
 export const auth = betterAuth({
   database: drizzleAdapter(db, { provider: "pg", schema }),
-  emailAndPassword: {
-    enabled: true,
-    // 仅 bootstrap 脚本会临时打开；正常运行关闭自助注册
-    disableSignUp: process.env.ALLOW_BOOTSTRAP_SIGNUP !== "1",
+  // 角色由 Casdoor 的 roles claim 映射而来，不允许前端直接提交。
+  user: {
+    additionalFields: {
+      role: { type: "string", required: false, input: true },
+    },
+    // 老用户再次登录时，用 Casdoor 的最新 roles 覆盖本地角色，撤权可在下次登录生效。
+    validateUserInfo: async ({ user, source }) => {
+      if (source.oauth?.providerId !== "casdoor" || !user.id) return;
+      const role = resolveCasdoorRole(source.oauth.profile ?? {});
+      await db
+        .update(authSchema.user)
+        .set({ role })
+        .where(eq(authSchema.user.id, user.id));
+    },
   },
   databaseHooks: {
     user: {
       create: {
-        // 任何新建用户（bootstrap、管理员建号）都自动获得个人租户
+        // Casdoor 首次登录的新用户自动获得一个私有项目
         after: async (user) => {
           try {
-            await ensurePersonalOrganization(user.id);
+            await ensureDefaultProject(user.id, user.email);
           } catch (error) {
-            console.error("[auth] 创建个人租户失败", error);
+            console.error("[auth] 创建默认项目失败", error);
             throw error;
           }
         },
@@ -90,9 +139,17 @@ export const auth = betterAuth({
     expiresIn: 60 * 60 * 12,
     updateAge: 60 * 60,
   },
-  // 纯个人空间：不启用组织/邀请插件，避免暴露团队相关接口。
-  // organization / member 表仍作为租户边界由领域代码直接读写。
-  plugins: [admin()],
+  // 项目成员和邀请由业务层管理，不启用组织插件。
+  plugins: [...(casdoorPlugin ? [casdoorPlugin] : [])],
+  // 角色只允许 OAuth 回调写入，禁止用户通过 update-user 自行提权。
+  disabledPaths: ["/update-user"],
+  // Casdoor 首次登录按已验证邮箱与既有账号合并，避免迁移后出现重复账号。
+  account: {
+    accountLinking: {
+      enabled: true,
+      trustedProviders: ["casdoor"],
+    },
+  },
   // 生产环境限流按客户端 IP 计桶。Node 只监听 127.0.0.1，前面是同机 nginx，
   // 因此信任回环代理：从 XFF 链右侧跳过 127.0.0.1 取真实客户端 IP，
   // 多跳代理（公司网关）场景也能解析；不配这项时多值 XFF 会被判不可信，

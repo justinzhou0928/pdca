@@ -24,7 +24,7 @@ export function actionRoutes(): Hono<AppEnv> {
   router.post("/:id/convert", async (c) =>
     c.json(
       await runIn(c, (db, ctx) =>
-        convertAction(db, ctx.tenantId, parseId(c.req.param("id"))),
+        convertAction(db, ctx.projectId, parseId(c.req.param("id"))),
       ),
       201,
     ),

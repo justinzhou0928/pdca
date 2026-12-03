@@ -1,0 +1,1 @@
+drop table if exists app."admin_audit_events";--> statement-breakpoint

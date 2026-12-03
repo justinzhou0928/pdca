@@ -91,83 +91,15 @@ export const updateLogSchema = z
 const emptyToUndefined = <T extends z.ZodTypeAny>(schema: T) =>
   z.preprocess((value) => (value === "" ? undefined : value), schema);
 
-const carryOverTaskSchema = z.object({
-  title: titleSchema,
-  goal: optionalText(2000),
-  priority: prioritySchema.optional(),
-});
-
-const reviewCoreFields = {
-  gap: optionalText(2000),
-  reason: optionalText(2000),
+export const createReviewSchema = z.object({
+  achieved: z.boolean(),
+  evidence: z
+    .string({ required_error: "必须填写实际结果" })
+    .trim()
+    .min(1, "必须填写实际结果")
+    .max(2000, "实际结果最多 2000 个字符"),
   nextAction: optionalText(2000),
-};
-
-export const createReviewSchema = z
-  .discriminatedUnion("achieved", [
-    z.object({
-      achieved: z.literal(true),
-      evidence: z
-        .string({ required_error: "达成时必须填写实际结果" })
-        .trim()
-        .min(1, "达成时必须填写实际结果")
-        .max(2000, "实际结果最多 2000 个字符"),
-      ...reviewCoreFields,
-    }),
-    z.object({
-      achieved: z.literal(false),
-      ...reviewCoreFields,
-      outcome: z.enum(["carryOver", "continue", "abandon"], {
-        errorMap: () => ({ message: "未达成时必须选择去向" }),
-      }),
-      dueAt: z.number().int().positive().optional(),
-      tasks: z.array(carryOverTaskSchema).min(1).max(5).optional(),
-    }),
-  ])
-  .superRefine((value, ctx) => {
-    if (value.achieved) return;
-
-    if (value.outcome === "abandon") {
-      if (value.dueAt !== undefined || value.tasks !== undefined) {
-        ctx.addIssue({
-          code: z.ZodIssueCode.custom,
-          message: "放弃并归档不需要截止时间或事项",
-          path: ["outcome"],
-        });
-      }
-      return;
-    }
-
-    if (value.dueAt === undefined) {
-      ctx.addIssue({
-        code: z.ZodIssueCode.custom,
-        message: "请选择下一轮截止时间",
-        path: ["dueAt"],
-      });
-    } else if (value.dueAt <= Date.now()) {
-      ctx.addIssue({
-        code: z.ZodIssueCode.custom,
-        message: "截止时间必须晚于当前时间",
-        path: ["dueAt"],
-      });
-    }
-
-    if (value.outcome === "carryOver" && (!value.tasks || value.tasks.length === 0)) {
-      ctx.addIssue({
-        code: z.ZodIssueCode.custom,
-        message: "至少保留一条下一轮事项",
-        path: ["tasks"],
-      });
-    }
-
-    if (value.outcome === "continue" && value.tasks !== undefined) {
-      ctx.addIssue({
-        code: z.ZodIssueCode.custom,
-        message: "继续当前事项不需要拆分事项",
-        path: ["tasks"],
-      });
-    }
-  });
+});
 
 export const listItemsQuerySchema = z
   .object({
@@ -207,6 +139,24 @@ export const weeklyQuerySchema = z.object({
       .regex(/^\d{4}-W\d{2}$/, "week 格式应为 YYYY-Www")
       .optional(),
   ),
+});
+
+export const createProjectSchema = z.object({
+  name: z.string().trim().min(1, "项目名称不能为空").max(100, "项目名称最多 100 个字符"),
+});
+
+export const updateProjectSchema = z.object({
+  name: z.string().trim().min(1, "项目名称不能为空").max(100, "项目名称最多 100 个字符").optional(),
+  visibility: z.enum(["private", "shared"]).optional(),
+});
+
+export const inviteProjectMemberSchema = z.object({
+  email: z.string().trim().email("邮箱格式不正确").max(254),
+  role: z.enum(["editor", "viewer"]).default("viewer"),
+});
+
+export const transferProjectOwnerSchema = z.object({
+  email: z.string().trim().email("邮箱格式不正确").max(254),
 });
 
 export type CreateLogBody = z.infer<typeof createLogSchema>;
