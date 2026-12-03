@@ -5,6 +5,7 @@
 ## 1. 产品边界
 
 - 项目是唯一业务边界：项目可私有或共享；私有仅所有者，共享按邮箱邀请指定成员，角色为 owner/editor/viewer。
+- 平台管理员只做运维与元数据：用户/项目列表、成员数、归档/转让；不读取事项正文，也不能绕过项目成员关系。
 - 不做评审实体：检查提交本身就是确认。达成看实际结果，未达成必须填完去向。
 - 单用户回路优先：Plan 定标准，Do 留记录，Check 判达成，Act 沉淀改进项。
 - 任务中心 IA：一个事项自带 P→D→C→A 完整循环；阶段是事项列表的筛选维度而非独立页面；改进池是跨任务的外环。
@@ -73,6 +74,8 @@ Schema 边界：
 
 项目：`GET/POST /api/projects`；`GET/PATCH /api/projects/:id`；`POST /api/projects/:id/members`；`DELETE /api/projects/:id/members/:memberId`。业务接口必须带 `X-Project-Id`（单项目时可省略），服务端校验成员关系后设置项目上下文。
 
+平台管理：`GET /api/admin/{overview,users,projects,audit}`；`POST /api/admin/projects/:id/{archive,restore,transfer}`。仅 `role=admin` 可访问，只回元数据并写 `app.admin_audit`，不进入业务表。
+
 事项：
 
 - `GET /api/items`：筛选 `status`、`priority`、`tag`、`due=today`、`archived`、`q`、`from`、`to`、`limit`、`cursor`、`sort=updated|due|priority`；键集分页，返回 `{ items, nextCursor }`
@@ -129,12 +132,12 @@ Schema 边界：
     apps/server/src/
       app.ts auth.ts index.ts
       db/pg/{schema,auth-schema,client,migrate-cli}.ts + migrations/
-      routes/{items,logs,reviews,actions,dashboard,data}.ts
-      services/{item,log,review,action,stage,closure,weekly,week-stats,dashboard,export}-service.ts
+      routes/{items,logs,reviews,actions,dashboard,data,projects,admin}.ts
+      services/{item,log,review,action,stage,closure,weekly,week-stats,dashboard,export,project,admin}-service.ts
       lib/{errors,validation,http,dto,pagination,session,env}.ts
       test/{helpers,boundaries,rls}.ts
     apps/web/src/
-      api/{client,auth}.ts
+      api/{client,auth,projects,admin}.ts
       lib/{format,labels,cache,hooks,item-actions,auth}
       components/  pages/
     packages/shared/src/{types,time,index}.ts

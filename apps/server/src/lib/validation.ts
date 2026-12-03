@@ -223,6 +223,10 @@ export const inviteProjectMemberSchema = z.object({
   role: z.enum(["editor", "viewer"]).default("viewer"),
 });
 
+export const transferProjectOwnerSchema = z.object({
+  email: z.string().trim().email("邮箱格式不正确").max(254),
+});
+
 export type CreateLogBody = z.infer<typeof createLogSchema>;
 export type UpdateLogBody = z.infer<typeof updateLogSchema>;
 export type ListItemsQuery = z.infer<typeof listItemsQuerySchema>;

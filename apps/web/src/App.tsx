@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Navigate, Route, Routes, Link, useLocation, useNavigate } from "react-router-dom";
-import { Layout, Menu, Breadcrumb, Button, Tooltip, theme, Select, Space, Empty, Spin } from "antd";
+import { Layout, Menu, Breadcrumb, Button, Tooltip, theme, Empty, Spin } from "antd";
 import type { MenuProps } from "antd";
 import {
   BarChartOutlined,
@@ -10,7 +10,7 @@ import {
   MenuFoldOutlined,
   MenuUnfoldOutlined,
   PlusOutlined,
-  SettingOutlined,
+  SafetyCertificateOutlined,
   UnorderedListOutlined,
 } from "@ant-design/icons";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -21,6 +21,7 @@ import { setCurrentProjectId } from "./api/client";
 import { projectsApi, type ProjectSummary } from "./api/projects";
 import { MobileTabs } from "./components/MobileTabs";
 import { ProjectDialog } from "./components/ProjectDialog";
+import { ProjectSwitcher } from "./components/ProjectSwitcher";
 import { QuickAddDialog } from "./components/QuickAddDialog";
 import { WheelMark } from "./components/WheelMark";
 import { TodayPage } from "./pages/TodayPage";
@@ -29,12 +30,13 @@ import { ItemDetailPage } from "./pages/ItemDetailPage";
 import { WeeklyPage } from "./pages/WeeklyPage";
 import { ActionsPage } from "./pages/ActionsPage";
 import { LoginPage } from "./pages/LoginPage";
+import { AdminPage } from "./pages/AdminPage";
+import { WEEKDAYS, getPageTitle } from "./lib/format";
 import { useAuth } from "./lib/auth";
 
 dayjs.extend(isoWeek);
 
 const { Sider, Header, Content } = Layout;
-const WEEKDAYS = ["周日", "周一", "周二", "周三", "周四", "周五", "周六"];
 const COLLAPSE_KEY = "pdca.nav.collapsed";
 
 function UserMenu() {
@@ -126,6 +128,8 @@ function Shell() {
       ? "/act"
       : location.pathname.startsWith("/weekly")
         ? "/weekly"
+        : location.pathname.startsWith("/admin")
+          ? "/admin"
         : "/today";
 
   async function handleExport(): Promise<void> {
@@ -198,6 +202,21 @@ function Shell() {
         },
       ],
     },
+    ...(user?.role === "admin"
+      ? [
+          {
+            type: "group" as const,
+            label: "平台",
+            children: [
+              {
+                key: "/admin",
+                icon: <SafetyCertificateOutlined />,
+                label: <Link to="/admin">平台管理</Link>,
+              },
+            ],
+          },
+        ]
+      : []),
   ];
 
   const activeKey = selectedKey;
@@ -229,6 +248,15 @@ function Shell() {
               </span>
             )}
           </Link>
+
+          <ProjectSwitcher
+            projects={projects.data ?? []}
+            current={currentProject}
+            collapsed={collapsed}
+            onSwitch={switchProject}
+            onNew={() => openProjectDialog(null)}
+            onSettings={() => currentProject && openProjectDialog(currentProject)}
+          />
 
           <Menu
             className="nav"
@@ -280,33 +308,18 @@ function Shell() {
                 { title: getPageTitle(location.pathname) },
               ]}
             />
+            <div className="header-project-switch">
+              <ProjectSwitcher
+                compact
+                projects={projects.data ?? []}
+                current={currentProject}
+                onSwitch={switchProject}
+                onNew={() => openProjectDialog(null)}
+                onSettings={() => currentProject && openProjectDialog(currentProject)}
+              />
+            </div>
           </div>
           <div className="app-header__meta">
-            <Space size={6}>
-              <Select
-                value={currentProject?.id}
-                placeholder="选择项目"
-                style={{ width: 180 }}
-                popupMatchSelectWidth={false}
-                loading={projects.isLoading}
-                options={(projects.data ?? []).map((project) => ({
-                  value: project.id,
-                  label: `${project.name}${project.visibility === "shared" ? " · 共享" : ""}`,
-                }))}
-                onChange={switchProject}
-              />
-              <Tooltip title="项目设置">
-                <Button
-                  aria-label="项目设置"
-                  icon={<SettingOutlined />}
-                  disabled={!currentProject}
-                  onClick={() => currentProject && openProjectDialog(currentProject)}
-                />
-              </Tooltip>
-              <Tooltip title="新建项目">
-                <Button aria-label="新建项目" icon={<PlusOutlined />} onClick={() => openProjectDialog(null)} />
-              </Tooltip>
-            </Space>
             <span className="app-header__week">
               第 {dayjs().isoWeek()} 周 · {WEEKDAYS[dayjs().day()]}
             </span>
@@ -318,7 +331,7 @@ function Shell() {
           <div className="app-content__inner">
             {projects.isLoading ? (
               <Spin style={{ display: "block", margin: "80px auto" }} />
-            ) : !currentProject ? (
+            ) : !currentProject && !location.pathname.startsWith("/admin") ? (
               <Empty description="还没有项目，先创建一个">
                 <Button type="primary" icon={<PlusOutlined />} onClick={() => openProjectDialog(null)}>
                   新建项目
@@ -332,6 +345,10 @@ function Shell() {
               <Route path="/items/:id" element={<ItemDetailPage />} />
               <Route path="/act" element={<ActionsPage onQuickAdd={() => setQuickOpen(true)} />} />
               <Route path="/weekly" element={<WeeklyPage onQuickAdd={() => setQuickOpen(true)} />} />
+              <Route
+                path="/admin"
+                element={user?.role === "admin" ? <AdminPage /> : <Navigate to="/today" replace />}
+              />
               <Route path="/admin/*" element={<Navigate to="/today" replace />} />
               <Route path="/plan" element={<Navigate to="/items?stage=plan" replace />} />
               <Route path="/do" element={<Navigate to="/items?stage=doing" replace />} />
@@ -354,14 +371,6 @@ function Shell() {
       />
     </Layout>
   );
-}
-
-function getPageTitle(pathname: string): string {
-  if (pathname.startsWith("/weekly")) return "周回顾";
-  if (pathname.startsWith("/act")) return "改进项";
-  if (pathname.startsWith("/items/")) return "事项详情";
-  if (pathname.startsWith("/items")) return "全部事项";
-  return "今日总览";
 }
 
 export default function App() {

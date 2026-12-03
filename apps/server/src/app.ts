@@ -12,6 +12,7 @@ import { dashboardRoutes } from "./routes/dashboard.js";
 import { dataRoutes } from "./routes/data.js";
 import { itemRoutes } from "./routes/items.js";
 import { projectRoutes } from "./routes/projects.js";
+import { adminRoutes } from "./routes/admin.js";
 
 export interface AppDeps {
   pool: PgPool;
@@ -67,6 +68,7 @@ export function createApp(deps: AppDeps): Hono<AppEnv> {
   });
 
   api.route("/projects", projectRoutes(membershipPool));
+  api.route("/admin", adminRoutes(membershipPool));
 
   api.use("*", async (c, next) => {
     if (c.req.path === "/api/projects" || c.req.path.startsWith("/api/projects/")) {

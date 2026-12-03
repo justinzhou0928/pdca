@@ -134,6 +134,8 @@ Casdoor 账号首次登录会按邮箱匹配本地用户；新用户自动创建
 
 角色映射：在 Casdoor 建 `pdca_admin` 角色并分配给管理员；应用的 Token 配置使用 `JWT-Custom`，在 Token attributes 增加 `roles → Existing Field → Roles → Array`。后端默认把命中 `pdca_admin` 的账号映射为 `admin`，其余为 `user`；一个用户同时有普通和管理员角色时取管理员。角色名不同可用 `CASDOOR_ADMIN_ROLE` 覆盖。
 
+平台管理员只访问 `/admin` 的运维元数据（用户/项目列表、成员数、归档/恢复、转让 owner），不读取事项与执行记录；`admin_audit` 记录支持操作。项目业务权限仍由项目 owner 管理，平台角色不会自动获得项目访问权。
+
 Better Auth 会自动信任 `BETTER_AUTH_URL` 的 origin，同时代码已内置信任本地开发地址（`127.0.0.1` 与 `localhost` 的 5173 / 3000 端口）。因此只要第 4 节的 `BETTER_AUTH_URL` 与浏览器地址完全一致（协议 + 主机 + 端口，结尾不加 `/`），登录就能通过，无需改代码。
 
 站点有多个访问地址（例如 IP 与域名并用）时，不必改代码，在 `.env.local` 追加 `EXTRA_TRUSTED_ORIGINS`（逗号分隔）即可：

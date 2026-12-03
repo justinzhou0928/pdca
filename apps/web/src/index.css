@@ -134,6 +134,71 @@ a {
   color: var(--ui-text-3);
 }
 
+.project-switcher-wrap {
+  padding: 0 6px 12px;
+}
+
+.project-switcher-wrap--compact {
+  padding: 0;
+}
+
+.project-switcher {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  height: 34px;
+  padding: 0 10px;
+  border: 1px solid var(--ui-border);
+  border-radius: 8px;
+  background: var(--ui-fill);
+  text-align: left;
+}
+
+.project-switcher:hover {
+  border-color: var(--ui-primary);
+  background: var(--ui-primary-soft);
+}
+
+.project-switcher__label {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.project-switcher__arrow {
+  flex: none;
+  font-size: 10px;
+  color: var(--ui-text-3);
+}
+
+.project-switcher--compact {
+  width: 148px;
+  height: 28px;
+  padding: 0 8px;
+  border: none;
+  background: transparent;
+}
+
+.project-switcher--compact .project-switcher__label {
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.project-option {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.header-project-switch {
+  display: none;
+}
+
 .app-sider .ant-menu-group-title {
   font-size: 10px;
   letter-spacing: 0.08em;
@@ -599,6 +664,14 @@ a {
     display: none !important;
   }
 
+  .header-project-switch {
+    display: block;
+  }
+
+  .app-header__crumb .ant-breadcrumb {
+    display: none;
+  }
+
   .app-header {
     padding-inline: 14px !important;
   }
@@ -647,3 +720,14 @@ a {
     cursor: pointer;
   }
 }
+
+/* 平台管理 */
+
+.admin-page {
+  max-width: 1180px;
+}
+
+.admin-page .ant-statistic-content {
+  font-size: 22px;
+}
+

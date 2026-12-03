@@ -26,6 +26,7 @@ describe("架构边界", () => {
 
     expect(layout).toEqual([
       "app.actions",
+      "app.admin_audit",
       "app.items",
       "app.logs",
       "app.project_members",
