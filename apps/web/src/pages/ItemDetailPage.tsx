@@ -29,7 +29,7 @@ import { useItemActions } from "../lib/item-actions";
 
 /**
  * 任务详情 = 一个任务的完整戴明环。
- * 左侧固定 P 预期 / D 新记录 / C 检查 / A 改进，右侧执行记录独立滚动。
+ * 左侧执行记录与新增记录，右侧固定 P 预期 / C 检查 / A 改进。
  */
 export function ItemDetailPage() {
   const params = useParams<{ id: string }>();
@@ -208,7 +208,7 @@ export function ItemDetailPage() {
       />
 
       <div className="detail-layout">
-        <div className="detail-layout__left">
+        <div className="detail-layout__cards">
           <Card
             size="small"
             className="detail-card"
@@ -227,27 +227,6 @@ export function ItemDetailPage() {
               <Typography.Paragraph style={{ margin: 0 }}>{item.goal}</Typography.Paragraph>
             ) : (
               <Typography.Text type="secondary">未填写预期结果，点击右上角“编辑”补充完成标准。</Typography.Text>
-            )}
-          </Card>
-
-          <Card
-            id="log"
-            size="small"
-            className="detail-card"
-            title={
-              <Space>
-                <Tag color="green">D</Tag>新增执行记录
-              </Space>
-            }
-          >
-            {archived ? (
-              <Typography.Text type="secondary">已归档，执行记录已封存。</Typography.Text>
-            ) : item.status === "doing" ? (
-              <LogForm itemId={item.id} />
-            ) : item.status === "plan" ? (
-              <Typography.Text type="secondary">事项开始执行后方可添加执行记录。</Typography.Text>
-            ) : (
-              <Typography.Text type="secondary">事项已完成，执行记录已封存。</Typography.Text>
             )}
           </Card>
 
@@ -386,7 +365,21 @@ export function ItemDetailPage() {
       )}
         </div>
 
-        <ItemLogPanel item={item} editable={!archived && item.status === "doing"} />
+        <ItemLogPanel
+          item={item}
+          editable={!archived && item.status === "doing"}
+          input={
+            archived ? (
+              <Typography.Text type="secondary">已归档，执行记录已封存。</Typography.Text>
+            ) : item.status === "doing" ? (
+              <LogForm itemId={item.id} />
+            ) : item.status === "plan" ? (
+              <Typography.Text type="secondary">事项开始执行后方可添加执行记录。</Typography.Text>
+            ) : (
+              <Typography.Text type="secondary">事项已完成，执行记录已封存。</Typography.Text>
+            )
+          }
+        />
       </div>
 
       {editOpen && <ItemEditDialog item={item} onClose={() => setEditOpen(false)} />}
