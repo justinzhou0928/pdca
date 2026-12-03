@@ -18,6 +18,7 @@
 - 数据库：PostgreSQL 18，`timestamptz` 存储，API 返回 Unix 毫秒
 - 前端：Vite + React 18 + React Router + TanStack Query + Ant Design 5 + ECharts 6（柱图按需）
 - 认证：Casdoor OIDC 统一身份；Better Auth 只负责会话；本地邮箱密码仅在 `AUTH_LOCAL_LOGIN=1` 时作为应急通道
+- 角色：Casdoor `roles` claim 映射本地 `admin` / `user`；命中 `CASDOOR_ADMIN_ROLE`（默认 `pdca_admin`）即管理员，同时有普通角色也取管理员；每次登录同步
 - 测试：Vitest（单元与集成）、Playwright（e2e）
 - 开发运行：tsx
 

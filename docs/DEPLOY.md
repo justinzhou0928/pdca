@@ -138,6 +138,8 @@ AUTH_LOCAL_LOGIN=0
 
 迁移期可先保留 `AUTH_LOCAL_LOGIN=1`，用一个本地管理员验证业务；确认 Casdoor 登录、用户按邮箱合并、个人空间解析都正常后，再改成 `0` 并重启。Casdoor 账号首次登录会按邮箱匹配本地用户；新用户自动创建个人空间。
 
+角色映射：在 Casdoor 建 `pdca_admin` 角色并分配给管理员；应用的 Token 配置使用 `JWT-Custom`，在 Token attributes 增加 `roles → Existing Field → Roles → Array`。后端默认把命中 `pdca_admin` 的账号映射为 `admin`，其余为 `user`；一个用户同时有普通和管理员角色时取管理员。角色名不同可用 `CASDOOR_ADMIN_ROLE` 覆盖。
+
 Better Auth 会自动信任 `BETTER_AUTH_URL` 的 origin，同时代码已内置信任本地开发地址（`127.0.0.1` 与 `localhost` 的 5173 / 3000 端口）。因此只要第 4 节的 `BETTER_AUTH_URL` 与浏览器地址完全一致（协议 + 主机 + 端口，结尾不加 `/`），登录就能通过，无需改代码。
 
 站点有多个访问地址（例如 IP 与域名并用）时，不必改代码，在 `.env.local` 追加 `EXTRA_TRUSTED_ORIGINS`（逗号分隔）即可：

@@ -26,6 +26,28 @@ const casdoorClientId = process.env.CASDOOR_CLIENT_ID?.trim();
 const casdoorClientSecret = process.env.CASDOOR_CLIENT_SECRET?.trim();
 export const casdoorEnabled = Boolean(casdoorUrl && casdoorClientId && casdoorClientSecret);
 export const localLoginEnabled = process.env.AUTH_LOCAL_LOGIN !== "0";
+const casdoorAdminRole = process.env.CASDOOR_ADMIN_ROLE?.trim() || "pdca_admin";
+
+/** Casdoor 的 roles 可能是字符串数组或角色对象数组，统一成角色名。 */
+function normalizeRoleNames(value: unknown): string[] {
+  if (!Array.isArray(value)) return [];
+  return value
+    .map((item) => {
+      if (typeof item === "string") return item;
+      if (item && typeof item === "object" && "name" in item) {
+        return String((item as { name?: unknown }).name ?? "");
+      }
+      return "";
+    })
+    .map((name) => name.trim())
+    .filter(Boolean);
+}
+
+/** 一个用户可以同时是普通用户和管理员；只要命中管理员角色就取 admin。 */
+function resolveCasdoorRole(profile: Record<string, unknown>): "admin" | "user" {
+  const roles = normalizeRoleNames(profile.roles ?? profile.Roles);
+  return roles.includes(casdoorAdminRole) ? "admin" : "user";
+}
 
 const casdoorPlugin = casdoorEnabled
   ? genericOAuth({
@@ -39,6 +61,10 @@ const casdoorPlugin = casdoorEnabled
           scopes: ["openid", "profile", "email"],
           pkce: true,
           requireIdTokenVerification: true,
+          mapProfileToUser: (profile) => {
+            const role = resolveCasdoorRole(profile as Record<string, unknown>);
+            return { role };
+          },
         },
       ],
     })
@@ -87,6 +113,21 @@ const extraTrustedOrigins = (process.env.EXTRA_TRUSTED_ORIGINS ?? "")
 
 export const auth = betterAuth({
   database: drizzleAdapter(db, { provider: "pg", schema }),
+  // 角色由 Casdoor 的 roles claim 映射而来，不允许前端直接提交。
+  user: {
+    additionalFields: {
+      role: { type: "string", required: false, input: true },
+    },
+    // 老用户再次登录时，用 Casdoor 的最新 roles 覆盖本地角色，撤权可在下次登录生效。
+    validateUserInfo: async ({ user, source }) => {
+      if (source.oauth?.providerId !== "casdoor" || !user.id) return;
+      const role = resolveCasdoorRole(source.oauth.profile ?? {});
+      await db
+        .update(authSchema.user)
+        .set({ role })
+        .where(eq(authSchema.user.id, user.id));
+    },
+  },
   emailAndPassword: {
     enabled: localLoginEnabled,
     // 仅 bootstrap 脚本会临时打开；正常运行关闭自助注册
@@ -117,6 +158,8 @@ export const auth = betterAuth({
   // 纯个人空间：不启用组织/邀请插件，避免暴露团队相关接口。
   // organization / member 表仍作为租户边界由领域代码直接读写。
   plugins: [...(casdoorPlugin ? [casdoorPlugin] : [])],
+  // 角色只允许 OAuth 回调写入，禁止用户通过 update-user 自行提权。
+  disabledPaths: ["/update-user"],
   // Casdoor 首次登录按已验证邮箱与既有账号合并，避免迁移后出现重复账号。
   account: {
     accountLinking: {
