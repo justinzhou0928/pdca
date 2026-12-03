@@ -124,7 +124,6 @@ export function ActionsPage({ onQuickAdd }: { onQuickAdd: () => void }) {
     <Flex vertical gap={14}>
       <PageHeader
         title="改进项"
-        note="检查里写下的“经验 / 下一步”会沉淀在这里；转成事项后回到计划，循环才算闭上。"
         onQuickAdd={onQuickAdd}
       />
 

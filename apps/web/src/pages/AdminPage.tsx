@@ -1,6 +1,5 @@
 import { useState } from "react";
 import {
-  Alert,
   Button,
   Card,
   Col,
@@ -17,7 +16,7 @@ import {
   Typography,
   message,
 } from "antd";
-import { SafetyCertificateOutlined, SwapOutlined } from "@ant-design/icons";
+import { SwapOutlined } from "@ant-design/icons";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import dayjs from "dayjs";
 import {
@@ -158,20 +157,8 @@ export function AdminPage() {
           <Typography.Title level={3} style={{ margin: 0 }}>
             平台管理
           </Typography.Title>
-          <Typography.Text type="secondary">
-            仅展示用户与项目元数据，不读取事项、执行记录或检查正文。
-          </Typography.Text>
         </div>
       </div>
-
-      <Alert
-        type="info"
-        showIcon
-        icon={<SafetyCertificateOutlined />}
-        message="平台管理员不等于项目成员"
-        description="这里不能进入别人的项目，也不能查看业务内容；日常业务权限仍由项目 owner 授予。"
-        style={{ marginBottom: 16 }}
-      />
 
       <Row gutter={12} style={{ marginBottom: 16 }}>
         <Col xs={12} md={6}>

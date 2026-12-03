@@ -124,7 +124,6 @@ export function TodayPage({ onQuickAdd }: { onQuickAdd: () => void }) {
     <Flex vertical gap={14}>
       <PageHeader
         title="今日总览"
-        note="先处理逾期与待检查；需要时新建事项。"
         onQuickAdd={onQuickAdd}
       />
 

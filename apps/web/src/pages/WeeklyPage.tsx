@@ -141,7 +141,6 @@ export function WeeklyPage({ onQuickAdd }: { onQuickAdd: () => void }) {
     <Flex vertical gap={14}>
       <PageHeader
         title="周回顾"
-        note={`${data.week} · ${periodStart.format("MM.DD")} 至 ${dayjs(data.period.to).format("MM.DD")}`}
         onQuickAdd={onQuickAdd}
       />
 
@@ -153,6 +152,9 @@ export function WeeklyPage({ onQuickAdd }: { onQuickAdd: () => void }) {
         <Button disabled={!canGoNext} onClick={() => setWeek(toWeekParam(nextWeek.valueOf()))}>
           下一周 →
         </Button>
+        <Typography.Text type="secondary">
+          {data.week} · {periodStart.format("MM.DD")} 至 {dayjs(data.period.to).format("MM.DD")}
+        </Typography.Text>
       </Flex>
 
       <Row gutter={[10, 10]}>

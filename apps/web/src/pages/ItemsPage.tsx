@@ -230,7 +230,6 @@ export function ItemsPage({ onQuickAdd }: { onQuickAdd: () => void }) {
     <Flex vertical gap={14}>
       <PageHeader
         title="全部事项"
-        note="列表只读；点行打开完整详情，在详情页编辑或推进。点标签可只看同类。"
         onQuickAdd={onQuickAdd}
       />
 
