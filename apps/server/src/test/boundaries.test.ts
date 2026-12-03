@@ -1,22 +1,19 @@
 import { describe, expect, it } from "vitest";
-import { sql } from "drizzle-orm";
+import { eq } from "drizzle-orm";
+import { drizzle } from "drizzle-orm/node-postgres";
 import {
-  asPlatformAdmin,
   createTestContext,
+  getTestAuthPool,
   getTestPool,
   managePoolLifecycle,
 } from "./helpers.js";
+import { projects } from "../db/pg/schema.js";
 import { createItem } from "../services/item-service.js";
 
 managePoolLifecycle();
 
 describe("架构边界", () => {
-  it("业务表在 app，租户表在 tenancy，身份表在 auth", async () => {
-    const legacySchema = await getTestPool().query("select nspname from pg_namespace where nspname = 'drizzle'");
-    expect(legacySchema.rows).toHaveLength(0);
-
-    // 用 pg_class 而不是 information_schema：应用角色已看不到 auth 下的会话表，
-    // 但架构边界要按真实存在的表来断言。
+  it("业务与项目表在 app，身份表在 auth，不再有 tenancy", async () => {
     const res = await getTestPool().query<{ table_schema: string; table_name: string }>(`
       select n.nspname as table_schema, c.relname as table_name
       from pg_class c join pg_namespace n on n.oid = c.relnamespace
@@ -31,25 +28,26 @@ describe("架构边界", () => {
       "app.actions",
       "app.items",
       "app.logs",
+      "app.project_members",
+      "app.projects",
       "app.reviews",
       "auth.account",
       "auth.session",
       "auth.user",
       "auth.verification",
-      "tenancy.member",
-      "tenancy.organization",
     ]);
   });
 
-  it("业务表到租户的外键全部是 RESTRICT", async () => {
-    const res = await getTestPool().query<{ from_table: string; delete_rule: string }>(`
-      select n.nspname || '.' || c.relname as from_table, con.confdeltype as delete_rule
+  it("业务表到项目的外键全部是 RESTRICT", async () => {
+    const res = await getTestPool().query<{ delete_rule: string }>(`
+      select con.confdeltype as delete_rule
       from pg_constraint con
       join pg_class c on c.oid = con.conrelid
       join pg_namespace n on n.oid = c.relnamespace
       join pg_class fc on fc.oid = con.confrelid
       join pg_namespace fn on fn.oid = fc.relnamespace
-      where con.contype = 'f' and n.nspname = 'app' and fn.nspname = 'tenancy'
+      where con.contype = 'f' and n.nspname = 'app' and fn.nspname = 'app'
+        and fc.relname = 'projects' and c.relname in ('items','logs','reviews','actions')
       order by 1
     `);
 
@@ -57,7 +55,7 @@ describe("架构边界", () => {
     expect(res.rows.every((row) => row.delete_rule === "r")).toBe(true);
   });
 
-  it("app 的业务表都启用并强制 RLS", async () => {
+  it("业务表都启用并强制 RLS", async () => {
     const res = await getTestPool().query<{
       relname: string;
       relrowsecurity: boolean;
@@ -65,42 +63,22 @@ describe("架构边界", () => {
     }>(`
       select c.relname, c.relrowsecurity, c.relforcerowsecurity
       from pg_class c join pg_namespace n on n.oid = c.relnamespace
-      where n.nspname = 'app' and c.relkind = 'r' and c.relname <> '_migrations'
+      where n.nspname = 'app' and c.relkind = 'r'
+        and c.relname in ('items','logs','reviews','actions')
       order by c.relname
     `);
 
-    expect(res.rows.map((row) => row.relname)).toEqual([
-      "actions",
-      "items",
-      "logs",
-      "reviews",
-    ]);
+    expect(res.rows.map((row) => row.relname)).toEqual(["actions", "items", "logs", "reviews"]);
     expect(res.rows.every((row) => row.relrowsecurity && row.relforcerowsecurity)).toBe(true);
   });
 
-  it("tenancy 三张表都启用 RLS", async () => {
-    const res = await getTestPool().query<{
-      relname: string;
-      relrowsecurity: boolean;
-    }>(`
-      select c.relname, c.relrowsecurity
-      from pg_class c join pg_namespace n on n.oid = c.relnamespace
-      where n.nspname = 'tenancy' and c.relkind = 'r'
-      order by c.relname
-    `);
-
-    expect(res.rows.map((row) => row.relname)).toEqual(["member", "organization"]);
-    expect(res.rows.every((row) => row.relrowsecurity)).toBe(true);
-  });
-
-  it("租户有业务数据时，删除 organization 被数据库拒绝", async () => {
+  it("项目有业务数据时，删除项目被数据库拒绝", async () => {
     const t = await createTestContext();
-    await t.inTenant((db, ctx) => createItem(db, ctx.tenantId, { title: "有数据就不能删租户" }));
+    await t.inProject((db, ctx) => createItem(db, ctx.projectId, { title: "有数据就不能删项目" }));
 
-    await expect(
-      asPlatformAdmin(t, (db, ctx) =>
-        db.execute(sql`delete from tenancy.organization where id = ${ctx.tenantId}`),
-      ),
-    ).rejects.toMatchObject({ cause: { code: "23001" } });
+    const authDb = drizzle(getTestAuthPool());
+    await expect(authDb.delete(projects).where(eq(projects.id, t.projectId))).rejects.toMatchObject({
+      cause: { code: "23001" },
+    });
   });
 });

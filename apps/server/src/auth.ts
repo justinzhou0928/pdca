@@ -2,21 +2,19 @@ import { randomUUID } from "node:crypto";
 import { betterAuth } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { genericOAuth } from "better-auth/plugins/generic-oauth";
+import { eq } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/node-postgres";
-import { and, eq, like } from "drizzle-orm";
-import { getAppPool, getAuthPool, withTenant } from "./db/pg/client.js";
+import { getAuthPool } from "./db/pg/client.js";
 import * as domainSchema from "./db/pg/schema.js";
-import { member, organization } from "./db/pg/auth-schema.js";
 import * as authSchema from "./db/pg/auth-schema.js";
 import { loadLocalEnv } from "./lib/env.js";
 
 // 必须在读 env 前加载（ESM import 提升，这里靠模块自身顺序执行保证）
 loadLocalEnv();
 
-// Better Auth 需要读写 auth / tenancy 两张边界表，走独立的 pdca_auth 连接；
+// Better Auth 需要读写身份表与项目成员表，走独立的 pdca_auth 连接；
 // 业务查询仍留在 pdca_app，两个职责不混用。
 const authPool = getAuthPool();
-const appPool = getAppPool();
 const schema = { ...domainSchema, ...authSchema };
 const db = drizzle(authPool, { schema });
 
@@ -69,36 +67,28 @@ const casdoorPlugin = casdoorEnabled
     })
   : null;
 
-/** 给新用户建个人空间（Better Auth organization）+ owner 成员关系。 */
-export async function ensurePersonalOrganization(userId: string): Promise<string> {
-  return withTenant(appPool, { tenantId: "", userId, isPlatformAdmin: true }, async (tx) => {
-    const existing = await tx
-      .select({ tenantId: organization.id })
-      .from(member)
-      .innerJoin(organization, eq(member.organizationId, organization.id))
-      .where(and(eq(member.userId, userId), like(organization.slug, "personal-%")))
-      .limit(1);
+/** 新用户首次登录时创建一个私有项目；项目是业务边界，不再是个人空间。 */
+export async function ensureDefaultProject(userId: string, email: string): Promise<string> {
+  const existing = await authPool.query<{ id: string }>(
+    "select id from app.projects where owner_id = $1 limit 1",
+    [userId],
+  );
+  if (existing.rows[0]) return existing.rows[0].id;
 
-    if (existing[0]) return existing[0].tenantId;
-
-    const tenantId = randomUUID();
-    const now = new Date();
-    await tx.insert(organization).values({
-      id: tenantId,
-      name: "个人空间",
-      slug: `personal-${tenantId}`,
-      createdAt: now,
-      metadata: '{"type":"personal"}',
-    });
-    await tx.insert(member).values({
-      id: randomUUID(),
-      organizationId: tenantId,
-      userId,
-      role: "owner",
-      createdAt: now,
-    });
-    return tenantId;
-  });
+  const projectId = randomUUID();
+  const now = new Date();
+  await authPool.query(
+    `insert into app.projects (id, name, owner_id, visibility, created_at, updated_at)
+     values ($1, $2, $3, 'private', $4, $4)`,
+    [projectId, "我的项目", userId, now],
+  );
+  await authPool.query(
+    `insert into app.project_members (project_id, user_id, email, role, created_at)
+     values ($1, $2, lower($3), 'owner', $4)
+     on conflict (project_id, email) do nothing`,
+    [projectId, userId, email, now],
+  );
+  return projectId;
 }
 
 // 信任来源：BETTER_AUTH_URL 自身 + 本地开发地址。
@@ -130,12 +120,12 @@ export const auth = betterAuth({
   databaseHooks: {
     user: {
       create: {
-        // Casdoor 首次登录的新用户自动获得个人租户
+        // Casdoor 首次登录的新用户自动获得一个私有项目
         after: async (user) => {
           try {
-            await ensurePersonalOrganization(user.id);
+            await ensureDefaultProject(user.id, user.email);
           } catch (error) {
-            console.error("[auth] 创建个人租户失败", error);
+            console.error("[auth] 创建默认项目失败", error);
             throw error;
           }
         },
@@ -149,8 +139,7 @@ export const auth = betterAuth({
     expiresIn: 60 * 60 * 12,
     updateAge: 60 * 60,
   },
-  // 纯个人空间：不启用组织/邀请插件，避免暴露团队相关接口。
-  // organization / member 表仍作为租户边界由领域代码直接读写。
+  // 项目成员和邀请由业务层管理，不启用组织插件。
   plugins: [...(casdoorPlugin ? [casdoorPlugin] : [])],
   // 角色只允许 OAuth 回调写入，禁止用户通过 update-user 自行提权。
   disabledPaths: ["/update-user"],

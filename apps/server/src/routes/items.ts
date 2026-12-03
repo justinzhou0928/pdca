@@ -33,7 +33,7 @@ export function itemRoutes(): Hono<AppEnv> {
     zValidator("json", createItemSchema, zodHook),
     async (c) =>
       c.json(
-        await runIn(c, (db, ctx) => createItem(db, ctx.tenantId, c.req.valid("json"))),
+        await runIn(c, (db, ctx) => createItem(db, ctx.projectId, c.req.valid("json"))),
         201,
       ),
   );

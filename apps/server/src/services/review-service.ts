@@ -37,11 +37,11 @@ function requireFutureDue(dueAt: number | undefined, now: Date): Date {
  * - continue：继续当前事项，更新截止时间；
  * - carryOver：拆成 1-5 条下一轮计划，归档原事项；
  * - abandon：归档原事项。
- * 调用方保证在 withTenant 事务内执行（整个检查是一个原子操作）。
+ * 调用方保证在 withProject 事务内执行（整个检查是一个原子操作）。
  */
 export async function submitReview(
   db: PgDb,
-  tenantId: string,
+  projectId: string,
   itemId: number,
   input: SubmitReviewInput,
   now: Date = new Date(),
@@ -96,7 +96,7 @@ export async function submitReview(
   const reviewRows = await db
     .insert(reviews)
     .values({
-      tenantId,
+      projectId,
       itemId,
       achieved: input.achieved,
       evidence,
@@ -143,7 +143,7 @@ export async function submitReview(
         await db
           .insert(items)
           .values({
-            tenantId,
+            projectId,
             title: task.title,
             goal: task.goal ?? current.goal,
             status: "plan",
@@ -177,7 +177,7 @@ export async function submitReview(
       await db
         .insert(actions)
         .values({
-          tenantId,
+          projectId,
           reviewId: review.id,
           content: nextAction,
           convertedToItemId: null,

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Navigate, Route, Routes, Link, useLocation, useNavigate } from "react-router-dom";
-import { Layout, Menu, Breadcrumb, Button, Tooltip, theme } from "antd";
+import { Layout, Menu, Breadcrumb, Button, Tooltip, theme, Select, Space, Empty, Spin } from "antd";
 import type { MenuProps } from "antd";
 import {
   BarChartOutlined,
@@ -9,13 +9,18 @@ import {
   ExperimentOutlined,
   MenuFoldOutlined,
   MenuUnfoldOutlined,
+  PlusOutlined,
+  SettingOutlined,
   UnorderedListOutlined,
 } from "@ant-design/icons";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import dayjs from "dayjs";
 import isoWeek from "dayjs/plugin/isoWeek.js";
 import { api, downloadExport } from "./api/client";
+import { setCurrentProjectId } from "./api/client";
+import { projectsApi, type ProjectSummary } from "./api/projects";
 import { MobileTabs } from "./components/MobileTabs";
+import { ProjectDialog } from "./components/ProjectDialog";
 import { QuickAddDialog } from "./components/QuickAddDialog";
 import { WheelMark } from "./components/WheelMark";
 import { TodayPage } from "./pages/TodayPage";
@@ -50,12 +55,56 @@ function UserMenu() {
 
 function Shell() {
   const { user } = useAuth();
+  const queryClient = useQueryClient();
   const location = useLocation();
   const navigate = useNavigate();
   const [quickOpen, setQuickOpen] = useState(false);
   const [collapsed, setCollapsed] = useState(() => localStorage.getItem(COLLAPSE_KEY) === "1");
-  const stages = useQuery({ queryKey: ["dashboard", "stages"], queryFn: api.stages, enabled: !!user });
+  const [currentProject, setCurrentProject] = useState<ProjectSummary | null>(null);
+  const [projectDialogOpen, setProjectDialogOpen] = useState(false);
+  const [dialogProject, setDialogProject] = useState<ProjectSummary | null>(null);
+  const stages = useQuery({
+    queryKey: ["dashboard", "stages", currentProject?.id],
+    queryFn: api.stages,
+    enabled: !!user && !!currentProject,
+  });
+  const projects = useQuery({ queryKey: ["projects"], queryFn: projectsApi.list, enabled: !!user });
   const { token } = theme.useToken();
+
+  useEffect(() => {
+    const list = projects.data;
+    if (!list) return;
+    setCurrentProject((previous) => {
+      const saved = localStorage.getItem("pdca.project.id");
+      const next = previous
+        ? list.find((item) => item.id === previous.id) ?? null
+        : list.find((item) => item.id === saved) ?? list[0] ?? null;
+      return next;
+    });
+  }, [projects.data]);
+
+  setCurrentProjectId(currentProject?.id ?? null);
+
+  function switchProject(projectId: string): void {
+    const next = projects.data?.find((item) => item.id === projectId) ?? null;
+    setCurrentProject(next);
+    setCurrentProjectId(next?.id ?? null);
+    if (next) localStorage.setItem("pdca.project.id", next.id);
+    void queryClient.invalidateQueries();
+  }
+
+  function openProjectDialog(project: ProjectSummary | null): void {
+    setDialogProject(project);
+    setProjectDialogOpen(true);
+  }
+
+  async function handleProjectChanged(project: ProjectSummary): Promise<void> {
+    await projects.refetch();
+    setCurrentProject(project);
+    localStorage.setItem("pdca.project.id", project.id);
+    setCurrentProjectId(project.id);
+    void queryClient.invalidateQueries();
+  }
 
   useEffect(() => {
     function onKeyDown(event: KeyboardEvent): void {
@@ -209,7 +258,7 @@ function Shell() {
                 {!collapsed && <span>收起侧栏</span>}
               </Button>
             </Tooltip>
-            {!collapsed && <p className="sider-note">所有数据仅自己可见</p>}
+            {!collapsed && <p className="sider-note">项目数据按成员可见</p>}
           </div>
         </div>
       </Sider>
@@ -233,6 +282,31 @@ function Shell() {
             />
           </div>
           <div className="app-header__meta">
+            <Space size={6}>
+              <Select
+                value={currentProject?.id}
+                placeholder="选择项目"
+                style={{ width: 180 }}
+                popupMatchSelectWidth={false}
+                loading={projects.isLoading}
+                options={(projects.data ?? []).map((project) => ({
+                  value: project.id,
+                  label: `${project.name}${project.visibility === "shared" ? " · 共享" : ""}`,
+                }))}
+                onChange={switchProject}
+              />
+              <Tooltip title="项目设置">
+                <Button
+                  aria-label="项目设置"
+                  icon={<SettingOutlined />}
+                  disabled={!currentProject}
+                  onClick={() => currentProject && openProjectDialog(currentProject)}
+                />
+              </Tooltip>
+              <Tooltip title="新建项目">
+                <Button aria-label="新建项目" icon={<PlusOutlined />} onClick={() => openProjectDialog(null)} />
+              </Tooltip>
+            </Space>
             <span className="app-header__week">
               第 {dayjs().isoWeek()} 周 · {WEEKDAYS[dayjs().day()]}
             </span>
@@ -242,6 +316,15 @@ function Shell() {
 
         <Content className="app-content">
           <div className="app-content__inner">
+            {projects.isLoading ? (
+              <Spin style={{ display: "block", margin: "80px auto" }} />
+            ) : !currentProject ? (
+              <Empty description="还没有项目，先创建一个">
+                <Button type="primary" icon={<PlusOutlined />} onClick={() => openProjectDialog(null)}>
+                  新建项目
+                </Button>
+              </Empty>
+            ) : (
             <Routes>
               <Route path="/" element={<Navigate to="/today" replace />} />
               <Route path="/today" element={<TodayPage onQuickAdd={() => setQuickOpen(true)} />} />
@@ -256,12 +339,19 @@ function Shell() {
               <Route path="/actions" element={<Navigate to="/act" replace />} />
               <Route path="*" element={<Navigate to="/" replace />} />
             </Routes>
+            )}
           </div>
         </Content>
       </Layout>
 
       <MobileTabs onQuickAdd={() => setQuickOpen(true)} />
       {quickOpen && <QuickAddDialog onClose={() => setQuickOpen(false)} />}
+      <ProjectDialog
+        open={projectDialogOpen}
+        project={dialogProject}
+        onClose={() => setProjectDialogOpen(false)}
+        onChanged={(project) => void handleProjectChanged(project)}
+      />
     </Layout>
   );
 }

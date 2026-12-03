@@ -70,14 +70,14 @@ function assertNotArchived(row: ItemRow): void {
 
 export async function createItem(
   db: PgDb,
-  tenantId: string,
+  projectId: string,
   input: CreateItemInput,
 ): Promise<Item> {
   const now = new Date();
   const rows = await db
     .insert(items)
     .values({
-      tenantId,
+      projectId,
       title: input.title,
       goal: input.goal ?? null,
       status: "plan",

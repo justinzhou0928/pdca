@@ -9,7 +9,7 @@ import {
   managePoolLifecycle,
   type TestContext,
 } from "../test/helpers.js";
-import type { PgDb, TenantContext } from "../db/pg/client.js";
+import type { PgDb, ProjectContext } from "../db/pg/client.js";
 
 managePoolLifecycle();
 
@@ -24,10 +24,10 @@ async function expectError(fn: () => Promise<unknown>, code: string): Promise<vo
   throw new Error(`预期抛出 ${code}，但没有抛错`);
 }
 
-async function seedAction(db: PgDb, ctx: TenantContext) {
-  const item = await createItem(db, ctx.tenantId, { title: "检查来源" });
+async function seedAction(db: PgDb, ctx: ProjectContext) {
+  const item = await createItem(db, ctx.projectId, { title: "检查来源" });
   await startItem(db, item.id);
-  const result = await submitReview(db, ctx.tenantId, item.id, {
+  const result = await submitReview(db, ctx.projectId, item.id, {
     achieved: false,
     reason: "排期冲突",
     nextAction: "提前锁定评审会议室",
@@ -41,7 +41,7 @@ async function seedAction(db: PgDb, ctx: TenantContext) {
 describe("action service：改进项池", () => {
   it("默认只返回未转换的改进项，并带来源事项", async () => {
     const t = await createTestContext();
-    await t.inTenant(async (db, ctx) => {
+    await t.inProject(async (db, ctx) => {
       const { item } = await seedAction(db, ctx);
 
       const open = await listAllActions(db, "open");
@@ -56,10 +56,10 @@ describe("action service：改进项池", () => {
 
   it("转换后生成 plan 状态的新事项并写回关系", async () => {
     const t = await createTestContext();
-    await t.inTenant(async (db, ctx) => {
+    await t.inProject(async (db, ctx) => {
       const { action } = await seedAction(db, ctx);
 
-      const result = await convertAction(db, ctx.tenantId, action.id);
+      const result = await convertAction(db, ctx.projectId, action.id);
 
       expect(result.item.status).toBe("plan");
       expect(result.item.title).toBe("提前锁定评审会议室");
@@ -74,18 +74,18 @@ describe("action service：改进项池", () => {
 
   it("同一条改进项不能重复转换", async () => {
     const t = await createTestContext();
-    await t.inTenant(async (db, ctx) => {
+    await t.inProject(async (db, ctx) => {
       const { action } = await seedAction(db, ctx);
-      await convertAction(db, ctx.tenantId, action.id);
+      await convertAction(db, ctx.projectId, action.id);
 
-      await expectError(() => convertAction(db, ctx.tenantId, action.id), "ACTION_ALREADY_CONVERTED");
+      await expectError(() => convertAction(db, ctx.projectId, action.id), "ACTION_ALREADY_CONVERTED");
     });
   });
 
   it("转换不存在的改进项返回 404", async () => {
     const t: TestContext = await createTestContext();
-    await t.inTenant(async (db, ctx) => {
-      await expectError(() => convertAction(db, ctx.tenantId, 999999), "NOT_FOUND");
+    await t.inProject(async (db, ctx) => {
+      await expectError(() => convertAction(db, ctx.projectId, 999999), "NOT_FOUND");
     });
   });
 });

@@ -38,11 +38,49 @@ describe("API：认证与租户", () => {
   });
 
   it("登录但没有个人租户返回 403", async () => {
-    const { app } = await createTestContext({ withTenant: false });
+    const { app } = await createTestContext({ withProject: false });
     const res = await requestJson<ApiErrorPayload>(app, "/api/items");
 
     expect(res.status).toBe(403);
-    expect(res.body.error.code).toBe("NO_TENANT");
+    expect(res.body.error.code).toBe("NO_PROJECT");
+  });
+});
+
+describe("API：项目共享", () => {
+  it("共享项目可指定成员访问，移除后权限立即失效", async () => {
+    const owner = await createTestContext();
+    const guest = await createTestContext();
+
+    const created = await requestJson<{ id: string; visibility: string }>(owner.app, "/api/projects", {
+      method: "POST",
+      body: { name: "共享项目" },
+    });
+    expect(created.status).toBe(201);
+    const projectId = created.body.id;
+
+    const invited = await requestJson<{ id: string; email: string }>(owner.app, `/api/projects/${projectId}/members`, {
+      method: "POST",
+      body: { email: guest.user.email, role: "editor" },
+    });
+    expect(invited.status).toBe(201);
+
+    const guestProjects = await requestJson<Array<{ id: string }>>(guest.app, "/api/projects");
+    expect(guestProjects.body.map((item) => item.id)).toContain(projectId);
+
+    const item = await requestJson<Item>(guest.app, "/api/items", {
+      method: "POST",
+      projectId,
+      body: { title: "共享项目里的事项" },
+    });
+    expect(item.status).toBe(201);
+
+    const ownerItems = await requestJson<PageResult<Item>>(owner.app, "/api/items", { projectId });
+    expect(ownerItems.body.items.map((row) => row.id)).toContain(item.body.id);
+
+    await requestJson(owner.app, `/api/projects/${projectId}/members/${invited.body.id}`, { method: "DELETE" });
+    const denied = await requestJson<ApiErrorPayload>(guest.app, "/api/items", { projectId });
+    expect(denied.status).toBe(403);
+    expect(denied.body.error.code).toBe("NO_PROJECT");
   });
 });
 
@@ -145,7 +183,7 @@ describe("API：事项纵向切片", () => {
     expect(detail.body.actions[0]?.content).toBe("把比价模板固化");
 
     // 数据库落库校验（本租户 RLS 视角）
-    const rows = await t.inTenant((db) => db.select().from(reviews));
+    const rows = await t.inProject((db) => db.select().from(reviews));
     expect(rows).toHaveLength(1);
   });
 

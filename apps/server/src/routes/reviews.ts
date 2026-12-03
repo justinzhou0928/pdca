@@ -13,7 +13,7 @@ export function registerReviewRoutes(router: Hono<AppEnv>): void {
     async (c) =>
       c.json(
         await runIn(c, (db, ctx) =>
-          submitReview(db, ctx.tenantId, parseId(c.req.param("id")), c.req.valid("json")),
+          submitReview(db, ctx.projectId, parseId(c.req.param("id")), c.req.valid("json")),
         ),
         201,
       ),

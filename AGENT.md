@@ -4,7 +4,7 @@
 
 ## 1. 产品边界
 
-- 纯个人空间：一个账号对应一个个人空间，不提供团队、邀请、成员角色或事项共享。
+- 项目是唯一业务边界：项目可私有或共享；私有仅所有者，共享按邮箱邀请指定成员，角色为 owner/editor/viewer。
 - 不做评审实体：检查提交本身就是确认。达成看实际结果，未达成必须填完去向。
 - 单用户回路优先：Plan 定标准，Do 留记录，Check 判达成，Act 沉淀改进项。
 - 任务中心 IA：一个事项自带 P→D→C→A 完整循环；阶段是事项列表的筛选维度而非独立页面；改进池是跨任务的外环。
@@ -27,8 +27,8 @@
 Schema 边界：
 
 - `auth`：Better Auth 身份核心（user / session / account / verification）
-- `tenancy`：空间边界（organization / member），不启用 organization 插件，由领域代码直读
-- `app`：业务（items / logs / reviews / actions）；四张表都带 `tenant_id`，指向 `tenancy.organization.id`，删除规则 `RESTRICT`
+- `app.projects` / `app.project_members`：项目与成员，由 `pdca_auth` 访问
+- `app` 业务表（items / logs / reviews / actions）都带 `project_id`，指向 `app.projects.id`，删除规则 `RESTRICT`
 
 `reviews` 关键字段：`achieved`、`evidence`（达成时的实际结果）、`gap`、`reason`、`nextAction`、`outcome`。
 
@@ -36,12 +36,12 @@ Schema 边界：
 
 - `pdca`：owner，仅迁移与运维
 - `pdca_app`：应用连接，受 RLS 约束
-- `pdca_auth`：BYPASSRLS，仅 `auth.ts` 使用
+- `pdca_auth`：BYPASSRLS，仅身份、项目成员解析与项目服务使用
 
 隔离规则：
 
-- 业务表全部启用 RLS，策略为 `tenant_id = app.tenant_id` 或显式管理员标记
-- 每个请求在事务里设置 `app.tenant_id`；普通请求的管理员标记固定关闭
+- 业务表全部启用 RLS，策略为 `project_id = app.project_id`；项目/成员表由服务层校验后经 `pdca_auth` 访问
+- 每个请求在事务里设置 `app.project_id` 和 `app.user_id`；没有项目上下文时默认看不到任何业务行
 - 迁移账本在 `app._migrations`，SQL 手写，文件名与 `meta/_journal.json` 必须一致
 
 ## 4. 状态机
@@ -69,7 +69,9 @@ Schema 边界：
 
 统一前缀 `/api`。错误响应 `{ "error": { "code", "message" } }`。
 
-认证：`/api/auth/*` 由 Better Auth 处理（Casdoor OIDC 登录、会话、登出）；`GET /api/auth-mode` 返回可用的登录方式。业务接口无会话一律 401。会话闲置 12 小时过期，活跃期间自动续期（最多每小时一次）。
+认证：`/api/auth/*` 由 Better Auth 处理（Casdoor OIDC 登录、会话、登出）；应用不提供本地登录或 auth-mode 切换。业务接口无会话一律 401。会话闲置 12 小时过期，活跃期间自动续期（最多每小时一次）。
+
+项目：`GET/POST /api/projects`；`GET/PATCH /api/projects/:id`；`POST /api/projects/:id/members`；`DELETE /api/projects/:id/members/:memberId`。业务接口必须带 `X-Project-Id`（单项目时可省略），服务端校验成员关系后设置项目上下文。
 
 事项：
 
@@ -102,6 +104,7 @@ Schema 边界：
 
 路由：
 
+- 顶栏项目切换器 + 项目设置（改名、私有/共享、成员邀请/移除）；首次登录自动创建一个私有项目
 - `/today` 今日总览（默认首页）：逾期 / 待检查 / 未排期 / 今日到期 / 执行中，同一事项只出现一次；桌面页面头部右侧（今日 / 全部 / 改进 / 周回顾）或移动端底部中央 + 新建（桌面快捷键 N），快速新建默认只填标题
 - `/items` 唯一事项列表，`?stage=plan|doing|check|done|archived` 阶段筛选；`/items/:id` 详情（四段循环，可编辑/改期）
 - `/act` 改进池（跨任务外环）；`/weekly` 本周回顾；旧 `/admin/*` 重定向到今日
@@ -156,7 +159,7 @@ Schema 边界：
 - 连接串在 `.env.local`：owner、应用、认证三个角色分开
 - 迁移用 `npm run db:migrate`，不在启动时自动跑 DDL
 - 默认监听 `127.0.0.1`；公网必须反向代理 + HTTPS + 访问控制
-- `GET /api/export` 导出当前空间 JSON；全库备份与同步由外部 Flink / DataX 负责，不在应用内实现
+- `GET /api/export` 导出当前项目 JSON；全库备份与同步由外部 Flink / DataX 负责，不在应用内实现
 - 监控优先由 Kuma 主动抓 `/api/health`；仅当 Kuma 抓不到时才配置 `KUMA_PUSH_URL` 推送心跳，发送前先做数据库探活
 - 不提交 `.env.local`
 

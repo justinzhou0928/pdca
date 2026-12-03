@@ -76,11 +76,11 @@ export async function listActionsPage(
 /**
  * Act -> Plan：把改进项转为状态为 plan 的新事项。
  * 只能转换一次，转换后写回 convertedToItemId。
- * 调用方保证在 withTenant 事务内执行。
+ * 调用方保证在 withProject 事务内执行。
  */
 export async function convertAction(
   db: PgDb,
-  tenantId: string,
+  projectId: string,
   actionId: number,
   now: Date = new Date(),
 ): Promise<{ action: Action; item: Item }> {
@@ -101,7 +101,7 @@ export async function convertAction(
     await db
       .insert(items)
       .values({
-        tenantId,
+        projectId,
         title: current.content,
         goal: null,
         status: "plan",

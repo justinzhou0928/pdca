@@ -117,7 +117,7 @@ cd /opt/pdca
 sudo -u pdca -H bash -lc 'cd /opt/pdca && npm run db:migrate'
 ```
 
-- 第一条创建 `app` / `tenancy` / `auth` 三个 schema、全部表与 RLS 策略，并给应用角色授权。
+- 第一条创建 `app` / `auth` 两个 schema、项目与业务表、RLS 策略，并给应用角色授权。
 - 首个用户由 Casdoor 首次登录自动创建，应用不再预置本地管理员或密码。
 
 ## 7. 登录来源配置
@@ -130,7 +130,7 @@ CASDOOR_CLIENT_ID=<client id>
 CASDOOR_CLIENT_SECRET=<client secret>
 ```
 
-Casdoor 账号首次登录会按邮箱匹配本地用户；新用户自动创建个人空间。应用不再提供本地账号、本地密码或管理员预置入口。
+Casdoor 账号首次登录会按邮箱匹配本地用户；新用户自动创建一个私有项目。应用不再提供本地账号、本地密码或管理员预置入口。
 
 角色映射：在 Casdoor 建 `pdca_admin` 角色并分配给管理员；应用的 Token 配置使用 `JWT-Custom`，在 Token attributes 增加 `roles → Existing Field → Roles → Array`。后端默认把命中 `pdca_admin` 的账号映射为 `admin`，其余为 `user`；一个用户同时有普通和管理员角色时取管理员。角色名不同可用 `CASDOOR_ADMIN_ROLE` 覆盖。
 

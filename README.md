@@ -1,6 +1,6 @@
 # PDCA 任务台
 
-自托管、中文优先的个人 PDCA 任务管理工具。每个账号一个个人空间，不提供团队、邀请或成员角色。数据保存在 PostgreSQL，空间隔离由数据库行级安全（RLS）强制。
+自托管、中文优先的 PDCA 任务管理工具。业务边界是项目：项目可以私有，也可以按邮箱邀请成员共享；角色为 owner/editor/viewer。数据保存在 PostgreSQL，项目隔离由数据库行级安全（RLS）强制。
 
 ## 技术栈
 
@@ -65,7 +65,7 @@ CASDOOR_CLIENT_SECRET=...
 
 ```sql
 CREATE ROLE pdca_app LOGIN;              -- 业务角色，受 RLS 约束
-CREATE ROLE pdca_auth LOGIN BYPASSRLS;   -- 身份与租户边界角色，仅 Better Auth 使用
+CREATE ROLE pdca_auth LOGIN BYPASSRLS;   -- 身份与项目成员边界角色
 ```
 
 3. 安装依赖并初始化：
@@ -76,7 +76,7 @@ npm run db:migrate                 # 用 owner 连接串建表与 RLS
 npm run dev                        # 同时启动 API（3000）与前端（5173）
 ```
 
-4. 打开 `http://127.0.0.1:5173`，点“使用 Casdoor 登录”。账号由 Casdoor 统一管理，首次登录自动创建本地用户与个人空间。
+4. 打开 `http://127.0.0.1:5173`，点“使用 Casdoor 登录”。账号由 Casdoor 统一管理，首次登录自动创建一个私有项目。
 
 ## 质量门禁
 
@@ -91,21 +91,21 @@ npm run build
 ## 数据库与外部数据集成
 
 - 迁移与导入用 owner 连接串；应用运行时用 `pdca_app`，它是非超级用户，RLS 才会生效。
-- 身份与租户边界（`auth`、`tenancy`）由 `pdca_auth`（BYPASSRLS）独占；`pdca_app` 在 `auth` 下只有 `auth.user` 的最小权限，读不到会话与凭据表。
+- 身份与项目边界（`auth`、`app.projects/project_members`）由 `pdca_auth`（BYPASSRLS）独占；`pdca_app` 在 `auth` 下只有 `auth.user` 的最小权限，读不到会话与凭据表。
 - 迁移为手写 SQL，放在 `apps/server/src/db/pg/migrations`；执行：`npm run db:migrate`。
-- Schema 边界：`auth` 归身份核心（user / session / account / verification）；`tenancy` 归空间边界（organization / member）；`app` 归业务（items / logs / reviews / actions）。业务 `tenant_id` 指向 `tenancy.organization.id`，删除规则 `RESTRICT`。
-- 不启用 Better Auth 的 organization 插件，邀请流程不存在；`organization` / `member` 由领域代码直接读写。
+- Schema 边界：`auth` 归身份核心（user / session / account / verification）；`app` 归项目与业务（projects / project_members / items / logs / reviews / actions）。业务 `project_id` 指向 `app.projects.id`，删除规则 `RESTRICT`。
+- 不启用 Better Auth 的 organization 插件；项目成员和邀请由 `app.projects/project_members` 与业务服务维护。
 - 迁移账本在 `app._migrations`，不再使用 `drizzle` schema；`migrate-cli` 会自动搬迁旧账本。
 - 连接串统一带 `options=-c timezone=Asia/Shanghai`；应用不再在代码里单独设时区，数据库默认时区只用于方便手工查表。
 - 全库备份与数据同步由外部 Flink / DataX 管道负责，本项目不内置备份脚本和定时任务。
-- 也可以调用 `GET /api/export` 导出当前租户的 JSON。
+- 也可以调用 `GET /api/export` 导出当前项目的 JSON。
 - 不要把应用配置成 owner 连接，超级用户会绕过 RLS。
 
 ## 安全边界
 
 - Casdoor 统一身份，站内自助注册与账号维护均关闭。
-- 业务表全部带 `tenant_id`，RLS 强制隔离；每个请求在事务里设置 `app.tenant_id` 与 `app.is_platform_admin`。
-- 业务请求永远只带自己的空间上下文；平台管理员也不例外，不能浏览他人的事项、记录与检查。
+- 业务表全部带 `project_id`，RLS 强制隔离；每个请求在事务里设置 `app.project_id` 与 `app.user_id`。
+- 项目角色 owner/editor/viewer 由应用校验；平台角色不会自动跨项目读取业务数据。
 - 默认只监听 `127.0.0.1`。公网部署必须在反向代理层加 HTTPS 与访问控制，并设置 `secure` 会话 Cookie。
 - 应用不保存、不校验站内密码；用户与角色全部由 Casdoor 管理。
 
@@ -129,7 +129,7 @@ npm run build
 
 已实现：
 
-- 账号与个人空间：Casdoor OIDC 登录、登出、首次登录自动开通个人空间
+- 项目：私有/共享、按邮箱邀请成员、owner/editor/viewer 权限，首次登录自动创建私有项目
 - 事项创建、列表、详情、编辑（标题/预期结果/优先级/截止/标签）、开始、归档、恢复
 - 页面头部新建（桌面：今日 / 全部 / 改进 / 周回顾页头右侧，快捷键 N；移动端底部中央 +）；默认只填标题，其余字段折叠到“更多设置”
 - 执行记录新增、编辑、删除；列表只读，点行打开右侧抽屉查看、记录或编辑，完整四段循环在详情页
@@ -138,7 +138,7 @@ npm run build
 - 全部事项回看（阶段筛选、优先级/标签/时间、排序、归档）
 - 改进项池与一键转为新事项；达成检查也可沉淀经验/下一步
 - 周回顾支持上一周/下一周切换，并汇总需要收口的事项与待转化改进项
-- RLS 隔离、分页列表，平台管理员也不能跨空间浏览业务数据
+- 项目级 RLS 隔离、分页列表；共享项目只对指定成员可见
 - Casdoor 角色映射：`pdca_admin` → `admin`，其余 → `user`；同时具备两种角色时取管理员
 
 待实现：
@@ -148,9 +148,9 @@ npm run build
 
 ## 常见问题
 
-**登录提示账号不存在**：先在 Casdoor 创建账号并确认邮箱与本地用户一致；首次登录会自动创建本地用户与个人空间。
+**登录提示账号不存在**：先在 Casdoor 创建账号并确认邮箱与本地用户一致；首次登录会自动创建本地用户与私有项目。
 
-**换了账号后看不到数据**：每个账号默认进入自己的个人空间，数据互不可见，这是 RLS 的预期行为。
+**换了账号后看不到数据**：每个项目独立隔离；共享项目需要项目所有者按邮箱邀请，RLS 是预期行为。
 
 **RLS 看起来没生效**：检查 `APP_DATABASE_URL` 是否误用了 owner 连接。超级用户会绕过行级安全。
 

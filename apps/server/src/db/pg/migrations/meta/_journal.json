@@ -120,6 +120,27 @@
       "when": 1796262000000,
       "tag": "0016_drop_unused_auth_columns",
       "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1796264000000,
+      "tag": "0017_project_boundary",
+      "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1796265000000,
+      "tag": "0018_project_policy_nullsafe",
+      "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1796266000000,
+      "tag": "0019_rename_default_project",
+      "breakpoints": true
     }
   ]
 }

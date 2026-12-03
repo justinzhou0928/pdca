@@ -32,7 +32,7 @@ function assertEditable(row: ItemRow, action: string): void {
 
 export async function addLog(
   db: PgDb,
-  tenantId: string,
+  projectId: string,
   itemId: number,
   input: CreateLogBody,
 ): Promise<Log> {
@@ -46,7 +46,7 @@ export async function addLog(
   const rows = await db
     .insert(logs)
     .values({
-      tenantId,
+      projectId,
       itemId,
       content: input.content,
       minutes: input.minutes ?? null,
