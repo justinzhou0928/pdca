@@ -6,9 +6,9 @@ import {
   App,
   Button,
   Card,
+  Collapse,
   Descriptions,
   Dropdown,
-  Empty,
   Flex,
   List,
   Space,
@@ -20,8 +20,8 @@ import { ArrowLeftOutlined, DownOutlined } from "@ant-design/icons";
 import { api } from "../api/client";
 import { ItemEditDialog } from "../components/ItemEditDialog";
 import { LogForm } from "../components/LogForm";
-import { LogList } from "../components/LogList";
 import { ReviewForm } from "../components/ReviewForm";
+import { ItemLogPanel } from "../components/ItemLogPanel";
 import { ActorLabel } from "../components/ActorLabel";
 import { formatDue, formatTime } from "../lib/format";
 import { OUTCOME_TEXT, PRIORITY_TEXT, STATUS_TEXT } from "../lib/labels";
@@ -29,7 +29,7 @@ import { useItemActions } from "../lib/item-actions";
 
 /**
  * 任务详情 = 一个任务的完整戴明环。
- * 顶部编辑/开始/归档动作，下面 P 预期 / D 记录 / C 检查 / A 改进四段展开。
+ * 左侧固定 P 预期 / D 新记录 / C 检查 / A 改进，右侧执行记录独立滚动。
  */
 export function ItemDetailPage() {
   const params = useParams<{ id: string }>();
@@ -125,7 +125,7 @@ export function ItemDetailPage() {
   }
 
   return (
-    <Flex vertical gap={14}>
+    <Flex vertical gap={14} className="item-detail-page">
       <Button type="text" icon={<ArrowLeftOutlined />} onClick={goBack} style={{ alignSelf: "flex-start" }}>
         返回
       </Button>
@@ -207,51 +207,49 @@ export function ItemDetailPage() {
         ]}
       />
 
-      <Card
-        size="small"
-        title={
-          <Space>
-            <Tag color="blue">P</Tag>预期结果
-          </Space>
-        }
-        className={current === 0 ? "cycle-card cycle-card--on" : "cycle-card"}
-      >
-        {item.goal ? (
-          <Typography.Paragraph style={{ margin: 0 }}>{item.goal}</Typography.Paragraph>
-        ) : (
-          <Flex vertical gap={6}>
-            <Typography.Text type="secondary">未填写预期结果。可在“编辑”里补充完成标准。</Typography.Text>
-            <Button size="small" onClick={() => setEditOpen(true)}>
-              去编辑
-            </Button>
-          </Flex>
-        )}
-      </Card>
+      <div className="detail-layout">
+        <div className="detail-layout__left">
+          <Card
+            size="small"
+            className="detail-card"
+            title={
+              <Space>
+                <Tag color="blue">P</Tag>预期结果
+              </Space>
+            }
+          >
+            {item.goal ? (
+              <Typography.Paragraph style={{ margin: 0 }}>{item.goal}</Typography.Paragraph>
+            ) : (
+              <Flex vertical gap={6}>
+                <Typography.Text type="secondary">未填写预期结果。可在“编辑”里补充完成标准。</Typography.Text>
+                <Button size="small" onClick={() => setEditOpen(true)}>
+                  去编辑
+                </Button>
+              </Flex>
+            )}
+          </Card>
 
-      <Card
-        id="log"
-        size="small"
-        title={
-          <Space>
-            <Tag color="green">D</Tag>执行记录
-          </Space>
-        }
-        extra={<Typography.Text type="secondary">{item.logs.length}</Typography.Text>}
-        className={current === 1 ? "cycle-card cycle-card--on" : "cycle-card"}
-      >
-        {archived ? (
-          <Typography.Text type="secondary">已归档，执行记录已封存。</Typography.Text>
-        ) : item.status === "doing" ? (
-          <LogForm itemId={item.id} />
-        ) : item.status === "plan" ? (
-          <Typography.Text type="secondary">事项开始执行后方可添加执行记录。</Typography.Text>
-        ) : (
-          <Typography.Text type="secondary">事项已完成，执行记录已封存。</Typography.Text>
-        )}
-        <div style={{ marginTop: 12 }}>
-          <LogList itemId={item.id} logs={item.logs} editable={!archived && item.status === "doing"} />
-        </div>
-      </Card>
+          <Card
+            id="log"
+            size="small"
+            className="detail-card"
+            title={
+              <Space>
+                <Tag color="green">D</Tag>新增执行记录
+              </Space>
+            }
+          >
+            {archived ? (
+              <Typography.Text type="secondary">已归档，执行记录已封存。</Typography.Text>
+            ) : item.status === "doing" ? (
+              <LogForm itemId={item.id} />
+            ) : item.status === "plan" ? (
+              <Typography.Text type="secondary">事项开始执行后方可添加执行记录。</Typography.Text>
+            ) : (
+              <Typography.Text type="secondary">事项已完成，执行记录已封存。</Typography.Text>
+            )}
+          </Card>
 
       <Card
         id="check"
@@ -267,73 +265,81 @@ export function ItemDetailPage() {
             <Typography.Text type="secondary">{item.reviews.length}</Typography.Text>
           </Space>
         }
-        className="cycle-card"
+        className="detail-card"
       >
-        <Alert
-          type="info"
-          showIcon
-          style={{ marginBottom: 12 }}
-          message="对照预期结果"
-          description={item.goal ?? "未填写预期结果"}
-        />
+        <Typography.Text
+          type="secondary"
+          ellipsis={{ tooltip: item.goal ?? "未填写预期结果" }}
+          style={{ display: "block", marginBottom: 12 }}
+        >
+          对照：{item.goal ?? "未填写预期结果"}
+        </Typography.Text>
 
-        <ReviewForm item={item} disabled={reviewDisabledHint !== undefined} disabledHint={reviewDisabledHint} />
+        {item.status === "doing" && !archived ? (
+          <ReviewForm item={item} disabled={reviewDisabledHint !== undefined} disabledHint={reviewDisabledHint} />
+        ) : item.status === "plan" ? (
+          <Typography.Text type="secondary">{reviewDisabledHint}</Typography.Text>
+        ) : null}
 
         {item.reviews.length > 0 && (
-          <>
-            <Typography.Title level={5} style={{ marginTop: 16 }}>
-              历史检查
-            </Typography.Title>
-            <List
-              dataSource={item.reviews}
-              renderItem={(review) => (
-                <List.Item>
-                  <Flex vertical gap={6} style={{ width: "100%" }}>
-                    <Space>
-                      <Tag color={review.achieved ? "green" : "red"}>
-                        {review.achieved
-                          ? "达成"
-                          : review.outcome
-                            ? `未达成 · ${OUTCOME_TEXT[review.outcome]}`
-                            : "未达成 · 处置未记录"}
-                      </Tag>
-                      <Typography.Text type="secondary">{formatTime(review.createdAt)}</Typography.Text>
-                      <ActorLabel actor={review.createdBy} prefix="检查人 " />
-                    </Space>
-                    <Descriptions
-                      size="small"
-                      column={1}
-                      items={[
-                        { key: "evidence", label: "实际结果", children: review.evidence ?? "—" },
-                        { key: "gap", label: "偏差", children: review.gap ?? "—" },
-                        { key: "reason", label: "原因", children: review.reason ?? "—" },
-                        { key: "next", label: "下一步", children: review.nextAction ?? "—" },
-                      ]}
-                    />
-                  </Flex>
-                </List.Item>
-              )}
-            />
-          </>
+          <Collapse
+            ghost
+            size="small"
+            defaultActiveKey={["reviews"]}
+            style={{ marginTop: item.status === "doing" ? 8 : 0 }}
+            items={[
+              {
+                key: "reviews",
+                label: `历史检查 ${item.reviews.length}`,
+                children: (
+                  <List
+                    dataSource={item.reviews}
+                    renderItem={(review) => (
+                      <List.Item>
+                        <Flex vertical gap={6} style={{ width: "100%" }}>
+                          <Space>
+                            <Tag color={review.achieved ? "green" : "red"}>
+                              {review.achieved
+                                ? "达成"
+                                : review.outcome
+                                  ? `未达成 · ${OUTCOME_TEXT[review.outcome]}`
+                                  : "未达成 · 处置未记录"}
+                            </Tag>
+                            <Typography.Text type="secondary">{formatTime(review.createdAt)}</Typography.Text>
+                            <ActorLabel actor={review.createdBy} prefix="检查人 " />
+                          </Space>
+                          <Descriptions
+                            size="small"
+                            column={1}
+                            items={[
+                              { key: "evidence", label: "实际结果", children: review.evidence ?? "—" },
+                              { key: "gap", label: "偏差", children: review.gap ?? "—" },
+                              { key: "reason", label: "原因", children: review.reason ?? "—" },
+                              { key: "next", label: "下一步", children: review.nextAction ?? "—" },
+                            ]}
+                          />
+                        </Flex>
+                      </List.Item>
+                    )}
+                  />
+                ),
+              },
+            ]}
+          />
         )}
       </Card>
 
-      <Card
-        size="small"
-        title={
-          <Space>
-            <Tag color="red">A</Tag>改进项
-          </Space>
-        }
-        extra={<Typography.Text type="secondary">{item.actions.length}</Typography.Text>}
-        className={current === 3 ? "cycle-card cycle-card--on" : "cycle-card"}
-      >
-        {item.actions.length === 0 ? (
-          <Empty
-            image={Empty.PRESENTED_IMAGE_SIMPLE}
-            description="检查中记录的“经验/下一步”会汇总到这里，可转为新事项。"
-          />
-        ) : (
+      {item.actions.length > 0 && (
+        <Card
+          size="small"
+          title={
+            <Space>
+              <Tag color="red">A</Tag>改进项
+            </Space>
+          }
+          extra={<Typography.Text type="secondary">{item.actions.length}</Typography.Text>}
+          className="detail-card"
+        >
           <List
             dataSource={item.actions}
             renderItem={(action) => (
@@ -360,8 +366,12 @@ export function ItemDetailPage() {
               </List.Item>
             )}
           />
-        )}
-      </Card>
+        </Card>
+      )}
+        </div>
+
+        <ItemLogPanel item={item} editable={!archived && item.status === "doing"} />
+      </div>
 
       {editOpen && <ItemEditDialog item={item} onClose={() => setEditOpen(false)} />}
     </Flex>

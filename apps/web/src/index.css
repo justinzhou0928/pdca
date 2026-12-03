@@ -520,11 +520,79 @@ a {
   padding: 12px 0;
 }
 
-/* 详情页 */
+/* 详情页：左侧固定卡片，右侧执行记录独立滚动 */
 
-.cycle-card--on {
-  border-color: var(--ui-primary) !important;
-  box-shadow: 0 0 0 2px var(--ui-primary-soft);
+.item-detail-page {
+  height: calc(100vh - 128px);
+  min-height: 560px;
+}
+
+.detail-layout {
+  display: grid;
+  flex: 1;
+  grid-template-columns: minmax(360px, 0.85fr) minmax(0, 1.15fr);
+  gap: 14px;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.detail-layout__left {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-height: 0;
+  overflow-y: auto;
+  scrollbar-width: none;
+}
+
+.detail-layout__left::-webkit-scrollbar {
+  display: none;
+}
+
+.detail-card {
+  flex: none;
+}
+
+.detail-card .ant-card-body {
+  padding: 12px 14px;
+}
+
+.detail-logs {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.detail-logs .ant-card-body {
+  flex: 1;
+  min-height: 0;
+  padding: 0;
+}
+
+.detail-logs__scroll {
+  height: 100%;
+  overflow-y: auto;
+  padding: 8px 16px 12px;
+}
+
+@media (max-height: 860px) {
+  .item-detail-page {
+    height: auto;
+    min-height: 0;
+  }
+
+  .detail-layout {
+    overflow: visible;
+  }
+
+  .detail-layout__left {
+    overflow: visible;
+  }
+
+  .detail-logs {
+    height: 520px;
+  }
 }
 
 .log-form .ant-form-item {
@@ -588,6 +656,24 @@ a {
 
   .app-content {
     padding: 14px 14px 84px;
+  }
+
+  .item-detail-page {
+    height: auto;
+    min-height: 0;
+  }
+
+  .detail-layout {
+    grid-template-columns: 1fr;
+    overflow: visible;
+  }
+
+  .detail-layout__left {
+    overflow: visible;
+  }
+
+  .detail-logs {
+    height: 420px;
   }
 
   .mobile-tabs {

@@ -115,7 +115,7 @@ Schema 边界：
 - `/act` 改进池（跨任务外环）；`/weekly` 本周回顾；`/admin` 仅平台管理员可见，其他账号重定向到今日
 - `/plan`、`/do`、`/check` 重定向到 `/items` 对应透镜；`/actions` 重定向到 `/act`
 
-组件：`PageHeader`、`MobileTabs`、`WheelMark`、`ProjectSwitcher`、`ProjectDialog`、`ItemForm`、`ItemEditDialog`、`QuickAddDialog`、`LogForm`、`LogList`、`ActorLabel`、`ReviewForm`。
+组件：`PageHeader`、`MobileTabs`、`WheelMark`、`ProjectSwitcher`、`ProjectDialog`、`ItemForm`、`ItemEditDialog`、`QuickAddDialog`、`LogForm`、`LogList`、`ItemLogPanel`、`ActorLabel`、`ReviewForm`。
 
 视觉：组件外观由 Ant Design token 控制，集中在 `theme.tsx`（主色 indigo `#4b57e0`、fontSize 13、controlHeight 32、圆角 8，暗色由 `prefers-color-scheme` 切换）；`index.css` 只保留布局、表格微调与四阶段色；`WheelMark` 四轮环为唯一自绘标志。
 
@@ -123,8 +123,8 @@ Schema 边界：
 
 - TanStack Query 管请求与缓存失效，失效范围集中在 `lib/cache.ts`
 - 检查表单：选达成显示“实际结果”；选未达成显示偏差/原因/去向
-- 任务中心：P·D·C 不再是独立页面，而是事项列表的阶段筛选；详情页按 P 预期 / D 记录 / C 检查 / A 改进四段展开，顶部循环进度条定位当前步
-- 列表只读：点行直接打开完整详情；详情页承载开始/归档/恢复、记录执行、编辑事项与完整四段循环
+- 任务中心：P·D·C 不再是独立页面，而是事项列表的阶段筛选；详情页用两栏把 P 预期 / D 新记录 / C 检查 / A 改进固定在左侧，执行记录独立在右侧滚动，顶部循环进度条定位当前步
+- 列表只读：点行直接打开完整详情；详情页左侧固定 P 预期/D 新记录/C 检查/A 改进卡片，右侧只放执行记录并独立滚动
 - 执行记录可填执行时间与用时，执行中可编辑/删除
 - “待检查”筛选与今日页分组共用同一口径（今天到期/已逾期的执行中事项）；周回顾独立在 `/weekly`，可切上一周/下一周
 - 表单错误就近展示；空状态给明确下一步；界面中文
