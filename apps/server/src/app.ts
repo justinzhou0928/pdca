@@ -1,7 +1,7 @@
 import { Hono } from "hono";
 import { secureHeaders } from "hono/secure-headers";
 import { randomUUID } from "node:crypto";
-import { auth, casdoorEnabled, localLoginEnabled } from "./auth.js";
+import { auth } from "./auth.js";
 import type { PgPool } from "./db/pg/client.js";
 import { errorHandler } from "./lib/http.js";
 import type { AppEnv } from "./lib/http.js";
@@ -45,7 +45,6 @@ export function createApp(deps: AppDeps): Hono<AppEnv> {
   });
 
   // 认证入口：Better Auth 负责会话，Casdoor 负责身份；站内不提供账号管理。
-  app.get("/api/auth-mode", (c) => c.json({ casdoor: casdoorEnabled, local: localLoginEnabled }));
   app.on(["GET", "POST"], "/api/auth/*", (c) => auth.handler(c.req.raw));
 
   const api = new Hono<AppEnv>();

@@ -25,7 +25,6 @@ const casdoorUrl = process.env.CASDOOR_URL?.trim().replace(/\/+$/, "");
 const casdoorClientId = process.env.CASDOOR_CLIENT_ID?.trim();
 const casdoorClientSecret = process.env.CASDOOR_CLIENT_SECRET?.trim();
 export const casdoorEnabled = Boolean(casdoorUrl && casdoorClientId && casdoorClientSecret);
-export const localLoginEnabled = process.env.AUTH_LOCAL_LOGIN !== "0";
 const casdoorAdminRole = process.env.CASDOOR_ADMIN_ROLE?.trim() || "pdca_admin";
 
 /** Casdoor 的 roles 可能是字符串数组或角色对象数组，统一成角色名。 */
@@ -128,15 +127,10 @@ export const auth = betterAuth({
         .where(eq(authSchema.user.id, user.id));
     },
   },
-  emailAndPassword: {
-    enabled: localLoginEnabled,
-    // 仅 bootstrap 脚本会临时打开；正常运行关闭自助注册
-    disableSignUp: process.env.ALLOW_BOOTSTRAP_SIGNUP !== "1",
-  },
   databaseHooks: {
     user: {
       create: {
-        // 任何新建用户（bootstrap 或 Casdoor 首次登录）都自动获得个人租户
+        // Casdoor 首次登录的新用户自动获得个人租户
         after: async (user) => {
           try {
             await ensurePersonalOrganization(user.id);

@@ -47,18 +47,6 @@ export async function getSession(): Promise<AuthUser | null> {
   return res.ok ? (res.data?.user ?? null) : null;
 }
 
-export interface AuthMode {
-  casdoor: boolean;
-  local: boolean;
-}
-
-export async function getAuthMode(): Promise<AuthMode> {
-  const res = await fetch("/api/auth-mode", { headers: { Accept: "application/json" } });
-  if (!res.ok) return { casdoor: false, local: true };
-  const data = (await res.json().catch(() => null)) as Partial<AuthMode> | null;
-  return { casdoor: Boolean(data?.casdoor), local: data?.local !== false };
-}
-
 /** 跳转 Casdoor 授权页；返回错误文案，成功时浏览器已离开当前页。 */
 export async function startCasdoorLogin(): Promise<string | null> {
   const res = await authFetch<{ url?: string }>("/sign-in/social", {
@@ -72,16 +60,6 @@ export async function startCasdoorLogin(): Promise<string | null> {
   if (!res.data?.url) return "Casdoor 未返回授权地址";
   window.location.assign(res.data.url);
   return null;
-}
-
-/** 本地应急登录；仅在 AUTH_LOCAL_LOGIN != 0 时可用。 */
-export async function signIn(email: string, password: string): Promise<string | null> {
-  const res = await authFetch<{ user?: AuthUser }>("/sign-in/email", {
-    method: "POST",
-    body: JSON.stringify({ email, password }),
-  });
-  if (!res.ok) return res.message ?? "登录失败";
-  return res.data?.user ? null : "登录失败";
 }
 
 export async function signOut(): Promise<void> {

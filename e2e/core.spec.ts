@@ -8,17 +8,11 @@ test.beforeAll(async ({ request }) => {
   expect(body.database, "e2e 必须跑在 pdca_test；若失败，先清理占用 3000 端口的残留进程").toBe("pdca_test");
 });
 
-/** 先登录（管理员个人租户），再跑业务流程。凭证由 playwright.config 从 .env.local 注入。 */
+/** 先通过 Casdoor mock 登录，再跑业务流程。 */
 async function login(page: Page): Promise<void> {
-  const email = process.env.BOOTSTRAP_ADMIN_EMAIL;
-  const password = process.env.BOOTSTRAP_ADMIN_PASSWORD;
-  if (!email || !password) throw new Error("缺少 e2e 登录环境变量");
-
   await page.goto("/login");
-  await page.getByLabel("邮箱").fill(email);
-  await page.getByLabel("密码", { exact: true }).fill(password);
-  await page.getByRole("button", { name: "登录", exact: true }).click();
-  await expect(page.getByRole("button", { name: "退出" })).toBeVisible();
+  await page.getByRole("button", { name: "使用 Casdoor 登录" }).click();
+  await expect(page.getByRole("button", { name: "退出", exact: true })).toBeVisible();
 }
 
 /** 页面头部新建事项：页头按钮 → 弹窗 → 创建 → 到事项列表确认。 */
@@ -41,7 +35,7 @@ async function openDetail(page: Page, title: string): Promise<void> {
 
 test("未登录访问首页显示登录页", async ({ page }) => {
   await page.goto("/");
-  await expect(page.getByRole("button", { name: "登录", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "使用 Casdoor 登录" })).toBeVisible();
   await expect(page.locator(".nav")).toHaveCount(0);
 });
 

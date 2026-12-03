@@ -7,7 +7,7 @@
 - Node.js 22+ + TypeScript strict
 - npm workspaces（`apps/server`、`apps/web`、`packages/shared`）
 - 后端：Hono + Drizzle ORM + PostgreSQL 18 + pg + Zod
-- 认证：Casdoor OIDC 统一身份；Better Auth 只负责会话。本地邮箱密码仅在 `AUTH_LOCAL_LOGIN=1` 时作为应急通道；会话闲置 12 小时过期
+- 认证：Casdoor OIDC 统一身份；Better Auth 只负责会话；不提供本地账号、本地密码或管理员预置；会话闲置 12 小时过期
 - 前端：Vite + React 18 + React Router + TanStack Query + Ant Design 5 + ECharts 6（按需引入柱图）+ dayjs
 - 测试：Vitest（service 单测 + Hono 集成测试，跑在 PG 测试库）+ Playwright（端到端）
 
@@ -25,12 +25,11 @@ pdca/
 ├── tsconfig.base.json           # 各 workspace 共用的编译选项
 ├── e2e/
 │   ├── core.spec.ts              # 业务主链路用例
-│   └── global-setup.ts           # E2E 前创建测试管理员
+│   └── mock-idp.mjs              # e2e 专用 OIDC mock，自动授权
 ├── apps/server/
 │   ├── scripts/cleanup-test-db.mjs
 │   └── src/
 │       ├── auth.ts               # Better Auth 会话 + Casdoor OIDC
-│       ├── bootstrap-admin.ts    # 首个管理员与个人空间
 │       ├── db/pg/                # schema、RLS 迁移、连接池
 │       ├── services/             # 业务规则（item / log 分开）
 │       ├── routes/
@@ -56,13 +55,10 @@ AUTH_DATABASE_URL=postgresql://pdca_auth:password@host:5432/pdca
 AUTH_DATABASE_URL_TEST=postgresql://pdca_auth:password@host:5432/pdca_test
 BETTER_AUTH_SECRET=...
 BETTER_AUTH_URL=http://127.0.0.1:3000
-BOOTSTRAP_ADMIN_EMAIL=you@example.com
-BOOTSTRAP_ADMIN_PASSWORD=...
 # Casdoor OIDC；回调地址登记为 https://<DOMAIN>/api/auth/callback/casdoor
 CASDOOR_URL=https://casdoor.example.com
 CASDOOR_CLIENT_ID=...
 CASDOOR_CLIENT_SECRET=...
-AUTH_LOCAL_LOGIN=0
 ```
 
 2. 在实例上创建两个非超级用户角色（一次性，DBA 执行）：
@@ -77,11 +73,10 @@ CREATE ROLE pdca_auth LOGIN BYPASSRLS;   -- 身份与租户边界角色，仅 Be
 ```bash
 npm install
 npm run db:migrate                 # 用 owner 连接串建表与 RLS
-npm run db:bootstrap-admin         # 创建首个管理员与个人空间
 npm run dev                        # 同时启动 API（3000）与前端（5173）
 ```
 
-4. 打开 `http://127.0.0.1:5173`，点“使用 Casdoor 登录”。账号由 Casdoor 统一管理，不支持站内自助注册。迁移期间可把 `AUTH_LOCAL_LOGIN` 设为 `1` 保留应急登录。
+4. 打开 `http://127.0.0.1:5173`，点“使用 Casdoor 登录”。账号由 Casdoor 统一管理，首次登录自动创建本地用户与个人空间。
 
 ## 质量门禁
 
@@ -112,7 +107,7 @@ npm run build
 - 业务表全部带 `tenant_id`，RLS 强制隔离；每个请求在事务里设置 `app.tenant_id` 与 `app.is_platform_admin`。
 - 业务请求永远只带自己的空间上下文；平台管理员也不例外，不能浏览他人的事项、记录与检查。
 - 默认只监听 `127.0.0.1`。公网部署必须在反向代理层加 HTTPS 与访问控制，并设置 `secure` 会话 Cookie。
-- 本地应急登录仅在显式开启时可用；正式环境关闭后不保存、不校验站内密码。
+- 应用不保存、不校验站内密码；用户与角色全部由 Casdoor 管理。
 
 ## 监控
 
@@ -153,7 +148,7 @@ npm run build
 
 ## 常见问题
 
-**登录提示账号不存在**：先在 Casdoor 创建账号并确认邮箱与本地用户一致；全新环境可运行 `npm run db:bootstrap-admin` 预置首个管理员，再首次登录绑定。
+**登录提示账号不存在**：先在 Casdoor 创建账号并确认邮箱与本地用户一致；首次登录会自动创建本地用户与个人空间。
 
 **换了账号后看不到数据**：每个账号默认进入自己的个人空间，数据互不可见，这是 RLS 的预期行为。
 
