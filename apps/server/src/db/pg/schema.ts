@@ -151,8 +151,6 @@ export const actions = appSchema.table(
   (table) => [index("actions_project_idx").on(table.projectId)],
 );
 
-export type ProjectRow = typeof projects.$inferSelect;
-export type ProjectMemberRow = typeof projectMembers.$inferSelect;
 export type ItemRow = typeof items.$inferSelect;
 export type NewItemRow = typeof items.$inferInsert;
 export type LogRow = typeof logs.$inferSelect;

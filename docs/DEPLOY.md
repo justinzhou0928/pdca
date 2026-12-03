@@ -156,7 +156,7 @@ sudo systemctl restart pdca
 
 ```ini
 [Unit]
-Description=PDCA personal task board
+Description=PDCA task board
 After=network-online.target
 Wants=network-online.target
 
@@ -275,7 +275,7 @@ add_header Strict-Transport-Security "max-age=31536000; includeSubDomains" alway
 5. 开始执行、写一条执行记录。
 6. 提交未达成检查，必须填偏差或原因与去向，缺项被拒。
 7. 提交达成检查，必须填实际结果，成功后事项变已完成。
-8. 用另一个账号登录，看不到第一个账号的事项。
+8. 用另一个账号登录，看不到未共享项目的业务数据；共享项目需由 owner 按邮箱邀请。
 9. 重启机器后，`systemctl status pdca` 仍为 running。
 
 ## 12. 日常升级
@@ -339,7 +339,7 @@ KUMA_PUSH_INTERVAL_MS=30000
 ## 15. 已知限制
 
 - 后端监听地址硬编码为 `127.0.0.1`，反向代理必须同机。
-- 单进程运行，不支持多实例水平扩展；个人使用足够。
+- 单进程运行，不支持多实例水平扩展；单项目小团队使用足够。
 - 后端不提供静态文件服务，必须由 nginx 托管 `apps/web/dist`。
 - `BETTER_AUTH_URL` 必须与访问地址一致；多地址场景才需要扩展 `trustedOrigins`，见第 7 节。
 - 数据库备份与同步由外部 Flink / DataX 负责，应用本身不提供备份任务。

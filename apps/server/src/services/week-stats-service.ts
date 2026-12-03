@@ -31,8 +31,8 @@ export async function getWeekStats(db: PgDb, range: WeekRange): Promise<WeekStat
   const to = new Date(range.to);
 
   // 五个计数用一条 SQL 的标量子查询完成，避免 5 次网络往返。
-  // 显式带上租户过滤（与 RLS 同一 GUC）：即使连接误用 owner 角色绕过 RLS，
-  // 统计也不会串空间；GUC 未设置时 current_setting 返回 NULL，计数为 0，安全侧倾。
+  // 显式带上项目过滤（与 RLS 同一 GUC）：即使连接误用 owner 角色绕过 RLS，
+  // 统计也不会串项目；GUC 未设置时 current_setting 返回 NULL，计数为 0，安全侧倾。
   const tenant = sql`current_setting('app.project_id', true)::uuid`;
   const result = await db.execute<{
     planned: string;

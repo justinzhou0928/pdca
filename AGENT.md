@@ -10,7 +10,7 @@
 - 单用户回路优先：Plan 定标准，Do 留记录，Check 判达成，Act 沉淀改进项。
 - 任务中心 IA：一个事项自带 P→D→C→A 完整循环；阶段是事项列表的筛选维度而非独立页面；改进池是跨任务的外环。
 
-非目标：计费、权限矩阵、复杂报表、拖拽看板、消息推送、移动端原生 App、微服务、GraphQL、tRPC。
+非目标：计费、复杂权限矩阵、复杂报表、拖拽看板、消息推送、移动端原生 App、微服务、GraphQL、tRPC。
 
 ## 2. 技术栈
 
@@ -29,7 +29,7 @@ Schema 边界：
 
 - `auth`：Better Auth 身份核心（user / session / account / verification）
 - `app.projects` / `app.project_members`：项目与成员，由 `pdca_auth` 访问
-- `app` 业务表（items / logs / reviews / actions）都带 `project_id`，指向 `app.projects.id`，删除规则 `RESTRICT`
+- `app` 业务表（items / logs / reviews / actions）都带 `project_id`，指向 `app.projects.id`，删除规则 `RESTRICT`；`app.admin_audit` 记录平台支持操作
 
 `reviews` 关键字段：`achieved`、`evidence`（达成时的实际结果）、`gap`、`reason`、`nextAction`、`outcome`。
 
@@ -109,13 +109,13 @@ Schema 边界：
 
 路由：
 
-- 顶栏项目切换器 + 项目设置（改名、私有/共享、成员邀请/移除）；首次登录自动创建一个私有项目
+- 侧栏顶部项目切换器 + 项目设置（改名、私有/共享、成员邀请/移除）；移动端在顶栏左侧显示紧凑切换器；首次登录自动创建一个私有项目
 - `/today` 今日总览（默认首页）：逾期 / 待检查 / 未排期 / 今日到期 / 执行中，同一事项只出现一次；桌面页面头部右侧（今日 / 全部 / 改进 / 周回顾）或移动端底部中央 + 新建（桌面快捷键 N），快速新建默认只填标题
 - `/items` 唯一事项列表，`?stage=plan|doing|check|done|archived` 阶段筛选；`/items/:id` 详情（四段循环，可编辑/改期）
-- `/act` 改进池（跨任务外环）；`/weekly` 本周回顾；旧 `/admin/*` 重定向到今日
+- `/act` 改进池（跨任务外环）；`/weekly` 本周回顾；`/admin` 仅平台管理员可见，其他账号重定向到今日
 - `/plan`、`/do`、`/check` 重定向到 `/items` 对应透镜；`/actions` 重定向到 `/act`
 
-组件：`PageHeader`、`MobileTabs`、`WheelMark`、`ItemForm`、`ItemEditDialog`、`QuickAddDialog`、`ItemPeek`、`LogForm`、`LogList`、`ReviewForm`。
+组件：`PageHeader`、`MobileTabs`、`WheelMark`、`ProjectSwitcher`、`ProjectDialog`、`ItemForm`、`ItemEditDialog`、`QuickAddDialog`、`ItemPeek`、`LogForm`、`LogList`、`ActorLabel`、`ReviewForm`。
 
 视觉：组件外观由 Ant Design token 控制，集中在 `theme.tsx`（主色 indigo `#4b57e0`、fontSize 13、controlHeight 32、圆角 8，暗色由 `prefers-color-scheme` 切换）；`index.css` 只保留布局、表格/抽屉微调与四阶段色；`WheelMark` 四轮环为唯一自绘标志。
 
@@ -136,12 +136,12 @@ Schema 边界：
       db/pg/{schema,auth-schema,client,migrate-cli}.ts + migrations/
       routes/{items,logs,reviews,actions,dashboard,data,projects,admin}.ts
       services/{item,log,review,action,stage,closure,weekly,week-stats,dashboard,export,project,admin}-service.ts
-      lib/{errors,validation,http,dto,pagination,session,env}.ts
+      lib/{errors,validation,http,dto,pagination,session,env,actors,heartbeat}.ts
       test/{helpers,boundaries,rls}.ts
     apps/web/src/
       api/{client,auth,projects,admin}.ts
       lib/{format,labels,cache,hooks,item-actions,auth}
-      components/  pages/
+      components/  pages/（含 AdminPage）
     packages/shared/src/{types,time,index}.ts
 
 ## 8. 质量门禁

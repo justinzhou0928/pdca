@@ -75,7 +75,7 @@ try {
     process.exit(1);
   }
   if (!authRoleRow.rolbypassrls) {
-    console.error("[db] 拒绝继续：pdca_auth 必须带 BYPASSRLS，否则 Better Auth 无法读取租户表。");
+    console.error("[db] 拒绝继续：pdca_auth 必须带 BYPASSRLS，否则 Better Auth 无法读取身份与项目成员表。");
     process.exit(1);
   }
 
@@ -111,7 +111,7 @@ try {
     alter default privileges in schema auth revoke usage, select, update on sequences from pdca_app;
     grant select, update, delete on auth."user" to pdca_app;
 
-    /* ---------- pdca_auth：身份与租户边界专用，BYPASSRLS ---------- */
+    /* ---------- pdca_auth：身份与项目成员边界专用，BYPASSRLS ---------- */
     grant usage on schema auth to pdca_auth;
     grant select, insert, update, delete on all tables in schema auth to pdca_auth;
     grant usage, select, update on all sequences in schema auth to pdca_auth;

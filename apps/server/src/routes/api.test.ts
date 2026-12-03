@@ -19,7 +19,7 @@ import { reviews } from "../db/pg/schema.js";
 
 managePoolLifecycle();
 
-describe("API：认证与租户", () => {
+describe("API：认证与项目", () => {
   it("GET /api/health 免登录返回 200", async () => {
     const { app } = await createTestContext();
     const res = await app.request("/api/health");
@@ -37,7 +37,7 @@ describe("API：认证与租户", () => {
     expect(res.body.error.code).toBe("UNAUTHORIZED");
   });
 
-  it("登录但没有个人租户返回 403", async () => {
+  it("登录但没有项目返回 403", async () => {
     const { app } = await createTestContext({ withProject: false });
     const res = await requestJson<ApiErrorPayload>(app, "/api/items");
 
@@ -234,7 +234,7 @@ describe("API：事项纵向切片", () => {
     expect(detail.body.actions).toHaveLength(1);
     expect(detail.body.actions[0]?.content).toBe("把比价模板固化");
 
-    // 数据库落库校验（本租户 RLS 视角）
+    // 数据库落库校验（本项目 RLS 视角）
     const rows = await t.inProject((db) => db.select().from(reviews));
     expect(rows).toHaveLength(1);
   });

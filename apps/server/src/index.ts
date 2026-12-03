@@ -20,7 +20,7 @@ if (!appUrl) {
   process.exit(1);
 }
 if (!process.env.AUTH_DATABASE_URL) {
-  console.error("[pdca] 缺少 AUTH_DATABASE_URL（pdca_auth 角色连接串，仅身份与租户表）。");
+  console.error("[pdca] 缺少 AUTH_DATABASE_URL（pdca_auth 角色连接串，仅身份与项目成员表）。");
   process.exit(1);
 }
 if (/^(postgres|postgresql):\/\/[^@/]*super/i.test(appUrl)) {
@@ -31,7 +31,7 @@ if (/^(postgres|postgresql):\/\/[^@/]*super/i.test(appUrl)) {
 const pool = getAppPool();
 
 /**
- * 启动即验证运行角色。租户隔离依赖“应用角色不是超级用户、也没有 BYPASSRLS”，
+ * 启动即验证运行角色。项目隔离依赖“应用角色不是超级用户、也没有 BYPASSRLS”，
  * 只靠连接串正则无法识别 owner 角色（部署手册里的 pdca 就是 superuser）。
  * 校验失败直接拒绝启动，避免 RLS 静默失效。
  */

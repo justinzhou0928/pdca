@@ -20,24 +20,24 @@ pdca/
 ├── docs/DEPLOY.md             # 部署手册（Linux + systemd + nginx）
 ├── playwright.config.ts
 ├── scripts/guard.mjs            # 质量护栏（行数/重复率/迁移账本）
-├── .gitea/workflows/verify.yml  # CI
 ├── tsconfig.json                # e2e 与 Playwright 配置的类型检查
 ├── tsconfig.base.json           # 各 workspace 共用的编译选项
 ├── e2e/
 │   ├── core.spec.ts              # 业务主链路用例
-│   └── mock-idp.mjs              # e2e 专用 OIDC mock，自动授权
+│   ├── mock-idp.mjs              # e2e 专用 OIDC mock，自动授权
+│   └── start-server.mjs          # e2e 起测试库服务
 ├── apps/server/
 │   ├── scripts/cleanup-test-db.mjs
 │   └── src/
 │       ├── auth.ts               # Better Auth 会话 + Casdoor OIDC
 │       ├── db/pg/                # schema、RLS 迁移、连接池
-│       ├── services/             # 业务规则（item / log 分开）
-│       ├── routes/
+│       ├── services/             # 业务规则（含项目、平台元数据）
+│       ├── routes/               # 业务、项目、平台管理接口
 │       └── test/                 # PG 测试辅助与 RLS 测试
 ├── apps/web/                     # React 前端（登录、事项、检查）
 │   └── src/
-│       ├── pages/                # Today / Items / ItemDetail / Weekly / Actions / Login
-│       ├── components/           # 抽屉、表单、执行记录、检查、导航等
+│       ├── pages/                # Today / Items / ItemDetail / Weekly / Actions / Admin / Login
+│       ├── components/           # 项目切换、抽屉、表单、执行记录、检查、操作者等
 │       └── theme.tsx             # Ant Design token（indigo、紧凑密度、暗色）
 └── packages/shared/              # 跨端类型
 ```
@@ -83,9 +83,11 @@ npm run dev                        # 同时启动 API（3000）与前端（5173�
 ```bash
 npm run typecheck
 npm test                # 使用 APP_DATABASE_URL_TEST，跑 PG 测试库
+npm run verify          # 类型检查 + 覆盖率 + 构建 + 护栏
 npm run db:cleanup:test # 清空 pdca_test 测试数据，保留 schema 与迁移记录
 npm run test:e2e        # 需要本机 Chrome，自动起 3000/5173
 npm run build
+npm run guard
 ```
 
 ## 数据库与外部数据集成
@@ -117,13 +119,12 @@ npm run build
 
 ## 质量护栏
 
-`npm run verify` 一次跑完类型检查、服务层覆盖率、构建与护栏检查；CI 还会跑数据库测试与 e2e。
+`npm run verify` 一次跑完类型检查、服务层覆盖率、构建与护栏检查；数据库测试与 e2e 分别由 `npm test`、`npm run test:e2e` 执行。
 
 - 覆盖率：`apps/server/src/services/**` 行/语句/函数 ≥ 90%，分支 ≥ 80%。
 - 文件行数：`apps/*/src`、`packages/*/src` 下单文件 ≤ 400 行（不含测试）。
 - 重复率：jscpd 阈值 1.3%。
 - 迁移账本：SQL 文件名、序号与 `meta/_journal.json` 必须一一对应。
-- CI：`.gitea/workflows/verify.yml` 在 Postgres service 上跑迁移、单测、构建、护栏与 Playwright；需要仓库配置 Gitea Actions runner。
 
 ## 当前实现范围
 
