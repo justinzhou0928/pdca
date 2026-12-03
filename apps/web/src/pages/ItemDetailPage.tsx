@@ -165,11 +165,6 @@ export function ItemDetailPage() {
               开始执行
             </Button>
           )}
-          {item.status === "doing" && !archived && (
-            <Button type="primary" onClick={() => document.getElementById("check")?.scrollIntoView({ behavior: "smooth" })}>
-              去检查
-            </Button>
-          )}
           {archived && (
             <Button loading={restoreMutation.isPending} onClick={() => restoreMutation.mutate()}>
               恢复
