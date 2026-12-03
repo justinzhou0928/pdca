@@ -24,13 +24,10 @@ async function createItem(page: Page, title: string): Promise<void> {
   await expect(page.locator(".row", { hasText: title })).toBeVisible();
 }
 
-/** 从事项表打开抽屉，再进入完整详情。 */
+/** 从事项表直接打开完整详情。 */
 async function openDetail(page: Page, title: string): Promise<void> {
-  await page
-    .locator(".row", { hasText: title })
-    .getByRole("button", { name: title, exact: true })
-    .click();
-  await page.getByRole("dialog").getByRole("button", { name: /完整详情/ }).click();
+  await page.locator(".row", { hasText: title }).getByRole("button", { name: title, exact: true }).click();
+  await expect(page).toHaveURL(/\/items\/\d+$/);
 }
 
 test("未登录访问首页显示登录页", async ({ page }) => {
@@ -45,12 +42,8 @@ test("创建事项、开始执行并记录日志", async ({ page }) => {
   const title = `E2E 比价 ${Date.now()}`;
 
   await createItem(page, title);
-  const row = page.locator(".row", { hasText: title });
-
-  await row.getByRole("button", { name: title, exact: true }).click();
-  const peek = page.getByRole("dialog");
-  await peek.getByRole("button", { name: "开始执行" }).click();
-  await page.keyboard.press("Escape");
+  await openDetail(page, title);
+  await page.getByRole("button", { name: "开始执行" }).click();
 
   // 开始执行后，从侧栏进入“执行中”筛选再打开该事项。
   await page.locator(".nav").getByRole("link", { name: "全部事项" }).click();

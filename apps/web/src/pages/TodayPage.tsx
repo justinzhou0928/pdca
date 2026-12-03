@@ -1,4 +1,3 @@
-import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import {
@@ -17,7 +16,6 @@ import {
 import { RightOutlined } from "@ant-design/icons";
 import type { Item } from "@pdca/shared";
 import { api } from "../api/client";
-import { ItemPeek } from "../components/ItemPeek";
 import { PageHeader } from "../components/PageHeader";
 import { formatDue } from "../lib/format";
 
@@ -79,7 +77,9 @@ function QueueGroup({
 
 export function TodayPage({ onQuickAdd }: { onQuickAdd: () => void }) {
   const navigate = useNavigate();
-  const [peekId, setPeekId] = useState<number | null>(null);
+  const openItem = (id: number): void => {
+    void navigate(`/items/${id}`);
+  };
 
   const dashboard = useQuery({ queryKey: ["dashboard", "today"], queryFn: api.today });
   const checkQueue = useQuery({ queryKey: ["dashboard", "check-queue"], queryFn: api.checkQueue });
@@ -175,11 +175,11 @@ export function TodayPage({ onQuickAdd }: { onQuickAdd: () => void }) {
               />
             ) : (
               <div className="queue">
-                <QueueGroup title="逾期" items={data.overdue} onOpen={setPeekId} alert />
-                <QueueGroup title="待检查" items={checkItems} onOpen={setPeekId} alert />
-                <QueueGroup title="未排期" items={data.unscheduled} onOpen={setPeekId} />
-                <QueueGroup title="今日到期" items={data.dueToday} onOpen={setPeekId} />
-                <QueueGroup title="执行中" items={doingOnly} onOpen={setPeekId} />
+                <QueueGroup title="逾期" items={data.overdue} onOpen={openItem} alert />
+                <QueueGroup title="待检查" items={checkItems} onOpen={openItem} alert />
+                <QueueGroup title="未排期" items={data.unscheduled} onOpen={openItem} />
+                <QueueGroup title="今日到期" items={data.dueToday} onOpen={openItem} />
+                <QueueGroup title="执行中" items={doingOnly} onOpen={openItem} />
               </div>
             )}
           </Card>
@@ -236,8 +236,6 @@ export function TodayPage({ onQuickAdd }: { onQuickAdd: () => void }) {
           </Flex>
         </Col>
       </Row>
-
-      {peekId !== null && <ItemPeek itemId={peekId} onClose={() => setPeekId(null)} />}
     </Flex>
   );
 }
