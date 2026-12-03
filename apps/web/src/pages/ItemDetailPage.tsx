@@ -39,6 +39,7 @@ export function ItemDetailPage() {
   const location = useLocation();
   const { message } = App.useApp();
   const [actionError, setActionError] = useState<string | null>(null);
+  const [reviewNotice, setReviewNotice] = useState<string | null>(null);
   const [editOpen, setEditOpen] = useState(false);
 
   const detail = useQuery({
@@ -52,6 +53,10 @@ export function ItemDetailPage() {
     archive: archiveMutation,
     restore: restoreMutation,
   } = useItemActions({ itemId, onError: setActionError });
+
+  useEffect(() => {
+    setReviewNotice(null);
+  }, [itemId]);
 
   useEffect(() => {
     if (!detail.data) return;
@@ -217,16 +222,16 @@ export function ItemDetailPage() {
                 <Tag color="blue">P</Tag>预期结果
               </Space>
             }
+            extra={
+              <Button type="link" size="small" onClick={() => setEditOpen(true)}>
+                编辑
+              </Button>
+            }
           >
             {item.goal ? (
               <Typography.Paragraph style={{ margin: 0 }}>{item.goal}</Typography.Paragraph>
             ) : (
-              <Flex vertical gap={6}>
-                <Typography.Text type="secondary">未填写预期结果。可在“编辑”里补充完成标准。</Typography.Text>
-                <Button size="small" onClick={() => setEditOpen(true)}>
-                  去编辑
-                </Button>
-              </Flex>
+              <Typography.Text type="secondary">未填写预期结果，点击右上角“编辑”补充完成标准。</Typography.Text>
             )}
           </Card>
 
@@ -276,16 +281,32 @@ export function ItemDetailPage() {
         </Typography.Text>
 
         {item.status === "doing" && !archived ? (
-          <ReviewForm item={item} disabled={reviewDisabledHint !== undefined} disabledHint={reviewDisabledHint} />
+          <ReviewForm
+            item={item}
+            disabled={reviewDisabledHint !== undefined}
+            disabledHint={reviewDisabledHint}
+            onSuccess={setReviewNotice}
+          />
         ) : item.status === "plan" ? (
           <Typography.Text type="secondary">{reviewDisabledHint}</Typography.Text>
         ) : null}
+
+        {reviewNotice && (
+          <Alert
+            type="success"
+            showIcon
+            closable
+            message={reviewNotice}
+            onClose={() => setReviewNotice(null)}
+            style={{ marginBottom: 8 }}
+          />
+        )}
 
         {item.reviews.length > 0 && (
           <Collapse
             ghost
             size="small"
-            defaultActiveKey={["reviews"]}
+            defaultActiveKey={item.status === "done" ? ["reviews"] : undefined}
             style={{ marginTop: item.status === "doing" ? 8 : 0 }}
             items={[
               {

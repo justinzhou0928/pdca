@@ -11,10 +11,11 @@ interface ReviewFormProps {
   item: ItemDetail;
   disabled?: boolean;
   disabledHint?: string;
+  onSuccess?: (notice: string) => void;
 }
 
 /** 检查表单：保持原有校验与提交语义，控件改为 Ant Design。 */
-export function ReviewForm({ item, disabled = false, disabledHint }: ReviewFormProps) {
+export function ReviewForm({ item, disabled = false, disabledHint, onSuccess }: ReviewFormProps) {
   const itemId = item.id;
   const queryClient = useQueryClient();
   const [achieved, setAchieved] = useState<boolean | null>(null);
@@ -40,12 +41,16 @@ export function ReviewForm({ item, disabled = false, disabledHint }: ReviewFormP
       setTasks([newTaskRow(item.title, item.goal ?? "")]);
       setError(null);
 
-      if (result.review.achieved) setNotice("已达成，事项转为完成。");
+      let nextNotice: string;
+      if (result.review.achieved) nextNotice = "已达成，事项转为完成。";
       else if (result.review.outcome === "carryOver")
-        setNotice(`已生成 ${result.carriedItems.length} 条下一轮事项，原事项已归档。`);
+        nextNotice = `已生成 ${result.carriedItems.length} 条下一轮事项，原事项已归档。`;
       else if (result.review.outcome === "continue")
-        setNotice(`已继续，新截止 ${dayjs(result.item.dueAt ?? undefined).format("MM-DD HH:mm")}。`);
-      else setNotice("已放弃并归档，历史记录保留。");
+        nextNotice = `已继续，新截止 ${dayjs(result.item.dueAt ?? undefined).format("MM-DD HH:mm")}。`;
+      else nextNotice = "已放弃并归档，历史记录保留。";
+
+      setNotice(nextNotice);
+      onSuccess?.(nextNotice);
 
       invalidateItemViews(queryClient, itemId);
     },
@@ -293,7 +298,7 @@ export function ReviewForm({ item, disabled = false, disabledHint }: ReviewFormP
       )}
 
       {error && <Alert type="error" showIcon message={error} />}
-      {notice && <Alert type="success" showIcon message={notice} />}
+      {notice && !onSuccess && <Alert type="success" showIcon message={notice} />}
 
       <Button type="primary" disabled={!canSubmit} loading={mutation.isPending} onClick={handleSubmit}>
         提交检查
