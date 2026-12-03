@@ -3,10 +3,12 @@ import { Link } from "react-router-dom";
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Alert, Button, Card, Empty, Flex, Table, Tabs, Tag, Typography } from "antd";
 import type { ColumnsType } from "antd/es/table";
+import type { Actor } from "@pdca/shared";
 import { ApiError, api } from "../api/client";
 import { formatTime } from "../lib/format";
 import { invalidateActionViews } from "../lib/cache";
 import { PageHeader } from "../components/PageHeader";
+import { ActorLabel } from "../components/ActorLabel";
 
 type Tab = "open" | "converted";
 type ActionRow = {
@@ -16,6 +18,7 @@ type ActionRow = {
   itemTitle: string;
   createdAt: number;
   convertedToItemId: number | null;
+  createdBy: Actor | null;
 };
 
 export function ActionsPage({ onQuickAdd }: { onQuickAdd: () => void }) {
@@ -65,6 +68,11 @@ export function ActionsPage({ onQuickAdd }: { onQuickAdd: () => void }) {
       title: "来源事项",
       width: 260,
       render: (_, action) => <Link to={`/items/${action.itemId}`}>{action.itemTitle}</Link>,
+    },
+    {
+      title: "记录人",
+      width: 110,
+      render: (_, action) => <ActorLabel actor={action.createdBy} />,
     },
     {
       title: "记录时间",

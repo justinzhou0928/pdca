@@ -22,6 +22,7 @@ import { ItemEditDialog } from "../components/ItemEditDialog";
 import { LogForm } from "../components/LogForm";
 import { LogList } from "../components/LogList";
 import { ReviewForm } from "../components/ReviewForm";
+import { ActorLabel } from "../components/ActorLabel";
 import { formatDue, formatTime } from "../lib/format";
 import { OUTCOME_TEXT, PRIORITY_TEXT, STATUS_TEXT } from "../lib/labels";
 import { useItemActions } from "../lib/item-actions";
@@ -297,6 +298,7 @@ export function ItemDetailPage() {
                             : "未达成 · 处置未记录"}
                       </Tag>
                       <Typography.Text type="secondary">{formatTime(review.createdAt)}</Typography.Text>
+                      <ActorLabel actor={review.createdBy} prefix="检查人 " />
                     </Space>
                     <Descriptions
                       size="small"
@@ -346,7 +348,15 @@ export function ItemDetailPage() {
                   ),
                 ]}
               >
-                <Typography.Text>{action.content}</Typography.Text>
+                <List.Item.Meta
+                  title={<Typography.Text>{action.content}</Typography.Text>}
+                  description={
+                    <Space size={10}>
+                      <ActorLabel actor={action.createdBy} prefix="记录人 " />
+                      <Typography.Text type="secondary">{formatTime(action.createdAt)}</Typography.Text>
+                    </Space>
+                  }
+                />
               </List.Item>
             )}
           />

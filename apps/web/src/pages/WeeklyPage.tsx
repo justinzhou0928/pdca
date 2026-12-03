@@ -28,6 +28,7 @@ import { api } from "../api/client";
 import { formatDue, formatTime } from "../lib/format";
 import { OUTCOME_TEXT } from "../lib/labels";
 import { PageHeader } from "../components/PageHeader";
+import { ActorLabel } from "../components/ActorLabel";
 
 dayjs.extend(isoWeek);
 echarts.use([BarChart, GridComponent, TooltipComponent, CanvasRenderer]);
@@ -317,6 +318,7 @@ export function WeeklyPage({ onQuickAdd }: { onQuickAdd: () => void }) {
                   </Tag>
                   <Typography.Text strong>{entry.item.title}</Typography.Text>
                   <Typography.Text type="secondary">{formatTime(entry.review.createdAt)}</Typography.Text>
+                  <ActorLabel actor={entry.review.createdBy} prefix="检查人 " />
                 </Flex>
               ),
               children: (

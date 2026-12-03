@@ -33,6 +33,8 @@ Schema 边界：
 
 `reviews` 关键字段：`achieved`、`evidence`（达成时的实际结果）、`gap`、`reason`、`nextAction`、`outcome`。
 
+操作者归属：`logs/reviews/actions` 都有 `created_by`；`logs/actions` 另有 `updated_by`，写入时默认取 `app.user_id`，API 返回 `Actor { id, name, email }`；迁移前历史记录回填为项目 owner。
+
 数据库角色：
 
 - `pdca`：owner，仅迁移与运维

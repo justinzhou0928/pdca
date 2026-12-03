@@ -1,7 +1,8 @@
-import { and, desc, eq, inArray, isNotNull, isNull, type SQL } from "drizzle-orm";
+import { and, desc, eq, inArray, isNotNull, isNull, sql, type SQL } from "drizzle-orm";
 import type { Action, ActionFilter, ActionWithSource, Item, PageResult } from "@pdca/shared";
 import type { PgDb } from "../db/pg/client.js";
 import { actions, items, reviews } from "../db/pg/schema.js";
+import { actorOf, loadActors } from "../lib/actors.js";
 import { toAction, toItem } from "../lib/dto.js";
 import { conflict, notFound } from "../lib/errors.js";
 import {
@@ -23,7 +24,13 @@ export async function listActionsByReviewIds(
     .from(actions)
     .where(inArray(actions.reviewId, reviewIds))
     .orderBy(desc(actions.createdAt));
-  return rows.map(toAction);
+  const actors = await loadActors(
+    db,
+    rows.flatMap((row) => [row.createdBy, row.updatedBy]),
+  );
+  return rows.map((row) =>
+    toAction(row, actorOf(actors, row.createdBy), actorOf(actors, row.updatedBy)),
+  );
 }
 
 function filterCondition(filter: ActionFilter): SQL | undefined {
@@ -55,6 +62,8 @@ export async function listActionsPage(
       reviewId: actions.reviewId,
       content: actions.content,
       convertedToItemId: actions.convertedToItemId,
+      createdBy: actions.createdBy,
+      updatedBy: actions.updatedBy,
       createdAt: actions.createdAt,
       itemId: reviews.itemId,
       itemTitle: items.title,
@@ -66,8 +75,18 @@ export async function listActionsPage(
     .orderBy(desc(actions.createdAt), desc(actions.id))
     .limit(limit + 1);
 
+  const actors = await loadActors(
+    db,
+    rows.flatMap((row) => [row.createdBy, row.updatedBy]),
+  );
+
   return toPage(
-    rows.map((row) => ({ ...row, createdAt: row.createdAt.getTime() })),
+    rows.map((row) => ({
+      ...row,
+      createdBy: actorOf(actors, row.createdBy),
+      updatedBy: actorOf(actors, row.updatedBy),
+      createdAt: row.createdAt.getTime(),
+    })),
     limit,
     (row) => encodeCursor(row.createdAt, row.id),
   );
@@ -118,11 +137,22 @@ export async function convertAction(
   const updated = (
     await db
       .update(actions)
-      .set({ convertedToItemId: item.id })
+      .set({
+        convertedToItemId: item.id,
+        updatedBy: sql`nullif(current_setting('app.user_id', true), '')`,
+      })
       .where(eq(actions.id, actionId))
       .returning()
   )[0];
   if (!updated) throw notFound("改进项不存在");
 
-  return { action: toAction(updated), item: toItem(item) };
+  const actors = await loadActors(db, [updated.createdBy, updated.updatedBy]);
+  return {
+    action: toAction(
+      updated,
+      actorOf(actors, updated.createdBy),
+      actorOf(actors, updated.updatedBy),
+    ),
+    item: toItem(item),
+  };
 }

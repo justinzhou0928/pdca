@@ -2,6 +2,7 @@ export type {
   Action,
   ActionFilter,
   ActionWithSource,
+  Actor,
   ApiErrorPayload,
   CarryOverTask,
   ClosureNeedsClose,

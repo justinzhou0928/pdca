@@ -5,6 +5,13 @@
 export type ItemStatus = "plan" | "doing" | "done";
 export type Priority = 1 | 2 | 3;
 
+/** 业务记录的操作者快照；已删除账号的历史记录保留为空。 */
+export interface Actor {
+  id: string;
+  name: string;
+  email: string;
+}
+
 /** Plan：事项本身 */
 export interface Item {
   id: number;
@@ -32,6 +39,8 @@ export interface Log {
   itemId: number;
   content: string;
   minutes: number | null;
+  createdBy: Actor | null;
+  updatedBy: Actor | null;
   createdAt: number;
 }
 
@@ -48,6 +57,7 @@ export interface Review {
   reason: string | null;
   nextAction: string | null;
   outcome: ReviewOutcome | null;
+  createdBy: Actor | null;
   createdAt: number;
 }
 
@@ -57,6 +67,8 @@ export interface Action {
   reviewId: number;
   content: string;
   convertedToItemId: number | null;
+  createdBy: Actor | null;
+  updatedBy: Actor | null;
   createdAt: number;
 }
 

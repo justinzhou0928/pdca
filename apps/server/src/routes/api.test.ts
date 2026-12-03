@@ -82,6 +82,58 @@ describe("API：项目共享", () => {
     expect(denied.status).toBe(403);
     expect(denied.body.error.code).toBe("NO_PROJECT");
   });
+
+  it("执行记录、检查和改进项都记录操作者", async () => {
+    const owner = await createTestContext();
+    const guest = await createTestContext();
+
+    await requestJson(owner.app, `/api/projects/${owner.projectId}/members`, {
+      method: "POST",
+      body: { email: guest.user.email, role: "editor" },
+    });
+    const item = await requestJson<Item>(owner.app, "/api/items", {
+      method: "POST",
+      projectId: owner.projectId,
+      body: { title: "记录操作者" },
+    });
+    await requestJson(owner.app, `/api/items/${item.body.id}/start`, {
+      method: "POST",
+      projectId: owner.projectId,
+    });
+
+    const log = await requestJson<Log>(guest.app, `/api/items/${item.body.id}/logs`, {
+      method: "POST",
+      projectId: owner.projectId,
+      body: { content: "成员完成一段执行", minutes: 15 },
+    });
+    expect(log.body.createdBy?.email).toBe(guest.user.email);
+    const editedLog = await requestJson<Log>(guest.app, `/api/items/${item.body.id}/logs/${log.body.id}`, {
+      method: "PATCH",
+      projectId: owner.projectId,
+      body: { content: "成员修订执行记录" },
+    });
+    expect(editedLog.body.updatedBy?.email).toBe(guest.user.email);
+
+    const review = await requestJson<SubmitReviewResult>(
+      guest.app,
+      `/api/items/${item.body.id}/reviews`,
+      {
+        method: "POST",
+        projectId: owner.projectId,
+        body: { achieved: true, evidence: "结果已验证", nextAction: "沉淀为经验" },
+      },
+    );
+    expect(review.status).toBe(201);
+    expect(review.body.review.createdBy?.email).toBe(guest.user.email);
+    expect(review.body.action?.createdBy?.email).toBe(guest.user.email);
+
+    const detail = await requestJson<ItemDetail>(owner.app, `/api/items/${item.body.id}`, {
+      projectId: owner.projectId,
+    });
+    expect(detail.body.logs[0]?.createdBy?.email).toBe(guest.user.email);
+    expect(detail.body.reviews[0]?.createdBy?.email).toBe(guest.user.email);
+    expect(detail.body.actions[0]?.createdBy?.email).toBe(guest.user.email);
+  });
 });
 
 describe("API：事项纵向切片", () => {

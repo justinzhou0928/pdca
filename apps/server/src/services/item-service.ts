@@ -31,6 +31,7 @@ import {
   type NewItemRow,
 } from "../db/pg/schema.js";
 import { toItem, toLog, toReview } from "../lib/dto.js";
+import { actorOf, loadActors } from "../lib/actors.js";
 import { listActionsByReviewIds } from "./action-service.js";
 import { conflict, invalidTransition, notFound, badRequest } from "../lib/errors.js";
 import type { ListItemsQuery } from "../lib/validation.js";
@@ -258,11 +259,19 @@ export async function getItemDetail(db: PgDb, itemId: number): Promise<ItemDetai
     .orderBy(desc(reviews.createdAt));
 
   const reviewIds = reviewRows.map((review) => review.id);
+  const actors = await loadActors(db, [
+    ...logRows.flatMap((log) => [log.createdBy, log.updatedBy]),
+    ...reviewRows.map((review) => review.createdBy),
+  ]);
 
   return {
     ...toItem(row),
-    logs: logRows.map(toLog),
-    reviews: reviewRows.map(toReview),
+    logs: logRows.map((log) =>
+      toLog(log, actorOf(actors, log.createdBy), actorOf(actors, log.updatedBy)),
+    ),
+    reviews: reviewRows.map((review) =>
+      toReview(review, actorOf(actors, review.createdBy)),
+    ),
     actions: await listActionsByReviewIds(db, reviewIds),
   };
 }

@@ -9,6 +9,7 @@ import {
   type ItemRow,
   type ReviewRow,
 } from "../db/pg/schema.js";
+import { actorOf, loadActors } from "../lib/actors.js";
 import { toAction, toItem, toReview } from "../lib/dto.js";
 import { badRequest, conflict, notFound } from "../lib/errors.js";
 
@@ -187,10 +188,14 @@ export async function submitReview(
     )[0];
   }
 
+  const actors = await loadActors(db, [review.createdBy, action?.createdBy]);
+
   return {
-    review: toReview(review),
+    review: toReview(review, actorOf(actors, review.createdBy)),
     item: toItem(updated),
-    action: action ? toAction(action) : null,
+    action: action
+      ? toAction(action, actorOf(actors, action.createdBy), actorOf(actors, action.updatedBy))
+      : null,
     carriedItems: carriedRows.map(toItem),
   };
 }
