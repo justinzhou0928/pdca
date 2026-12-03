@@ -7,7 +7,6 @@ type AuthStatus = "loading" | "authed" | "anon";
 interface AuthContextValue {
   status: AuthStatus;
   user: AuthUser | null;
-  refresh: () => Promise<void>;
   signOutOf: () => Promise<void>;
 }
 
@@ -43,7 +42,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [queryClient]);
 
   return (
-    <AuthContext.Provider value={{ status, user, refresh, signOutOf }}>
+    <AuthContext.Provider value={{ status, user, signOutOf }}>
       {children}
     </AuthContext.Provider>
   );
