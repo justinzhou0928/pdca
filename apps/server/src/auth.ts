@@ -67,7 +67,7 @@ const casdoorPlugin = casdoorEnabled
     })
   : null;
 
-/** 新用户首次登录时创建一个私有项目；项目是业务边界，不再是个人空间。 */
+/** 新用户首次登录时创建一个私有项目；项目是业务边界。 */
 export async function ensureDefaultProject(userId: string, email: string): Promise<string> {
   const existing = await authPool.query<{ id: string }>(
     "select id from app.projects where owner_id = $1 limit 1",

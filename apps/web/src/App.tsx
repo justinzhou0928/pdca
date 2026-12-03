@@ -244,7 +244,7 @@ function Shell() {
             {!collapsed && (
               <span className="sider-brand__text">
                 <strong>PDCA</strong>
-                <small>个人工作台</small>
+                <small>项目工作台</small>
               </span>
             )}
           </Link>

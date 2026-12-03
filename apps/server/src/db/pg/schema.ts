@@ -15,7 +15,7 @@ import {
 import { user } from "./auth-schema.js";
 
 /**
- * 业务边界是 project，而不是账号或个人空间。
+ * 业务边界是 project，不是身份账号。
  * 所有业务表都带 project_id，隔离由数据库 RLS 强制，应用层先做成员校验。
  * 项目/成员表由服务层通过 pdca_auth 访问，业务数据通过 pdca_app 访问。
  */

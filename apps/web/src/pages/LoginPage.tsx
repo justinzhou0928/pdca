@@ -24,7 +24,7 @@ export function LoginPage() {
               <Typography.Title level={4} style={{ margin: 0 }}>
                 PDCA
               </Typography.Title>
-              <Typography.Text type="secondary">登录个人工作台</Typography.Text>
+              <Typography.Text type="secondary">登录项目工作台</Typography.Text>
             </div>
           </Flex>
 

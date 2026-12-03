@@ -6,7 +6,7 @@ import { defineConfig } from "@playwright/test";
  * e2e 跑在 PG 测试库（pdca_test）上：
  * - 服务端注入 APP_DATABASE_URL = APP_DATABASE_URL_TEST；
  * - Casdoor 用进程内 mock IdP 自动授权，登录链路仍走真实的 OAuth 回调；
- * - 用例通过 /login 页面登录，数据按 e2e 用户个人租户隔离累积，可重复运行。
+ * - 用例通过 /login 页面登录，数据按 e2e 用户项目隔离累积，可重复运行。
  */
 const envFile = path.resolve(".env.local");
 const env: Record<string, string> = {};
