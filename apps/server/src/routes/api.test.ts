@@ -265,7 +265,7 @@ describe("API：事项纵向切片", () => {
     expect(done.body.review.evidence).toBe("3 家报价已比完，推荐 A");
   });
 
-  it("未达成且未填偏差/原因返回 400", async () => {
+  it("未达成但未填实际结果返回 400", async () => {
     const { app } = await createTestContext();
     const created = await requestJson<Item>(app, "/api/items", {
       method: "POST",
@@ -278,16 +278,12 @@ describe("API：事项纵向切片", () => {
       `/api/items/${created.body.id}/reviews`,
       {
         method: "POST",
-        body: {
-          achieved: false,
-          outcome: "continue",
-          dueAt: Date.now() + 7 * 86400000,
-        },
+        body: { achieved: false },
       },
     );
 
     expect(res.status).toBe(400);
-    expect(res.body.error.code).toBe("REVIEW_REQUIRES_REASON");
+    expect(res.body.error.code).toBe("VALIDATION_ERROR");
   });
 
   it("归档事项写日志返回 409", async () => {
@@ -489,10 +485,8 @@ describe("API：事项纵向切片", () => {
       method: "POST",
       body: {
         achieved: false,
-        reason: "排期冲突",
+        evidence: "排期冲突",
         nextAction: "提前锁定会议室",
-        outcome: "continue",
-        dueAt: Date.now() + 7 * 86400000,
       },
     });
 
@@ -541,7 +535,7 @@ describe("API：事项纵向切片", () => {
     expect(restored.body.archivedAt).toBeNull();
   });
 
-  it("未达成检查可直接选择顺延", async () => {
+  it("未达成检查保持执行中并沉淀改进项", async () => {
     const { app } = await createTestContext();
     const created = await requestJson<Item>(app, "/api/items", {
       method: "POST",
@@ -556,89 +550,17 @@ describe("API：事项纵向切片", () => {
         method: "POST",
         body: {
           achieved: false,
-          gap: "材料不完整",
-          outcome: "carryOver",
-          dueAt: Date.now() + 7 * 86400000,
-          tasks: [{ title: "补齐材料后再评审" }],
+          evidence: "材料不完整",
+          nextAction: "补齐材料后再评审",
         },
       },
     );
 
     expect(res.status).toBe(201);
-    expect(res.body.carriedItems).toHaveLength(1);
-    expect(res.body.carriedItems[0]?.status).toBe("plan");
-    expect(res.body.item.archivedAt).not.toBeNull();
-  });
-
-  it("未达成但未选去向返回 400", async () => {
-    const { app } = await createTestContext();
-    const created = await requestJson<Item>(app, "/api/items", {
-      method: "POST",
-      body: { title: "完成方案评审" },
-    });
-    await requestJson<Item>(app, `/api/items/${created.body.id}/start`, { method: "POST" });
-
-    const res = await requestJson<ApiErrorPayload>(
-      app,
-      `/api/items/${created.body.id}/reviews`,
-      { method: "POST", body: { achieved: false, reason: "没做完" } },
-    );
-
-    expect(res.status).toBe(400);
-    expect(res.body.error.code).toBe("VALIDATION_ERROR");
-  });
-
-  it("放弃时携带截止或事项返回 400", async () => {
-    const { app } = await createTestContext();
-    const created = await requestJson<Item>(app, "/api/items", {
-      method: "POST",
-      body: { title: "放弃的校验" },
-    });
-    await requestJson<Item>(app, `/api/items/${created.body.id}/start`, { method: "POST" });
-
-    const res = await requestJson<ApiErrorPayload>(
-      app,
-      `/api/items/${created.body.id}/reviews`,
-      {
-        method: "POST",
-        body: {
-          achieved: false,
-          reason: "不做了",
-          outcome: "abandon",
-          dueAt: Date.now() + 7 * 86400000,
-        },
-      },
-    );
-
-    expect(res.status).toBe(400);
-    expect(res.body.error.code).toBe("VALIDATION_ERROR");
-  });
-
-  it("继续当前事项时携带事项返回 400", async () => {
-    const { app } = await createTestContext();
-    const created = await requestJson<Item>(app, "/api/items", {
-      method: "POST",
-      body: { title: "继续的校验" },
-    });
-    await requestJson<Item>(app, `/api/items/${created.body.id}/start`, { method: "POST" });
-
-    const res = await requestJson<ApiErrorPayload>(
-      app,
-      `/api/items/${created.body.id}/reviews`,
-      {
-        method: "POST",
-        body: {
-          achieved: false,
-          reason: "还要做",
-          outcome: "continue",
-          dueAt: Date.now() + 7 * 86400000,
-          tasks: [{ title: "多余的事项" }],
-        },
-      },
-    );
-
-    expect(res.status).toBe(400);
-    expect(res.body.error.code).toBe("VALIDATION_ERROR");
+    expect(res.body.review.achieved).toBe(false);
+    expect(res.body.item.status).toBe("doing");
+    expect(res.body.item.archivedAt).toBeNull();
+    expect(res.body.action?.content).toBe("补齐材料后再评审");
   });
 
   it("时间范围起点晚于终点返回 400", async () => {

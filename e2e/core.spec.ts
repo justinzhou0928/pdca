@@ -103,7 +103,7 @@ test("周回顾与全部事项导航有 active 反馈", async ({ page }) => {
   await expect(page.locator(".ant-menu-item-selected")).toHaveText("全部事项");
 });
 
-test("未达成顺延到下一轮，并转换改进项", async ({ page }) => {
+test("未达成检查保持执行中，并转换改进项", async ({ page }) => {
   await login(page);
 
   const title = `E2E 检查 ${Date.now()}`;
@@ -115,15 +115,12 @@ test("未达成顺延到下一轮，并转换改进项", async ({ page }) => {
 
   const form = page.locator(".review-form");
   await form.getByText("未达成", { exact: true }).click();
-  await page.getByLabel("原因").fill("E2E 测试原因");
+  await page.getByLabel("实际结果").fill("E2E 第一轮未通过");
   await page.getByLabel("下一步").fill(marker);
-  await form.getByText("安排下一轮", { exact: true }).click();
-
-  await expect(page.getByLabel("下一轮截止")).toBeVisible();
   await page.getByRole("button", { name: "提交检查" }).click();
 
-  await expect(page.getByText(/已生成 1 条下一轮事项/)).toBeVisible();
-  await expect(page.getByText("已归档", { exact: true })).toBeVisible();
+  await expect(page.getByText("已记录未达成检查，事项继续执行。")).toBeVisible();
+  await expect(page.locator(".item-head__meta").getByText("执行中")).toBeVisible();
 
   await page.locator(".nav").getByRole("link", { name: "改进项", exact: true }).click();
   const action = page.locator(".action-line", { hasText: marker });

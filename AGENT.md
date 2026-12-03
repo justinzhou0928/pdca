@@ -6,7 +6,7 @@
 
 - 项目是唯一业务边界：项目可私有或共享；私有仅所有者，共享按邮箱邀请指定成员，角色为 owner/editor/viewer。
 - 平台管理员只做运维与元数据：用户/项目列表、成员数、归档/转让；不读取事项正文，也不能绕过项目成员关系。
-- 不做评审实体：检查提交本身就是确认。达成看实际结果，未达成必须填完去向。
+- 不做评审实体：检查提交本身就是确认。达成与未达成共用模板，只记录实际结果与可选的经验/下一步。
 - 单用户回路优先：Plan 定标准，Do 留记录，Check 判达成，Act 沉淀改进项。
 - 任务中心 IA：一个事项自带 P→D→C→A 完整循环；阶段是事项列表的筛选维度而非独立页面；改进池是跨任务的外环。
 
@@ -31,7 +31,7 @@ Schema 边界：
 - `app.projects` / `app.project_members`：项目与成员，由 `pdca_auth` 访问
 - `app` 业务表（items / logs / reviews / actions）都带 `project_id`，指向 `app.projects.id`，删除规则 `RESTRICT`；`app.admin_audit` 记录平台支持操作
 
-`reviews` 关键字段：`achieved`、`evidence`（达成时的实际结果）、`gap`、`reason`、`nextAction`、`outcome`。
+`reviews` 关键字段：`achieved`、`evidence`（两种结果都必须填写的实际结果）、`nextAction`；历史库仍有旧的 `gap/reason/outcome` 列，但新流程不再写入或展示。
 
 操作者归属：`logs/reviews/actions` 都有 `created_by`；`logs/actions` 另有 `updated_by`，写入时默认取 `app.user_id`，API 返回 `Actor { id, name, email }`；迁移前历史记录回填为项目 owner。
 
@@ -55,16 +55,15 @@ Schema 边界：
 
 - `plan -> doing`：开始执行
 - `doing -> done`：检查达成
-- `doing -> doing`：未达成且选择 `continue`，更新截止时间
-- `doing -> 归档`：归档；未达成选择 `abandon` 或 `carryOver` 时同样归档
+- `doing -> doing`：未达成只记录检查，事项保持执行中
+- `doing -> 归档`：通过详情页“更多 → 归档”手动归档
 
 规则：
 
 - 只有 `doing` 可提交检查；`plan`、`done`、归档事项一律拒绝
-- 达成必须提供 `evidence`（非空，≤2000 字），事项转 `done`；可选 `nextAction` 沉淀为改进项
-- 未达成必须提供 `gap` 或 `reason` 至少一项，并选择 `continue` / `carryOver` / `abandon`
-- `continue` 必须给未来 `dueAt`；`carryOver` 必须给 1–5 条下一轮事项，原事项归档
-- `nextAction` 非空时同时生成一条改进项
+- 两种结果都必须提供 `evidence`（非空，≤2000 字）
+- 达成时事项转 `done`；未达成时保持 `doing`，可继续执行并再次检查
+- `nextAction` 非空时生成一条改进项，不强制拆下一轮事项
 - `done` 是终态，不可编辑、不可归档；归档可恢复，恢复后回到归档前状态
 - 所有禁止动作在 service 层抛错，路由不重复判断；Zod 负责入参形状
 
@@ -122,7 +121,7 @@ Schema 边界：
 交互：
 
 - TanStack Query 管请求与缓存失效，失效范围集中在 `lib/cache.ts`
-- 检查表单：选达成显示“实际结果”；选未达成显示偏差/原因/去向
+- 检查表单：达成/未达成共用“实际结果 + 经验/下一步（可选）+ 提交”模板
 - 任务中心：P·D·C 不再是独立页面，而是事项列表的阶段筛选；详情页左侧是执行记录与新增记录，右侧固定 P 预期 / C 检查 / A 改进，顶部循环进度条定位当前步
 - 列表只读：点行直接打开完整详情；详情页左侧是执行记录卡片（含新增输入），右侧固定 P 预期/C 检查/A 改进卡片，只有执行记录列表滚动
 - 执行记录可填执行时间与用时，执行中可编辑/删除

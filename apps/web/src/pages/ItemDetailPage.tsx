@@ -24,7 +24,7 @@ import { ReviewForm } from "../components/ReviewForm";
 import { ItemLogPanel } from "../components/ItemLogPanel";
 import { ActorLabel } from "../components/ActorLabel";
 import { formatDue, formatTime } from "../lib/format";
-import { OUTCOME_TEXT, PRIORITY_TEXT, STATUS_TEXT } from "../lib/labels";
+import { PRIORITY_TEXT, STATUS_TEXT } from "../lib/labels";
 import { useItemActions } from "../lib/item-actions";
 
 /**
@@ -294,11 +294,7 @@ export function ItemDetailPage() {
                         <Flex vertical gap={6} style={{ width: "100%" }}>
                           <Space>
                             <Tag color={review.achieved ? "green" : "red"}>
-                              {review.achieved
-                                ? "达成"
-                                : review.outcome
-                                  ? `未达成 · ${OUTCOME_TEXT[review.outcome]}`
-                                  : "未达成 · 处置未记录"}
+                              {review.achieved ? "达成" : "未达成"}
                             </Tag>
                             <Typography.Text type="secondary">{formatTime(review.createdAt)}</Typography.Text>
                             <ActorLabel actor={review.createdBy} prefix="检查人 " />
@@ -308,8 +304,6 @@ export function ItemDetailPage() {
                             column={1}
                             items={[
                               { key: "evidence", label: "实际结果", children: review.evidence ?? "—" },
-                              { key: "gap", label: "偏差", children: review.gap ?? "—" },
-                              { key: "reason", label: "原因", children: review.reason ?? "—" },
                               { key: "next", label: "下一步", children: review.nextAction ?? "—" },
                             ]}
                           />

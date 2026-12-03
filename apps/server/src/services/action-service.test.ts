@@ -29,10 +29,8 @@ async function seedAction(db: PgDb, ctx: ProjectContext) {
   await startItem(db, item.id);
   const result = await submitReview(db, ctx.projectId, item.id, {
     achieved: false,
-    reason: "排期冲突",
+    evidence: "排期冲突",
     nextAction: "提前锁定评审会议室",
-    outcome: "continue",
-    dueAt: Date.now() + 7 * 86400000,
   });
   if (!result.action) throw new Error("未生成改进项");
   return { item, action: result.action };

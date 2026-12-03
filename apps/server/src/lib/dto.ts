@@ -6,7 +6,6 @@ import type {
   Log,
   Priority,
   Review,
-  ReviewOutcome,
 } from "@pdca/shared";
 import type { ActionRow, ItemRow, LogRow, ReviewRow } from "../db/pg/schema.js";
 import { invalidTransition } from "./errors.js";
@@ -73,10 +72,7 @@ export function toReview(row: ReviewRow, createdBy: Actor | null = null): Review
     itemId: row.itemId,
     achieved: row.achieved,
     evidence: row.evidence,
-    gap: row.gap,
-    reason: row.reason,
     nextAction: row.nextAction,
-    outcome: (row.outcome ?? null) as ReviewOutcome | null,
     createdBy,
     createdAt: row.createdAt.getTime(),
   };

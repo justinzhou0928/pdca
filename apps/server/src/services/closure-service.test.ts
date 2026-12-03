@@ -37,10 +37,8 @@ describe("closure service：本周闭环", () => {
       await addLog(db, ctx.projectId, overdue.id, { content: "推进了一半" });
       await submitReview(db, ctx.projectId, overdue.id, {
         achieved: false,
-        gap: "只完成一半",
+        evidence: "只完成一半",
         nextAction: "拆成两个更小的事项",
-        outcome: "continue",
-        dueAt: now + 7 * 86400000,
       });
       // 把截止时间改回过期，验证「待检查」的 overdue 判定
     await db.execute(
@@ -110,10 +108,8 @@ describe("closure service：本周闭环", () => {
       await startItem(db, item.id);
       await submitReview(db, ctx.projectId, item.id, {
         achieved: false,
-        reason: "排期冲突",
+        evidence: "排期冲突",
         nextAction: "提前锁定评审会议室",
-        outcome: "continue",
-        dueAt: Date.now() + 7 * 86400000,
       });
 
       const summary = await getClosureSummary(db);

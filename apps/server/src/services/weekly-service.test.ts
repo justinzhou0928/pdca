@@ -7,8 +7,6 @@ import { createTestContext, managePoolLifecycle } from "../test/helpers.js";
 
 managePoolLifecycle();
 
-const future = (): number => Date.now() + 7 * 86400000;
-
 describe("weekly service：周检查", () => {
   it("空库返回零值", async () => {
     const t = await createTestContext();
@@ -33,24 +31,20 @@ describe("weekly service：周检查", () => {
       await startItem(db, carried.id);
       await submitReview(db, ctx.projectId, carried.id, {
         achieved: false,
-        reason: "数据缺失",
+        evidence: "数据缺失",
         nextAction: "补数据后重跑",
-        outcome: "carryOver",
-        dueAt: future(),
-        tasks: [{ title: "补齐附件" }],
       });
 
       const summary = await getWeeklyDashboard(db);
 
-      // 本体 2 条，加上顺延生成的 1 条下一轮计划
-      expect(summary.counts.planned).toBe(3);
+      expect(summary.counts.planned).toBe(2);
       expect(summary.counts.logs).toBe(1);
       expect(summary.counts.reviews).toBe(2);
       expect(summary.counts.achieved).toBe(1);
       expect(summary.reviews).toHaveLength(2);
       expect(
         summary.reviews.some(
-          (entry) => entry.item.title === "补数据" && entry.review.outcome === "carryOver",
+          (entry) => entry.item.title === "补数据" && entry.review.evidence === "数据缺失",
         ),
       ).toBe(true);
       expect(summary.openActions).toBe(1);

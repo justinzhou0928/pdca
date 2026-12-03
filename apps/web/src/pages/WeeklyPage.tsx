@@ -26,7 +26,6 @@ import dayjs from "dayjs";
 import isoWeek from "dayjs/plugin/isoWeek.js";
 import { api } from "../api/client";
 import { formatDue, formatTime } from "../lib/format";
-import { OUTCOME_TEXT } from "../lib/labels";
 import { PageHeader } from "../components/PageHeader";
 import { ActorLabel } from "../components/ActorLabel";
 
@@ -312,11 +311,7 @@ export function WeeklyPage({ onQuickAdd }: { onQuickAdd: () => void }) {
               label: (
                 <Flex gap={10} align="center" wrap>
                   <Tag color={entry.review.achieved ? "green" : "red"}>
-                    {entry.review.achieved
-                      ? "达成"
-                      : entry.review.outcome
-                        ? `未达成 · ${OUTCOME_TEXT[entry.review.outcome]}`
-                        : "未达成"}
+                    {entry.review.achieved ? "达成" : "未达成"}
                   </Tag>
                   <Typography.Text strong>{entry.item.title}</Typography.Text>
                   <Typography.Text type="secondary">{formatTime(entry.review.createdAt)}</Typography.Text>
@@ -330,8 +325,6 @@ export function WeeklyPage({ onQuickAdd }: { onQuickAdd: () => void }) {
                     column={1}
                     items={[
                       { key: "evidence", label: "实际结果", children: entry.review.evidence ?? "—" },
-                      { key: "gap", label: "偏差", children: entry.review.gap ?? "—" },
-                      { key: "reason", label: "原因", children: entry.review.reason ?? "—" },
                       { key: "next", label: "下一步", children: entry.review.nextAction ?? "—" },
                     ]}
                   />
