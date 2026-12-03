@@ -113,6 +113,13 @@
       "when": 1796204400000,
       "tag": "0015_verify_existing_emails",
       "breakpoints": true
+    },
+    {
+      "idx": 16,
+      "version": "7",
+      "when": 1796262000000,
+      "tag": "0016_drop_unused_auth_columns",
+      "breakpoints": true
     }
   ]
 }

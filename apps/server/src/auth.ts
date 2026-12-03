@@ -24,7 +24,7 @@ const db = drizzle(authPool, { schema });
 const casdoorUrl = process.env.CASDOOR_URL?.trim().replace(/\/+$/, "");
 const casdoorClientId = process.env.CASDOOR_CLIENT_ID?.trim();
 const casdoorClientSecret = process.env.CASDOOR_CLIENT_SECRET?.trim();
-export const casdoorEnabled = Boolean(casdoorUrl && casdoorClientId && casdoorClientSecret);
+const casdoorEnabled = Boolean(casdoorUrl && casdoorClientId && casdoorClientSecret);
 const casdoorAdminRole = process.env.CASDOOR_ADMIN_ROLE?.trim() || "pdca_admin";
 
 /** Casdoor 的 roles 可能是字符串数组或角色对象数组，统一成角色名。 */
