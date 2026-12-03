@@ -599,6 +599,18 @@ a {
   margin-bottom: 10px;
 }
 
+.review-result-choice {
+  display: flex !important;
+  width: 100%;
+}
+
+.review-result-choice .ant-radio-button-wrapper {
+  flex: 1;
+  height: 36px;
+  line-height: 34px;
+  text-align: center;
+}
+
 .log-form__foot {
   display: flex;
   flex-wrap: wrap;

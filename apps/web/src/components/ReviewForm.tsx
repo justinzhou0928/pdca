@@ -140,6 +140,7 @@ export function ReviewForm({ item, disabled = false, disabledHint, onSuccess }: 
         <Typography.Text type="secondary">是否达成预期结果</Typography.Text>
         <div style={{ marginTop: 6 }}>
           <Radio.Group
+            className="review-result-choice"
             value={achieved ?? undefined}
             onChange={(event) => setAchieved(event.target.value as boolean)}
             optionType="button"
