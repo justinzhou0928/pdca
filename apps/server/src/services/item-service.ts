@@ -250,7 +250,7 @@ export async function getItemDetail(db: PgDb, itemId: number): Promise<ItemDetai
     .select()
     .from(logs)
     .where(eq(logs.itemId, itemId))
-    .orderBy(asc(logs.createdAt));
+    .orderBy(desc(logs.createdAt), desc(logs.id));
 
   const reviewRows = await db
     .select()
