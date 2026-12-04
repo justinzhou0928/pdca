@@ -229,6 +229,9 @@ describe("item service：执行记录时间", () => {
       const before = Date.now();
       const current = await addLog(db, ctx.projectId, item.id, { content: "刚做的" });
       expect(current.createdAt).toBeGreaterThanOrEqual(before);
+
+      const detail = await getItemDetail(db, item.id);
+      expect(detail.logs.map((log) => log.content)).toEqual(["刚做的", "前天做的"]);
     });
   });
 });

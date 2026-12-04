@@ -1,4 +1,4 @@
-import { and, asc, eq, sql, type SQL } from "drizzle-orm";
+import { and, desc, eq, sql, type SQL } from "drizzle-orm";
 import type { Log } from "@pdca/shared";
 import type { PgDb } from "../db/pg/client.js";
 import { items, logs, type ItemRow } from "../db/pg/schema.js";
@@ -121,7 +121,7 @@ export async function listLogs(db: PgDb, itemId: number): Promise<Log[]> {
     .select()
     .from(logs)
     .where(eq(logs.itemId, itemId))
-    .orderBy(asc(logs.createdAt));
+    .orderBy(desc(logs.createdAt), desc(logs.id));
   const actors = await loadActors(
     db,
     rows.flatMap((row) => [row.createdBy, row.updatedBy]),
