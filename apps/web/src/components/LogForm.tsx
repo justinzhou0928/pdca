@@ -46,16 +46,17 @@ export function LogForm({ itemId }: { itemId: number }) {
         <Input.TextArea rows={4} placeholder="记录执行内容与进展" />
       </Form.Item>
       <div className="log-form__foot">
-        <Form.Item name="when" label="执行时间">
+        <Form.Item name="when" noStyle>
           <DatePicker
             showTime={{ format: "HH:mm" }}
             format="YYYY-MM-DD HH:mm"
             disabledDate={(current) => current && current.valueOf() > Date.now()}
-            style={{ width: 188 }}
+            placeholder="执行时间"
+            style={{ width: 176 }}
           />
         </Form.Item>
-        <Form.Item name="minutes" label="用时（分钟）">
-          <InputNumber min={0} max={1440} placeholder="可选" style={{ width: 120 }} />
+        <Form.Item name="minutes" noStyle>
+          <InputNumber min={0} max={1440} placeholder="用时（分钟）" style={{ width: 120 }} />
         </Form.Item>
         <Button type="primary" htmlType="submit" loading={mutation.isPending}>
           添加记录
