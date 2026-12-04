@@ -567,6 +567,8 @@ a {
 }
 
 .detail-logs .ant-card-body {
+  display: flex;
+  flex-direction: column;
   flex: 1;
   min-height: 0;
   padding: 0;
@@ -633,9 +635,9 @@ a {
 
 .log-form__foot {
   display: flex;
+  align-items: center;
+  gap: 8px;
   flex-wrap: wrap;
-  align-items: flex-end;
-  gap: 12px;
 }
 
 .log-list .ant-list-item-action {
