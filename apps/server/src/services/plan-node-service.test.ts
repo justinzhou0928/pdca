@@ -47,7 +47,7 @@ function firstPlan(seed: Seed): PlanNode {
 }
 
 describe("plan-node service：方案与节点树", () => {
-  it("创建节点与方案：树形结构、排序、自动留痕与操作者", async () => {
+  it("创建节点与方案：树形结构与排序，创建不留痕", async () => {
     const t = await createTestContext();
     const seed = await seedTree(t);
     const node = seed.tree[0]!;
@@ -61,14 +61,7 @@ describe("plan-node service：方案与节点树", () => {
 
     await t.inProject(async (db) => {
       const detail = await getItemDetail(db, seed.itemId);
-      const nodeLogs = detail.logs.filter((log) => log.kind === "node");
-      expect(nodeLogs.map((log) => log.content)).toEqual([
-        "＋ 新增方案「产出重构清单」（节点「1. 拆分组件」）",
-        "＋ 新增方案「梳理依赖关系图」（节点「1. 拆分组件」）",
-        "＋ 新增节点「1. 拆分组件」",
-      ]);
-      expect(nodeLogs[0]!.planNodeId).not.toBeNull();
-      expect(nodeLogs[0]!.createdBy?.name).toBe("测试用户");
+      expect(detail.logs).toHaveLength(0);
     });
   });
 
@@ -99,7 +92,7 @@ describe("plan-node service：方案与节点树", () => {
       const unchecked = await updatePlanNode(db, ctx.projectId, seed.itemId, first!.id, { done: false });
       expect(unchecked.tree[0]!.done).toBe(false);
       expect(unchecked.tree[0]!.children![0]!.doneAt).toBeNull();
-      expect(unchecked.logs[0]!.content).toBe("↩ 取消完成方案「梳理依赖关系图」");
+      expect(unchecked.logs).toHaveLength(0);
     });
   });
 
@@ -129,11 +122,11 @@ describe("plan-node service：方案与节点树", () => {
 
       const off = await updatePlanNode(db, ctx.projectId, seed.itemId, nodeId, { done: false });
       expect(off.tree[0]!.done).toBe(false);
-      expect(off.logs[0]!.content).toBe("↩ 取消节点「1. 拆分组件」的全部方案");
+      expect(off.logs).toHaveLength(0);
     });
   });
 
-  it("改标题：实质调整留痕，错别字级小改只保存不留痕", async () => {
+  it("改标题：只保存不留痕", async () => {
     const t = await createTestContext();
     const seed = await seedTree(t);
     const planId = firstPlan(seed).id;
@@ -143,9 +136,7 @@ describe("plan-node service：方案与节点树", () => {
         title: "梳理依赖关系图并输出边界矩阵",
       });
       expect(big.tree[0]!.children![0]!.title).toBe("梳理依赖关系图并输出边界矩阵");
-      expect(big.logs[0]!.content).toBe(
-        "✎ 调整方案「梳理依赖关系图」→「梳理依赖关系图并输出边界矩阵」",
-      );
+      expect(big.logs).toHaveLength(0);
 
       const same = await updatePlanNode(db, ctx.projectId, seed.itemId, planId, {
         title: "梳理依赖关系图并输出边界矩阵",
@@ -160,7 +151,7 @@ describe("plan-node service：方案与节点树", () => {
     });
   });
 
-  it("删除：方案留痕含节点名；节点级联删除并汇总条数", async () => {
+  it("删除：方案与节点都不留痕，节点级联删其方案", async () => {
     const t = await createTestContext();
     const seed = await seedTree(t);
     const node = seed.tree[0]!;
@@ -169,15 +160,15 @@ describe("plan-node service：方案与节点树", () => {
     await t.inProject(async (db, ctx) => {
       const removed = await deletePlanNode(db, ctx.projectId, seed.itemId, second.id);
       expect(removed.tree[0]!.children).toHaveLength(1);
-      expect(removed.logs[0]!.content).toBe("－ 删除方案「产出重构清单」（节点「1. 拆分组件」）");
+      expect(removed.logs).toHaveLength(0);
 
       const removedNode = await deletePlanNode(db, ctx.projectId, seed.itemId, node.id);
       expect(removedNode.tree).toHaveLength(0);
-      expect(removedNode.logs[0]!.content).toBe("－ 删除节点「1. 拆分组件」（含 1 条方案）");
+      expect(removedNode.logs).toHaveLength(0);
     });
   });
 
-  it("删除无方案的节点不留「含」字样", async () => {
+  it("删除无方案的节点同样不留痕", async () => {
     const t = await createTestContext();
     const seed = await seedTree(t);
 
@@ -188,7 +179,7 @@ describe("plan-node service：方案与节点树", () => {
       });
       const lonely = created.tree.find((n) => n.title === "9. 光杆节点")!;
       const result = await deletePlanNode(db, ctx.projectId, seed.itemId, lonely.id);
-      expect(result.logs[0]!.content).toBe("－ 删除节点「9. 光杆节点」");
+      expect(result.logs).toHaveLength(0);
     });
   });
 
@@ -294,6 +285,7 @@ describe("plan-node service：方案与节点树", () => {
 
     await t.inProject(async (db, ctx) => {
       await startItem(db, seed.itemId);
+      await updatePlanNode(db, ctx.projectId, seed.itemId, firstPlan(seed).id, { done: true });
       const detail = await getItemDetail(db, seed.itemId);
       const autoLog = detail.logs.find((log) => log.kind === "node")!;
       const manual = await addLog(db, ctx.projectId, seed.itemId, { content: "手动记录" });
