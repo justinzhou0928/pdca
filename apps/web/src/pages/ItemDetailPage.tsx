@@ -215,7 +215,7 @@ export function ItemDetailPage() {
         responsive={false}
         current={current}
         items={[
-          { title: "计划", description: "方案与节点" },
+          { title: "计划", description: "方案" },
           { title: "执行", description: "过程记录" },
           {
             title: (
@@ -236,13 +236,8 @@ export function ItemDetailPage() {
             className="detail-card"
             title={
               <Space>
-                <Tag color="blue">P</Tag>方案与节点
+                <Tag color="blue">P</Tag>方案
               </Space>
-            }
-            extra={
-              <Button type="link" size="small" onClick={() => setEditOpen(true)}>
-                编辑事项
-              </Button>
             }
           >
             <PlanTree
