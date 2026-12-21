@@ -678,6 +678,27 @@ a {
   margin-bottom: 10px;
 }
 
+.plan-tree__goal--editable {
+  cursor: pointer;
+}
+
+.plan-tree__goal--editable:hover {
+  background: var(--ui-primary-soft);
+}
+
+.plan-tree__goal-edit {
+  margin-left: 6px;
+  font-size: 11px;
+  color: var(--ui-text-4);
+  opacity: 0;
+  transition: opacity 0.15s ease;
+}
+
+.plan-tree__goal--editable:hover .plan-tree__goal-edit {
+  opacity: 1;
+  color: var(--ui-primary);
+}
+
 .plan-tree__progress {
   display: flex;
   align-items: center;

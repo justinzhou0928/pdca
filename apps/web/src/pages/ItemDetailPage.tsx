@@ -241,7 +241,7 @@ export function ItemDetailPage() {
             }
             extra={
               <Button type="link" size="small" onClick={() => setEditOpen(true)}>
-                编辑
+                编辑事项
               </Button>
             }
           >
@@ -250,6 +250,7 @@ export function ItemDetailPage() {
               tree={planTree.data ?? []}
               editable={treeEditable}
               goal={item.goal}
+              onEditGoal={treeEditable ? () => setEditOpen(true) : undefined}
             />
           </Card>
 
