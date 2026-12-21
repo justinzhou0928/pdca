@@ -68,7 +68,7 @@ test("编辑事项并改期", async ({ page }) => {
   await openDetail(page, title);
 
   await page.locator(".item-head__actions").getByText("更多", { exact: true }).click();
-  await page.getByText("编辑事项", { exact: true }).click();
+  await page.locator(".ant-dropdown").getByText("编辑事项", { exact: true }).click();
   await page.getByLabel("标题").fill(`${title} 改`);
   await page.getByLabel("截止").fill("2026-12-31");
   await page.getByLabel("截止").press("Tab");

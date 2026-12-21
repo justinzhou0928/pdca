@@ -20,6 +20,8 @@ interface PlanTreeProps {
   tree: PlanNode[];
   editable: boolean;
   goal: string | null;
+  /** 点击整体完成标准行时回调（通常打开事项编辑弹窗） */
+  onEditGoal?: () => void;
 }
 
 interface Editing {
@@ -123,7 +125,7 @@ function RowActs({
  * P：方案与节点分支树。节点=主标题（勾选态由子方案推导，点节点复选框=批量开关），
  * 方案=可勾选条目；所有写操作由后端同事务自动留痕到执行记录。
  */
-export function PlanTree({ itemId, tree, editable, goal }: PlanTreeProps) {
+export function PlanTree({ itemId, tree, editable, goal, onEditGoal }: PlanTreeProps) {
   const { message } = App.useApp();
   const queryClient = useQueryClient();
   const [editing, setEditing] = useState<Editing | null>(null);
@@ -223,9 +225,14 @@ export function PlanTree({ itemId, tree, editable, goal }: PlanTreeProps) {
   return (
     <div className="plan-tree">
       {goal && (
-        <div className="plan-tree__goal">
+        <div
+          className={`plan-tree__goal${onEditGoal ? " plan-tree__goal--editable" : ""}`}
+          onClick={onEditGoal}
+          title={onEditGoal ? "点击编辑整体完成标准" : undefined}
+        >
           <b>整体完成标准：</b>
           {goal}
+          {onEditGoal && <EditOutlined className="plan-tree__goal-edit" aria-label="编辑整体完成标准" />}
         </div>
       )}
       {plans.length > 0 && (
