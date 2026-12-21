@@ -75,7 +75,7 @@ export function LogList({
         renderItem={(log) => (
           <List.Item
             actions={
-              editable
+              editable && log.kind !== "node"
                 ? [
                     <Button key="edit" type="link" size="small" onClick={() => setEditing(log)}>
                       编辑
@@ -98,8 +98,13 @@ export function LogList({
             <List.Item.Meta
               title={
                 <Space size={8}>
+                  {log.kind === "node" && (
+                    <Tag color="blue" bordered={false}>
+                      节点
+                    </Tag>
+                  )}
                   <Typography.Text type="secondary">{formatTime(log.createdAt)}</Typography.Text>
-                  <ActorLabel actor={log.createdBy} prefix="记录人 " />
+                  <ActorLabel actor={log.createdBy} prefix={log.kind === "node" ? "操作者 " : "记录人 "} />
                   {log.minutes !== null && <Tag bordered={false}>{log.minutes} 分钟</Tag>}
                 </Space>
               }

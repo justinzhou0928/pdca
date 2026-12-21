@@ -10,6 +10,8 @@ import type {
   ItemDetail,
   Log,
   PageResult,
+  PlanMutationResult,
+  PlanNode,
   SubmitReviewResult,
   TodayDashboard,
   WeeklyDashboard,
@@ -701,5 +703,92 @@ describe("API：事项纵向切片", () => {
     expect(Array.isArray(res.body.logs)).toBe(true);
     expect(Array.isArray(res.body.reviews)).toBe(true);
     expect(Array.isArray(res.body.actions)).toBe(true);
+    expect(Array.isArray(res.body.planNodes)).toBe(true);
+  });
+});
+
+describe("API：方案与节点", () => {
+  it("建树→勾选→推导完成→重排→删除全链路，自动日志随响应返回", async () => {
+    const { app } = await createTestContext();
+    const item = await requestJson<Item>(app, "/api/items", { method: "POST", body: { title: "API 树" } });
+    const id = item.body.id;
+
+    const nodeRes = await requestJson<PlanMutationResult>(app, `/api/items/${id}/plan-nodes`, {
+      method: "POST",
+      body: { kind: "node", title: "节点一" },
+    });
+    expect(nodeRes.status).toBe(201);
+    const node = nodeRes.body.tree[0]!;
+    expect(nodeRes.body.logs[0]!.kind).toBe("node");
+
+    const planRes = await requestJson<PlanMutationResult>(app, `/api/items/${id}/plan-nodes`, {
+      method: "POST",
+      body: { kind: "plan", parentId: node.id, title: "方案一" },
+    });
+    expect(planRes.status).toBe(201);
+    const plan = planRes.body.tree[0]!.children![0]!;
+
+    const checked = await requestJson<PlanMutationResult>(app, `/api/items/${id}/plan-nodes/${plan.id}`, {
+      method: "PATCH",
+      body: { done: true },
+    });
+    expect(checked.status).toBe(200);
+    expect(checked.body.tree[0]!.done).toBe(true);
+    expect(checked.body.logs).toHaveLength(2);
+
+    const tree = await requestJson<PlanNode[]>(app, `/api/items/${id}/plan-tree`);
+    expect(tree.status).toBe(200);
+    expect(tree.body[0]!.children).toHaveLength(1);
+
+    const secondNode = await requestJson<PlanMutationResult>(app, `/api/items/${id}/plan-nodes`, {
+      method: "POST",
+      body: { kind: "node", title: "节点二" },
+    });
+    const reordered = await requestJson<PlanMutationResult>(app, `/api/items/${id}/plan-nodes/reorder`, {
+      method: "POST",
+      body: { parentId: null, orderedIds: [secondNode.body.tree[1]!.id, node.id] },
+    });
+    expect(reordered.status).toBe(200);
+    expect(reordered.body.tree.map((n) => n.title)).toEqual(["节点二", "节点一"]);
+
+    const removed = await requestJson<PlanMutationResult>(app, `/api/items/${id}/plan-nodes/${plan.id}`, {
+      method: "DELETE",
+    });
+    expect(removed.status).toBe(200);
+    expect(removed.body.tree.find((n) => n.id === node.id)!.children).toHaveLength(0);
+  });
+
+  it("参数与状态校验：方案缺父级 400、空节点勾选 409、done 事项 409", async () => {
+    const { app } = await createTestContext();
+    const item = await requestJson<Item>(app, "/api/items", { method: "POST", body: { title: "校验树" } });
+    const id = item.body.id;
+
+    const bad = await requestJson<ApiErrorPayload>(app, `/api/items/${id}/plan-nodes`, {
+      method: "POST",
+      body: { kind: "plan", title: "无父方案" },
+    });
+    expect(bad.status).toBe(400);
+
+    const nodeRes = await requestJson<PlanMutationResult>(app, `/api/items/${id}/plan-nodes`, {
+      method: "POST",
+      body: { kind: "node", title: "空节点" },
+    });
+    const emptyToggle = await requestJson<ApiErrorPayload>(app, `/api/items/${id}/plan-nodes/${nodeRes.body.tree[0]!.id}`, {
+      method: "PATCH",
+      body: { done: true },
+    });
+    expect(emptyToggle.status).toBe(409);
+
+    await requestJson(app, `/api/items/${id}/start`, { method: "POST" });
+    await requestJson(app, `/api/items/${id}/reviews`, {
+      method: "POST",
+      body: { achieved: true, evidence: "全部完成" },
+    });
+    const sealed = await requestJson<ApiErrorPayload>(app, `/api/items/${id}/plan-nodes`, {
+      method: "POST",
+      body: { kind: "node", title: "迟到的节点" },
+    });
+    expect(sealed.status).toBe(409);
+    expect(sealed.body.error.code).toBe("INVALID_STATE_TRANSITION");
   });
 });

@@ -37,7 +37,7 @@ pdca/
 ├── apps/web/                     # React 前端（登录、事项、检查）
 │   └── src/
 │       ├── pages/                # Today / Items / ItemDetail / Weekly / Actions / Admin / Login
-│       ├── components/           # 项目切换、表单、执行记录、检查、操作者等
+│       ├── components/           # 项目切换、表单、执行记录、方案树、检查抽屉、操作者等
 │       └── theme.tsx             # Ant Design token（indigo、紧凑密度、暗色）
 └── packages/shared/              # 跨端类型
 ```
@@ -95,7 +95,7 @@ npm run guard
 - 迁移与导入用 owner 连接串；应用运行时用 `pdca_app`，它是非超级用户，RLS 才会生效。
 - 身份与项目边界（`auth`、`app.projects/project_members`）由 `pdca_auth`（BYPASSRLS）独占；`pdca_app` 在 `auth` 下只有 `auth.user` 的最小权限，读不到会话与凭据表。
 - 迁移为手写 SQL，放在 `apps/server/src/db/pg/migrations`；执行：`npm run db:migrate`。
-- Schema 边界：`auth` 归身份核心（user / session / account / verification）；`app` 归项目与业务（projects / project_members / items / logs / reviews / actions）。业务 `project_id` 指向 `app.projects.id`，删除规则 `RESTRICT`。
+- Schema 边界：`auth` 归身份核心（user / session / account / verification）；`app` 归项目与业务（projects / project_members / items / plan_nodes / logs / reviews / actions）。业务 `project_id` 指向 `app.projects.id`，删除规则 `RESTRICT`。
 - 不启用 Better Auth 的 organization 插件；项目成员和邀请由 `app.projects/project_members` 与业务服务维护。
 - 迁移账本在 `app._migrations`，不再使用 `drizzle` schema；`migrate-cli` 会自动搬迁旧账本。
 - 连接串统一带 `options=-c timezone=Asia/Shanghai`；应用不再在代码里单独设时区，数据库默认时区只用于方便手工查表。
@@ -132,10 +132,12 @@ npm run guard
 
 - 项目：私有/共享、按邮箱邀请成员、owner/editor/viewer 权限，首次登录自动创建私有项目
 - 项目切换器在侧栏顶部；项目设置从切换器进入，用户菜单留在右上角
-- 事项创建、列表、详情、编辑（标题/预期结果/优先级/截止/标签）、开始、归档、恢复
+- 事项创建、列表、详情、编辑（标题/整体完成标准/优先级/截止/标签）、开始、归档、恢复
 - 页面头部新建（桌面：今日 / 全部 / 改进 / 周回顾页头右侧，快捷键 N；移动端底部中央 +）；默认只填标题，其余字段折叠到“更多设置”
 - 执行记录新增、编辑、删除；列表只读，点行直接打开完整详情，在详情页记录或编辑
-- 详情页左侧是执行记录与新增输入，右侧固定展示预期结果、检查与改进卡片，只有执行记录列表滚动
+- 详情页左侧是 P「方案与节点」分支树与 A 改进项，右侧是 D 执行记录（新增输入置顶）；C 检查在右侧抽屉，先对照整体完成标准与方案进度再提交
+- 方案与节点：节点是主标题（完成态由子方案推导，点节点复选框=批量开关），方案逐条勾选；增删改与勾选仅在计划中/执行中可用，完成或归档后封存
+- 树变化自动留痕：勾选/取消/增删/实质改标题在同一事务写入带「节点」标记的执行记录；自动记录不可编辑删除，列表支持 全部/手动/节点 筛选
 - 执行记录、检查、改进项都记录操作者；共享项目里能看到是谁写的，历史记录回填为项目 owner
 - 检查：达成与未达成共用同一模板，都填实际结果，可选经验/下一步；达成转为完成，未达成保持执行中
 - 今日总览（逾期/待检查/未排期/今日到期/执行中，去重展示）、阶段筛选列表、任务四段循环详情、周回顾页

@@ -5,6 +5,12 @@
 export type ItemStatus = "plan" | "doing" | "done";
 export type Priority = 1 | 2 | 3;
 
+/** 执行记录来源：manual=人工填写；node=方案/节点变化的自动留痕（不可编辑删除） */
+export type LogKind = "manual" | "node";
+
+/** 方案树的层级：node=节点（主标题，完成态由子方案推导）；plan=方案（可勾选条目） */
+export type PlanNodeKind = "node" | "plan";
+
 /** 业务记录的操作者快照；已删除账号的历史记录保留为空。 */
 export interface Actor {
   id: string;
@@ -25,6 +31,9 @@ export interface Item {
   updatedAt: number;
   archivedAt: number | null;
   carriedFromItemId: number | null;
+  /** 方案总数/已完成数（仅列表接口附带，节点不计入） */
+  planTotal?: number;
+  planDone?: number;
 }
 
 /** Do：执行流水 */
@@ -36,6 +45,8 @@ export interface Log {
   createdBy: Actor | null;
   updatedBy: Actor | null;
   createdAt: number;
+  kind: LogKind;
+  planNodeId: number | null;
 }
 
 /** Check：检查记录 */
@@ -140,6 +151,7 @@ export interface ExportPayload {
   logs: Log[];
   reviews: Review[];
   actions: Action[];
+  planNodes: PlanNode[];
 }
 
 /**
@@ -192,6 +204,48 @@ export interface CreateLogInput {
   minutes?: number | null;
   /** 执行时间（Unix 毫秒）：补记过去做的事；省略记当前时间，不允许未来时间。 */
   createdAt?: number;
+}
+
+/** P：方案树节点。节点行的 done 为推导值（全部子方案完成）；点节点复选框=批量开关。 */
+export interface PlanNode {
+  id: number;
+  itemId: number;
+  parentId: number | null;
+  kind: PlanNodeKind;
+  title: string;
+  position: number;
+  done: boolean;
+  doneAt: number | null;
+  createdBy: Actor | null;
+  updatedBy: Actor | null;
+  createdAt: number;
+  updatedAt: number;
+  /** 仅节点行携带，按 position 升序 */
+  children?: PlanNode[];
+}
+
+export interface CreatePlanNodeInput {
+  kind: PlanNodeKind;
+  /** kind=plan 时必填，指向所属节点 */
+  parentId?: number | null;
+  title: string;
+}
+
+export interface UpdatePlanNodeInput {
+  title?: string;
+  done?: boolean;
+}
+
+export interface ReorderPlanNodesInput {
+  /** null=重排节点层；非空=重排该节点下的方案 */
+  parentId: number | null;
+  orderedIds: number[];
+}
+
+/** 方案树写操作统一返回：最新整树 + 本次自动生成的执行记录 */
+export interface PlanMutationResult {
+  tree: PlanNode[];
+  logs: Log[];
 }
 
 export interface SubmitReviewInput {

@@ -7,6 +7,7 @@
 - 项目是唯一业务边界：项目可私有或共享；私有仅所有者，共享按邮箱邀请指定成员，角色为 owner/editor/viewer。
 - 平台管理员只做运维与元数据：用户/项目列表、成员数、归档/转让；不读取事项正文，也不能绕过项目成员关系。
 - 不做评审实体：检查提交本身就是确认。达成与未达成共用模板，只记录实际结果与可选的经验/下一步。
+- P 结构化为「节点 ▸ 方案」两级分支树：节点是主标题（完成态由子方案推导，点节点复选框=批量开关），方案是可勾选条目；`items.goal` 保留为整体完成标准。全勾不等于自动完成，完成仍必须经 C 检查。
 - 单用户回路优先：Plan 定标准，Do 留记录，Check 判达成，Act 沉淀改进项。
 - 任务中心 IA：一个事项自带 P→D→C→A 完整循环；阶段是事项列表的筛选维度而非独立页面；改进池是跨任务的外环。
 
@@ -29,7 +30,11 @@ Schema 边界：
 
 - `auth`：Better Auth 身份核心（user / session / account / verification）
 - `app.projects` / `app.project_members`：项目与成员，由 `pdca_auth` 访问
-- `app` 业务表（items / logs / reviews / actions）都带 `project_id`，指向 `app.projects.id`，删除规则 `RESTRICT`；`app.admin_audit` 记录平台支持操作
+- `app` 业务表（items / plan_nodes / logs / reviews / actions）都带 `project_id`，指向 `app.projects.id`，删除规则 `RESTRICT`；`app.admin_audit` 记录平台支持操作
+
+`plan_nodes`：P 阶段方案树，单表邻接表（`parent_id` 自引用 + `kind=node|plan`）；节点 `parent_id` 必为空，方案必挂节点；`position` 同级排序；`done/done_at` 仅方案行有意义，节点完成态读取时推导。
+
+`logs` 来源标记：`kind=manual|node`、`plan_node_id`；树变化（勾选/取消/增删/实质改标题）由 plan-node-service 在同事务自动写入 `kind=node` 流水，自动流水不可编辑、不可删除；错别字级小改（等长且差异 ≤2 字符）与排序不写日志。
 
 `reviews` 关键字段：`achieved`、`evidence`（两种结果都必须填写的实际结果）、`nextAction`；历史库仍有旧的 `gap/reason/outcome` 列，但新流程不再写入或展示。
 
@@ -65,6 +70,7 @@ Schema 边界：
 - 达成时事项转 `done`；未达成时保持 `doing`，可继续执行并再次检查
 - `nextAction` 非空时生成一条改进项，不强制拆下一轮事项
 - `done` 是终态，不可编辑、不可归档；归档可恢复，恢复后回到归档前状态
+- 方案树增删改、勾选仅在 `plan`/`doing` 且未归档时允许；`done`/归档后封存；空节点拒绝勾选；重排必须覆盖同级全部条目
 - 所有禁止动作在 service 层抛错，路由不重复判断；Zod 负责入参形状
 
 ## 5. API
@@ -83,8 +89,17 @@ Schema 边界：
 - `POST /api/items`、`GET/PATCH /api/items/:id`
 - `POST /api/items/:id/start|archive|restore`
 - `POST/GET /api/items/:id/logs`：POST 可选 `createdAt`（Unix 毫秒，补记执行时间，拒绝未来时间），省略记当前时间
-- `PATCH/DELETE /api/items/:id/logs/:logId`：执行中可改内容/用时/执行时间，或删除记录
+- `PATCH/DELETE /api/items/:id/logs/:logId`：执行中可改内容/用时/执行时间，或删除记录；`kind=node` 自动流水一律拒绝
 - `POST /api/items/:id/reviews`
+
+方案与节点：
+
+- `GET /api/items/:id/plan-tree`：JSON 树（节点含 children，position 升序）
+- `POST /api/items/:id/plan-nodes`：`{ kind, parentId?, title }`，方案必带 parentId
+- `PATCH /api/items/:id/plan-nodes/:nodeId`：`{ title?, done? }`；done 对方案行=单条开关，对节点行=批量开关全部子方案
+- `DELETE /api/items/:id/plan-nodes/:nodeId`：节点级联删其方案
+- `POST /api/items/:id/plan-nodes/reorder`：`{ parentId, orderedIds }` 同级整层重排
+- 写端点统一返回 `{ tree, logs }`（最新整树 + 本次自动日志）；`GET /api/items` 条目附 `planTotal/planDone`
 
 改进项：
 
@@ -101,7 +116,7 @@ Schema 边界：
 
 数据与账号：
 
-- `GET /api/export`
+- `GET /api/export`（payload 含 planNodes 扁平表）
 - `GET /api/health`：免登录，执行 `select current_database()` 后返回 `{ status, time, database }`；数据库异常返回非 200
 
 ## 6. 前端
@@ -114,7 +129,7 @@ Schema 边界：
 - `/act` 改进池（跨任务外环）；`/weekly` 本周回顾；`/admin` 仅平台管理员可见，其他账号重定向到今日
 - `/plan`、`/do`、`/check` 重定向到 `/items` 对应透镜；`/actions` 重定向到 `/act`
 
-组件：`PageHeader`、`MobileTabs`、`WheelMark`、`ProjectSwitcher`、`ProjectDialog`、`ItemForm`、`ItemEditDialog`、`QuickAddDialog`、`LogForm`、`LogList`、`ItemLogPanel`、`ActorLabel`、`ReviewForm`。
+组件：`PageHeader`、`MobileTabs`、`WheelMark`、`ProjectSwitcher`、`ProjectDialog`、`ItemForm`、`ItemEditDialog`、`QuickAddDialog`、`LogForm`、`LogList`、`ItemLogPanel`、`ActorLabel`、`ReviewForm`、`PlanTree`、`CheckDrawer`。
 
 视觉：组件外观由 Ant Design token 控制，集中在 `theme.tsx`（主色 indigo `#4b57e0`、fontSize 13、controlHeight 32、圆角 8，暗色由 `prefers-color-scheme` 切换）；`index.css` 只保留布局、表格微调与四阶段色；`WheelMark` 四轮环为唯一自绘标志。
 
@@ -122,8 +137,8 @@ Schema 边界：
 
 - TanStack Query 管请求与缓存失效，失效范围集中在 `lib/cache.ts`
 - 检查表单：达成/未达成共用“实际结果 + 经验/下一步（可选）+ 提交”模板
-- 任务中心：P·D·C 不再是独立页面，而是事项列表的阶段筛选；详情页左侧是执行记录与新增记录，右侧固定 P 预期 / C 检查 / A 改进，顶部循环进度条定位当前步
-- 列表只读：点行直接打开完整详情；详情页左侧是执行记录卡片（含新增输入），右侧固定 P 预期/C 检查/A 改进卡片，只有执行记录列表滚动
+- 任务中心：P·D·C 不再是独立页面，而是事项列表的阶段筛选；详情页左侧是 P 方案与节点分支树 + A 改进项，右侧是 D 执行记录（新增输入置顶，含 全部/手动/节点 筛选），顶部循环进度条定位当前步；C 检查在右侧抽屉（入口：页头「提交检查/查看检查」、Steps「检查」步、`#check`），抽屉内先对照整体完成标准与方案进度（未完成方案按节点分组列出），再提交检查；全部方案完成时推荐「达成」并预填实际结果
+- 列表只读：点行直接打开完整详情；只有执行记录列表滚动
 - 执行记录可填执行时间与用时，执行中可编辑/删除
 - “待检查”筛选与今日页分组共用同一口径（今天到期/已逾期的执行中事项）；周回顾独立在 `/weekly`，可切上一周/下一周
 - 表单错误就近展示；空状态给明确下一步；界面中文
@@ -133,8 +148,8 @@ Schema 边界：
     apps/server/src/
       app.ts auth.ts index.ts
       db/pg/{schema,auth-schema,client,migrate-cli}.ts + migrations/
-      routes/{items,logs,reviews,actions,dashboard,data,projects,admin}.ts
-      services/{item,log,review,action,stage,closure,weekly,week-stats,dashboard,export,project,admin}-service.ts
+      routes/{items,logs,plan-nodes,reviews,actions,dashboard,data,projects,admin}.ts
+      services/{item,log,plan-node,review,action,stage,closure,weekly,week-stats,dashboard,export,project,admin}-service.ts + plan-stats.ts
       lib/{errors,validation,http,dto,pagination,session,env,actors,heartbeat}.ts
       test/{helpers,boundaries,rls}.ts
     apps/web/src/
@@ -173,7 +188,7 @@ Schema 边界：
 2. 需求先评审：给方案、代价与替代方案，得到确认后再动手，不擅自实现。
 3. 只做最小纵向切片，不顺手扩大使用面。
 4. 每完成一个切片跑 `npm run verify`；涉及交互再跑 e2e。
-5. 术语一个概念一个词：事项、执行中、检查、执行记录、工作台。
+5. 术语一个概念一个词：事项、节点、方案、整体完成标准、执行中、检查、执行记录、工作台。
 6. 不新增实体、字段或接口，除非用户明确要求。
 7. 规格冲突以本文件为准，并把假设写回文档。
 

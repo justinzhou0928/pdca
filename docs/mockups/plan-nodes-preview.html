@@ -1,0 +1,301 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>方案与节点 · 详情页原型</title>
+<style>
+  :root{
+    --primary:#4b57e0; --text:rgba(0,0,0,.88); --secondary:rgba(0,0,0,.55);
+    --border:#e5e6eb; --bg:#f7f8fa; --card:#fff; --radius:8px;
+    --green:#22a06b; --gold:#d48806; --red:#d4380d; --blue:#2f54eb;
+  }
+  *{box-sizing:border-box;margin:0;padding:0;font-family:"PingFang SC","Microsoft YaHei",system-ui,sans-serif}
+  body{background:var(--bg);color:var(--text);font-size:13px;line-height:1.6}
+  .page{max-width:1180px;margin:0 auto;padding:18px 24px 60px}
+  a{color:var(--primary);text-decoration:none}
+
+  .back{display:inline-flex;align-items:center;gap:6px;color:var(--secondary);margin-bottom:10px}
+  h1.title{font-size:20px;font-weight:600;margin-bottom:8px}
+  .meta{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:14px}
+  .tag{display:inline-block;padding:1px 8px;border-radius:6px;font-size:12px;border:1px solid transparent}
+  .tag.doing{color:var(--green);background:#eaf7f1;border-color:#bce5d2}
+  .tag.gray{color:var(--secondary);background:#f2f3f5;border-color:var(--border)}
+  .tag.blue{color:var(--blue);background:#eef1fe;border-color:#cdd6fb}
+  .tag.gold{color:var(--gold);background:#fdf6e3;border-color:#f5e0b0}
+
+  .steps{display:flex;gap:0;background:var(--card);border:1px solid var(--border);border-radius:var(--radius);padding:10px 16px;margin-bottom:16px}
+  .step{flex:1;display:flex;align-items:center;gap:8px;position:relative}
+  .step .dot{width:24px;height:24px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:12px;flex:none}
+  .step.done .dot{background:var(--primary);color:#fff}
+  .step.cur .dot{background:#fff;border:2px solid var(--primary);color:var(--primary)}
+  .step.todo .dot{background:#f2f3f5;color:var(--secondary)}
+  .step .lb b{display:block;font-size:13px;font-weight:600}
+  .step .lb span{color:var(--secondary);font-size:12px}
+  .step:after{content:"";position:absolute;left:44px;right:12px;top:12px;height:1px;background:var(--border)}
+  .step:last-child:after{display:none}
+  .step.clickable{cursor:pointer}
+  .step.clickable:hover .lb b{color:var(--primary)}
+
+  .layout{display:grid;grid-template-columns:1.35fr 1fr;gap:16px;align-items:start}
+  .card{background:var(--card);border:1px solid var(--border);border-radius:var(--radius)}
+  .card+.card{margin-top:16px}
+  .card-hd{display:flex;justify-content:space-between;align-items:center;padding:10px 14px;border-bottom:1px solid var(--border)}
+  .card-hd .t{display:flex;align-items:center;gap:8px;font-weight:600;font-size:14px}
+  .card-bd{padding:14px}
+
+  .goal-line{color:var(--secondary);background:#f7f8fa;border-left:3px solid var(--primary);padding:6px 10px;border-radius:0 6px 6px 0;margin-bottom:12px}
+  .goal-line b{color:var(--text);font-weight:600}
+
+  .progress-line{display:flex;align-items:center;gap:10px;margin-bottom:12px}
+  .bar{flex:1;height:6px;border-radius:3px;background:#eef0f3;overflow:hidden}
+  .bar i{display:block;height:100%;width:57.1%;background:var(--primary);border-radius:3px}
+  .progress-line span{color:var(--secondary);font-size:12px;white-space:nowrap}
+
+  .linkbtn{color:var(--primary);background:none;border:none;cursor:pointer;font-size:12px;padding:0}
+  .linkbtn.danger{color:var(--red)}
+  .tree-hint{display:flex;justify-content:space-between;color:var(--secondary);font-size:12px;padding:0 4px 6px;border-bottom:1px solid var(--border)}
+  .tnode{padding:6px 0 2px}
+  .tnode-hd{display:flex;align-items:center;gap:8px;padding:4px;border-radius:6px;cursor:pointer}
+  .tnode-hd:hover{background:#fafbff}
+  .caret{color:var(--secondary);font-size:11px;width:12px;flex:none}
+  .tnode-title{font-weight:600;font-size:13.5px;flex:1;min-width:0}
+  .tnode.all-done .tnode-title{color:var(--secondary);text-decoration:line-through;text-decoration-color:#c9cdd4}
+  .tnode-count{font-size:11px;color:var(--secondary);background:#f2f3f5;border-radius:8px;padding:0 7px;white-space:nowrap}
+  .tchildren{margin-left:10px;border-left:1px solid #e3e5ea;padding-left:12px;margin-top:2px}
+  .plan-row{display:flex;align-items:flex-start;gap:8px;padding:5px 4px;position:relative;border-radius:6px}
+  .plan-row:before{content:"";position:absolute;left:-12px;top:14px;width:9px;height:1px;background:#e3e5ea}
+  .plan-row:hover{background:#fafbff}
+  .plan-tx{flex:1;min-width:0;font-size:13px}
+  .plan-row.done .plan-tx{color:var(--secondary);text-decoration:line-through;text-decoration-color:#c9cdd4}
+  .node-acts{display:flex;gap:2px;align-items:center;opacity:0;transition:.15s;white-space:nowrap}
+  .tnode-hd:hover .node-acts,.plan-row:hover .node-acts{opacity:1}
+  .node-acts button{border:none;background:none;color:var(--secondary);cursor:pointer;font-size:12px;padding:0 3px}
+  .node-acts .linkbtn{color:var(--primary)}
+  .node-acts .linkbtn.danger{color:var(--red)}
+  .cbx{width:16px;height:16px;accent-color:var(--primary);cursor:pointer;flex:none;margin-top:2px}
+  .done-at{font-size:11px;color:var(--green);white-space:nowrap;margin-top:2px}
+  .add-plan{padding:3px 4px 5px;color:#b0b4bc;cursor:pointer;font-size:12px}
+  .add-plan:hover{color:var(--primary)}
+  .add-row{padding:8px 4px;color:var(--secondary);cursor:pointer;font-size:13px;border-top:1px solid #f0f1f3;margin-top:4px}
+  .add-row:hover{color:var(--primary)}
+
+  .log-filters{display:flex;gap:6px;margin-bottom:12px}
+  .chip{padding:1px 10px;border-radius:10px;border:1px solid var(--border);color:var(--secondary);cursor:pointer;font-size:12px;background:#fff}
+  .chip.on{background:var(--primary);border-color:var(--primary);color:#fff}
+  ul.logs{list-style:none}
+  ul.logs li{display:flex;gap:10px;padding:9px 2px;border-bottom:1px dashed #f0f1f3}
+  ul.logs li:last-child{border-bottom:none}
+  .log-icon{flex:none;width:22px;height:22px;border-radius:6px;display:flex;align-items:center;justify-content:center;font-size:12px;margin-top:1px}
+  .log-icon.node{background:#eef1fe;color:var(--primary)}
+  .log-icon.manual{background:#f2f3f5;color:var(--secondary)}
+  .log-body .tx{margin-bottom:2px}
+  .log-body .tx .node-tag{font-size:10px;color:var(--primary);background:#eef1fe;border-radius:4px;padding:0 4px;margin-right:6px}
+  .log-body .sub{color:var(--secondary);font-size:11px;display:flex;gap:8px}
+  .log-input{display:flex;flex-direction:column;gap:8px;margin-bottom:14px}
+  .log-input textarea{width:100%;border:1px solid var(--border);border-radius:6px;padding:9px 12px;font-size:13px;resize:vertical;min-height:96px;font-family:inherit;line-height:1.7}
+  .log-input textarea:focus{border-color:var(--primary);outline:none;box-shadow:0 0 0 2px rgba(75,87,224,.12)}
+  .log-input .row{display:flex;justify-content:flex-end;align-items:center;gap:10px}
+  .log-input .row span{color:#b0b4bc;font-size:11px;margin-right:auto}
+  .btn{border:1px solid var(--border);background:#fff;border-radius:6px;padding:5px 14px;font-size:13px;cursor:pointer;color:var(--text)}
+  .btn.primary{background:var(--primary);border-color:var(--primary);color:#fff}
+  .btn.sm{padding:3px 10px;font-size:12px}
+
+  .drawer-mask{position:fixed;inset:0;background:rgba(0,0,0,.45);opacity:0;pointer-events:none;transition:.2s;z-index:40}
+  .drawer{position:fixed;top:0;right:-460px;width:440px;height:100vh;background:#fff;box-shadow:-6px 0 24px rgba(0,0,0,.12);transition:right .25s ease;z-index:50;display:flex;flex-direction:column}
+  body.open .drawer{right:0}
+  body.open .drawer-mask{opacity:1;pointer-events:auto}
+  .drawer-hd{display:flex;justify-content:space-between;align-items:center;padding:14px 18px;border-bottom:1px solid var(--border);font-size:15px;font-weight:600}
+  .drawer-hd .x{cursor:pointer;color:var(--secondary);font-size:16px;border:none;background:none}
+  .drawer-bd{flex:1;overflow:auto;padding:16px 18px}
+  .sec-t{font-weight:600;margin:14px 0 8px}
+  .sec-t:first-child{margin-top:0}
+  .todo-node{display:flex;gap:8px;align-items:center;color:var(--gold);background:#fdf6e3;border-radius:6px;padding:6px 10px;margin-bottom:8px;font-size:12px}
+  .radio-group{display:flex;gap:0;margin-top:6px}
+  .radio-group .opt{border:1px solid var(--border);padding:5px 18px;cursor:pointer;background:#fff;font-size:13px}
+  .radio-group .opt:first-child{border-radius:6px 0 0 6px}
+  .radio-group .opt:last-child{border-radius:0 6px 6px 0;border-left:none}
+  .radio-group .opt.on{background:var(--primary);border-color:var(--primary);color:#fff}
+  textarea.f{width:100%;border:1px solid var(--border);border-radius:6px;padding:7px 10px;font-size:13px;font-family:inherit;resize:vertical;margin-top:6px}
+  .field-label{color:var(--secondary);margin-top:12px}
+  .history{border:1px solid var(--border);border-radius:6px;margin-top:8px}
+  .history summary{padding:8px 12px;cursor:pointer;color:var(--secondary);font-size:12px}
+  .history .rv{padding:10px 12px;border-top:1px solid var(--border)}
+  .history .rv .hd{display:flex;gap:8px;align-items:center;margin-bottom:4px}
+
+  .hint{color:#9aa0aa;text-align:center;font-size:12px;margin-top:24px}
+  .hint b{color:var(--primary);cursor:pointer}
+</style>
+</head>
+<body>
+<div class="page">
+  <div class="back">← 返回</div>
+  <h1 class="title">上线前完成数据看板重构</h1>
+  <div class="meta">
+    <span class="tag doing">执行中</span><span class="tag gray">中优先级</span>
+    <span class="tag gray">截止 12-24</span><span style="color:var(--secondary)">创建于 2026-12-15 09:30</span>
+    <span class="tag blue">#看板</span><span class="tag blue">#重构</span>
+    <span style="margin-left:auto;display:flex;gap:8px">
+      <button class="btn" onclick="toggle(true)">提交检查</button>
+      <button class="btn">更多 ▾</button>
+    </span>
+  </div>
+
+  <div class="steps">
+    <div class="step done"><div class="dot">✓</div><div class="lb"><b>计划</b><span>方案与节点</span></div></div>
+    <div class="step done"><div class="dot">✓</div><div class="lb"><b>执行</b><span>过程记录</span></div></div>
+    <div class="step cur clickable" onclick="toggle(true)"><div class="dot">3</div><div class="lb"><b>检查</b><span>对照节点与预期 ›</span></div></div>
+    <div class="step todo"><div class="dot">4</div><div class="lb"><b>改进</b><span>沉淀转化</span></div></div>
+  </div>
+
+  <div class="layout">
+    <!-- 左：P 方案与节点 -->
+    <div>
+      <div class="card">
+        <div class="card-hd">
+          <div class="t"><span class="tag blue">P</span>方案与节点</div>
+          <span style="display:flex;gap:10px;align-items:center">
+            <a class="linkbtn" style="font-size:12px">把预期结果转为节点</a>
+          </span>
+        </div>
+        <div class="card-bd">
+          <div class="goal-line"><b>整体完成标准：</b>新版看板在预发环境通过性能验收（首屏 &lt; 2s），旧入口下线。</div>
+          <div class="progress-line"><div class="bar"><i></i></div><span>方案进度 4 / 7</span></div>
+          <div class="tree-hint"><span>节点 ▸ 方案（分支树 · 点击行编辑，节点勾选=全部方案完成）</span><span>完成</span></div>
+          <div class="tree">
+            <div class="tnode all-done">
+              <div class="tnode-hd">
+                <span class="caret">▾</span>
+                <span class="tnode-title">1. 拆分旧组件、梳理数据依赖</span>
+                <span class="tnode-count">2/2</span>
+                <div class="node-acts"><button>↑</button><button>↓</button><button class="linkbtn">编辑</button><button class="linkbtn danger">删除</button></div>
+                <input type="checkbox" class="cbx" checked title="勾选=完成该节点全部方案" />
+              </div>
+              <div class="tchildren">
+                <div class="plan-row done"><span class="plan-tx">列出 14 个组件的依赖关系图</span><div class="node-acts"><button class="linkbtn">编辑</button><button class="linkbtn danger">删除</button></div><input type="checkbox" class="cbx" checked /><span class="done-at">12-17</span></div>
+                <div class="plan-row done"><span class="plan-tx">确定 3 个可独立替换的边界，产出重构清单</span><div class="node-acts"><button class="linkbtn">编辑</button><button class="linkbtn danger">删除</button></div><input type="checkbox" class="cbx" checked /><span class="done-at">12-18</span></div>
+                <div class="add-plan">＋ 添加方案</div>
+              </div>
+            </div>
+            <div class="tnode">
+              <div class="tnode-hd">
+                <span class="caret">▾</span>
+                <span class="tnode-title">2. 新表格内核替换与接口联调</span>
+                <span class="tnode-count">2/3</span>
+                <div class="node-acts"><button>↑</button><button>↓</button><button class="linkbtn">编辑</button><button class="linkbtn danger">删除</button></div>
+                <input type="checkbox" class="cbx" title="勾选=完成该节点全部方案" />
+              </div>
+              <div class="tchildren">
+                <div class="plan-row done"><span class="plan-tx">虚拟滚动 + 列冻结迁移</span><div class="node-acts"><button class="linkbtn">编辑</button><button class="linkbtn danger">删除</button></div><input type="checkbox" class="cbx" checked /><span class="done-at">12-19</span></div>
+                <div class="plan-row done"><span class="plan-tx">联调 3 个聚合接口</span><div class="node-acts"><button class="linkbtn">编辑</button><button class="linkbtn danger">删除</button></div><input type="checkbox" class="cbx" checked /><span class="done-at">12-20</span></div>
+                <div class="plan-row"><span class="plan-tx">覆盖导出链路回归</span><div class="node-acts"><button class="linkbtn">编辑</button><button class="linkbtn danger">删除</button></div><input type="checkbox" class="cbx" /></div>
+                <div class="add-plan">＋ 添加方案</div>
+              </div>
+            </div>
+            <div class="tnode">
+              <div class="tnode-hd">
+                <span class="caret">▾</span>
+                <span class="tnode-title">3. 预发性能验收 + 旧入口下线</span>
+                <span class="tnode-count">0/2</span>
+                <div class="node-acts"><button>↑</button><button>↓</button><button class="linkbtn">编辑</button><button class="linkbtn danger">删除</button></div>
+                <input type="checkbox" class="cbx" title="勾选=完成该节点全部方案" />
+              </div>
+              <div class="tchildren">
+                <div class="plan-row"><span class="plan-tx">首屏、翻页、导出三项指标压测</span><div class="node-acts"><button class="linkbtn">编辑</button><button class="linkbtn danger">删除</button></div><input type="checkbox" class="cbx" /></div>
+                <div class="plan-row"><span class="plan-tx">灰度 10% 观察 2 天后摘除旧路由</span><div class="node-acts"><button class="linkbtn">编辑</button><button class="linkbtn danger">删除</button></div><input type="checkbox" class="cbx" /></div>
+                <div class="add-plan">＋ 添加方案</div>
+              </div>
+            </div>
+            <div class="add-row">＋ 添加节点</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-hd"><div class="t"><span class="tag" style="background:#f2f3f5">A</span>改进项</div><span style="color:var(--secondary)">1</span></div>
+        <div class="card-bd">
+          <div style="display:flex;justify-content:space-between;align-items:center">
+            <div>将「列冻结的浏览器兼容清单」沉淀为团队文档模板</div>
+            <span class="tag gray">待转换</span>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 右：D 执行记录 -->
+    <div class="card">
+      <div class="card-hd"><div class="t"><span class="tag doing">D</span>执行记录</div><span style="color:var(--secondary)">5</span></div>
+      <div class="card-bd">
+        <div class="log-input">
+          <textarea placeholder="记录今天做了什么、卡在哪…（支持多行，Ctrl+Enter 提交）"></textarea>
+          <div class="row"><span>可填用时，支持补记执行时间</span><button class="btn primary">记录</button></div>
+        </div>
+        <div class="log-filters"><span class="chip on">全部</span><span class="chip">手动</span><span class="chip">节点</span></div>
+        <ul class="logs">
+          <li><div class="log-icon manual">✎</div><div class="log-body">
+            <div class="tx">联调导出接口，修复大数据量超时；分页参数改为游标。</div>
+            <div class="sub"><span>12-20 16:40</span><span>用时 90 分钟</span><span>郑豪</span></div></div></li>
+          <li><div class="log-icon node">✔</div><div class="log-body">
+            <div class="tx"><span class="node-tag">节点</span>完成方案「联调 3 个聚合接口」（节点 2）</div>
+            <div class="sub"><span>12-20 17:02</span><span>系统自动 · 操作者 郑豪</span></div></div></li>
+          <li><div class="log-icon node">✎</div><div class="log-body">
+            <div class="tx"><span class="node-tag">节点</span>调整方案「三项指标压测」：压测方案 → 首屏、翻页、导出三项指标压测</div>
+            <div class="sub"><span>12-19 11:26</span><span>系统自动 · 操作者 郑豪</span></div></div></li>
+          <li><div class="log-icon node">↩</div><div class="log-body">
+            <div class="tx"><span class="node-tag">节点</span>取消完成方案「确定 3 个可独立替换的边界」（发现 2 个遗漏依赖）</div>
+            <div class="sub"><span>12-19 10:05</span><span>系统自动 · 操作者 郑豪</span></div></div></li>
+          <li><div class="log-icon node">✔</div><div class="log-body">
+            <div class="tx"><span class="node-tag">节点</span>节点「拆分旧组件、梳理数据依赖」全部方案完成</div>
+            <div class="sub"><span>12-18 18:31</span><span>系统自动 · 操作者 郑豪</span></div></div></li>
+        </ul>
+      </div>
+    </div>
+  </div>
+
+  <div class="hint">原型示意 · <b onclick="toggle(true)">点这里或页头「提交检查」打开 C 检查抽屉</b>；实际界面为 Ant Design 组件风格</div>
+</div>
+
+<div class="drawer-mask" onclick="toggle(false)"></div>
+<aside class="drawer">
+  <div class="drawer-hd"><span><span class="tag gold">C</span> 检查 · 对照节点与预期</span><button class="x" onclick="toggle(false)">✕</button></div>
+  <div class="drawer-bd">
+    <div class="sec-t">对照</div>
+    <div class="goal-line"><b>整体完成标准：</b>新版看板在预发通过性能验收（首屏 &lt; 2s），旧入口下线。</div>
+    <div class="progress-line"><div class="bar"><i></i></div><span>方案进度 4 / 7</span></div>
+    <div class="todo-node">⚠ 未完成方案 3 项：节点2「覆盖导出链路回归」；节点3「三项指标压测」「灰度观察后摘除旧路由」</div>
+
+    <div class="sec-t">本轮检查结果</div>
+    <div class="radio-group"><span class="opt">达成</span><span class="opt on">未达成</span></div>
+
+    <div class="field-label">实际结果</div>
+    <textarea class="f" rows="3">节点1 全部完成；节点2 主体方案完成，导出链路回归未跑；节点3 压测只完成首屏一项（1.8s），灰度未开始。</textarea>
+
+    <div class="field-label">经验 / 下一步（可选）</div>
+    <textarea class="f" rows="2">压测脚本先固化再跑，避免每次现写；下周约测试同学一起跑导出压测。</textarea>
+
+    <div style="margin-top:14px;display:flex;gap:8px;align-items:center">
+      <button class="btn primary">提交检查</button>
+      <span style="color:var(--secondary);font-size:12px">全部方案勾选后，此处会高亮推荐「达成」并预填实际结果</span>
+    </div>
+
+    <details class="history" open>
+      <summary>历史检查 1</summary>
+      <div class="rv">
+        <div class="hd"><span class="tag" style="color:var(--red);background:#fdecea;border-color:#f7c8bc">未达成</span><span style="color:var(--secondary);font-size:12px">2026-12-17 17:20 · 检查人 郑豪</span></div>
+        <div style="font-size:12px">实际结果：仅完成组件拆分，联调未开始，进度落后于计划。<br/>下一步：把联调从节点 2 里拆出，单独推进。</div>
+      </div>
+    </details>
+  </div>
+</aside>
+
+<script>
+function toggle(open){ document.body.classList.toggle('open', open); }
+document.querySelectorAll('.radio-group .opt').forEach(o=>o.addEventListener('click',()=>{
+  document.querySelectorAll('.radio-group .opt').forEach(x=>x.classList.remove('on'));o.classList.add('on');
+}));
+document.querySelectorAll('.log-filters .chip').forEach(o=>o.addEventListener('click',()=>{
+  document.querySelectorAll('.log-filters .chip').forEach(x=>x.classList.remove('on'));o.classList.add('on');
+}));
+</script>
+</body>
+</html>
