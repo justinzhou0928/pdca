@@ -80,6 +80,7 @@ export async function updateLog(
     .where(and(eq(logs.id, logId), eq(logs.itemId, itemId)))
     .limit(1);
   if (!existing[0]) throw notFound("执行记录不存在");
+  if (existing[0].kind === "node") throw invalidTransition("节点变化的自动记录不可编辑");
 
   const patch: {
     content?: string;
@@ -106,6 +107,14 @@ export async function updateLog(
 export async function deleteLog(db: PgDb, itemId: number, logId: number): Promise<{ id: number }> {
   const current = await requireItemForUpdate(db, itemId);
   assertEditable(current, "删除");
+
+  const existing = await db
+    .select({ kind: logs.kind })
+    .from(logs)
+    .where(and(eq(logs.id, logId), eq(logs.itemId, itemId)))
+    .limit(1);
+  if (!existing[0]) throw notFound("执行记录不存在");
+  if (existing[0].kind === "node") throw invalidTransition("节点变化的自动记录不可删除");
 
   const rows = await db
     .delete(logs)

@@ -6,8 +6,6 @@ import {
   App,
   Button,
   Card,
-  Collapse,
-  Descriptions,
   Dropdown,
   Flex,
   List,
@@ -20,8 +18,9 @@ import { ArrowLeftOutlined, DownOutlined } from "@ant-design/icons";
 import { api } from "../api/client";
 import { ItemEditDialog } from "../components/ItemEditDialog";
 import { LogForm } from "../components/LogForm";
-import { ReviewForm } from "../components/ReviewForm";
 import { ItemLogPanel } from "../components/ItemLogPanel";
+import { PlanTree } from "../components/PlanTree";
+import { CheckDrawer } from "../components/CheckDrawer";
 import { ActorLabel } from "../components/ActorLabel";
 import { formatDue, formatTime } from "../lib/format";
 import { PRIORITY_TEXT, STATUS_TEXT } from "../lib/labels";
@@ -29,7 +28,8 @@ import { useItemActions } from "../lib/item-actions";
 
 /**
  * 任务详情 = 一个任务的完整戴明环。
- * 左侧执行记录与新增记录，右侧固定 P 预期 / C 检查 / A 改进。
+ * 左侧 P 方案与节点分支树 + A 改进项，右侧 D 执行记录（输入置顶），
+ * C 检查在右侧抽屉：对照方案进度与整体完成标准后提交。
  */
 export function ItemDetailPage() {
   const params = useParams<{ id: string }>();
@@ -39,12 +39,17 @@ export function ItemDetailPage() {
   const location = useLocation();
   const { message } = App.useApp();
   const [actionError, setActionError] = useState<string | null>(null);
-  const [reviewNotice, setReviewNotice] = useState<string | null>(null);
   const [editOpen, setEditOpen] = useState(false);
+  const [checkOpen, setCheckOpen] = useState(false);
 
   const detail = useQuery({
     queryKey: ["item", itemId],
     queryFn: () => api.item(itemId),
+    enabled: validId,
+  });
+  const planTree = useQuery({
+    queryKey: ["plan-tree", itemId],
+    queryFn: () => api.planTree(itemId),
     enabled: validId,
   });
 
@@ -55,14 +60,15 @@ export function ItemDetailPage() {
   } = useItemActions({ itemId, onError: setActionError });
 
   useEffect(() => {
-    setReviewNotice(null);
+    setCheckOpen(false);
   }, [itemId]);
 
   useEffect(() => {
     if (!detail.data) return;
-    const target = location.hash === "#check" ? "check" : location.hash === "#log" ? "log" : null;
-    if (target) {
-      document.getElementById(target)?.scrollIntoView({ behavior: "smooth", block: "start" });
+    if (location.hash === "#check") {
+      setCheckOpen(true);
+    } else if (location.hash === "#log") {
+      document.getElementById("log")?.scrollIntoView({ behavior: "smooth", block: "start" });
     }
   }, [detail.data, location.hash]);
 
@@ -88,13 +94,14 @@ export function ItemDetailPage() {
   const due = formatDue(item.dueAt);
   const archived = item.archivedAt !== null;
   const current = archived ? -1 : item.status === "plan" ? 0 : item.status === "doing" ? 1 : 3;
+  const treeEditable = !archived && item.status !== "done";
 
   const reviewDisabledHint = archived
     ? "已归档事项不可检查。"
     : item.status === "plan"
       ? "需先开始执行，再提交检查。"
       : item.status === "done"
-        ? "事项已完成，无需再次检查。"
+        ? "事项已完成，可查看历史检查。"
         : undefined;
 
   function goBack(): void {
@@ -165,6 +172,14 @@ export function ItemDetailPage() {
               开始执行
             </Button>
           )}
+          {item.status === "doing" && !archived && (
+            <Button type="primary" onClick={() => setCheckOpen(true)}>
+              提交检查
+            </Button>
+          )}
+          {item.status === "done" && !archived && (
+            <Button onClick={() => setCheckOpen(true)}>查看检查</Button>
+          )}
           {archived && (
             <Button loading={restoreMutation.isPending} onClick={() => restoreMutation.mutate()}>
               恢复
@@ -200,9 +215,16 @@ export function ItemDetailPage() {
         responsive={false}
         current={current}
         items={[
-          { title: "计划", description: "预期结果" },
+          { title: "计划", description: "方案与节点" },
           { title: "执行", description: "过程记录" },
-          { title: "检查", description: "对照结果" },
+          {
+            title: (
+              <Typography.Link onClick={() => setCheckOpen(true)} aria-label="打开检查抽屉">
+                检查
+              </Typography.Link>
+            ),
+            description: "对照方案与预期",
+          },
           { title: "改进", description: "沉淀转化" },
         ]}
       />
@@ -214,7 +236,7 @@ export function ItemDetailPage() {
             className="detail-card"
             title={
               <Space>
-                <Tag color="blue">P</Tag>预期结果
+                <Tag color="blue">P</Tag>方案与节点
               </Space>
             }
             extra={
@@ -223,140 +245,53 @@ export function ItemDetailPage() {
               </Button>
             }
           >
-            {item.goal ? (
-              <Typography.Paragraph style={{ margin: 0 }}>{item.goal}</Typography.Paragraph>
-            ) : (
-              <Typography.Text type="secondary">未填写预期结果，点击右上角“编辑”补充完成标准。</Typography.Text>
-            )}
+            <PlanTree
+              itemId={item.id}
+              tree={planTree.data ?? []}
+              editable={treeEditable}
+              goal={item.goal}
+            />
           </Card>
 
-      <Card
-        id="check"
-        size="small"
-        title={
-          <Space>
-            <Tag color="gold">C</Tag>检查
-          </Space>
-        }
-        extra={
-          <Space>
-            {due.overdue && item.status === "doing" && !archived && <Tag color="red">已逾期，待检查</Tag>}
-            <Typography.Text type="secondary">{item.reviews.length}</Typography.Text>
-          </Space>
-        }
-        className="detail-card"
-      >
-        <Typography.Text
-          type="secondary"
-          ellipsis={{ tooltip: item.goal ?? "未填写预期结果" }}
-          style={{ display: "block", marginBottom: 12 }}
-        >
-          对照：{item.goal ?? "未填写预期结果"}
-        </Typography.Text>
-
-        {item.status === "doing" && !archived ? (
-          <ReviewForm
-            item={item}
-            disabled={reviewDisabledHint !== undefined}
-            disabledHint={reviewDisabledHint}
-            onSuccess={setReviewNotice}
-          />
-        ) : item.status === "plan" ? (
-          <Typography.Text type="secondary">{reviewDisabledHint}</Typography.Text>
-        ) : null}
-
-        {reviewNotice && (
-          <Alert
-            type="success"
-            showIcon
-            closable
-            message={reviewNotice}
-            onClose={() => setReviewNotice(null)}
-            style={{ marginBottom: 8 }}
-          />
-        )}
-
-        {item.reviews.length > 0 && (
-          <Collapse
-            ghost
-            size="small"
-            defaultActiveKey={item.status === "done" ? ["reviews"] : undefined}
-            style={{ marginTop: item.status === "doing" ? 8 : 0 }}
-            items={[
-              {
-                key: "reviews",
-                label: `历史检查 ${item.reviews.length}`,
-                children: (
-                  <List
-                    dataSource={item.reviews}
-                    renderItem={(review) => (
-                      <List.Item>
-                        <Flex vertical gap={6} style={{ width: "100%" }}>
-                          <Space>
-                            <Tag color={review.achieved ? "green" : "red"}>
-                              {review.achieved ? "达成" : "未达成"}
-                            </Tag>
-                            <Typography.Text type="secondary">{formatTime(review.createdAt)}</Typography.Text>
-                            <ActorLabel actor={review.createdBy} prefix="检查人 " />
-                          </Space>
-                          <Descriptions
-                            size="small"
-                            column={1}
-                            items={[
-                              { key: "evidence", label: "实际结果", children: review.evidence ?? "—" },
-                              { key: "next", label: "下一步", children: review.nextAction ?? "—" },
-                            ]}
-                          />
-                        </Flex>
-                      </List.Item>
-                    )}
-                  />
-                ),
-              },
-            ]}
-          />
-        )}
-      </Card>
-
-      {item.actions.length > 0 && (
-        <Card
-          size="small"
-          title={
-            <Space>
-              <Tag color="red">A</Tag>改进项
-            </Space>
-          }
-          extra={<Typography.Text type="secondary">{item.actions.length}</Typography.Text>}
-          className="detail-card"
-        >
-          <List
-            dataSource={item.actions}
-            renderItem={(action) => (
-              <List.Item
-                actions={[
-                  action.convertedToItemId === null ? (
-                    <Tag key="pending">待转换</Tag>
-                  ) : (
-                    <Link key="done" to={`/items/${action.convertedToItemId}`}>
-                      <Tag color="green">已转为事项</Tag>
-                    </Link>
-                  ),
-                ]}
-              >
-                <List.Item.Meta
-                  title={<Typography.Text>{action.content}</Typography.Text>}
-                  description={
-                    <Space size={10}>
-                      <ActorLabel actor={action.createdBy} prefix="记录人 " />
-                      <Typography.Text type="secondary">{formatTime(action.createdAt)}</Typography.Text>
-                    </Space>
-                  }
-                />
-              </List.Item>
-            )}
-          />
-        </Card>
-      )}
+          {item.actions.length > 0 && (
+            <Card
+              size="small"
+              title={
+                <Space>
+                  <Tag color="red">A</Tag>改进项
+                </Space>
+              }
+              extra={<Typography.Text type="secondary">{item.actions.length}</Typography.Text>}
+              className="detail-card"
+            >
+              <List
+                dataSource={item.actions}
+                renderItem={(action) => (
+                  <List.Item
+                    actions={[
+                      action.convertedToItemId === null ? (
+                        <Tag key="pending">待转换</Tag>
+                      ) : (
+                        <Link key="done" to={`/items/${action.convertedToItemId}`}>
+                          <Tag color="green">已转为事项</Tag>
+                        </Link>
+                      ),
+                    ]}
+                  >
+                    <List.Item.Meta
+                      title={<Typography.Text>{action.content}</Typography.Text>}
+                      description={
+                        <Space size={10}>
+                          <ActorLabel actor={action.createdBy} prefix="记录人 " />
+                          <Typography.Text type="secondary">{formatTime(action.createdAt)}</Typography.Text>
+                        </Space>
+                      }
+                    />
+                  </List.Item>
+                )}
+              />
+            </Card>
+          )}
         </div>
 
         <ItemLogPanel
@@ -375,6 +310,15 @@ export function ItemDetailPage() {
           }
         />
       </div>
+
+      <CheckDrawer
+        item={item}
+        open={checkOpen}
+        onClose={() => setCheckOpen(false)}
+        tree={planTree.data ?? []}
+        disabledHint={reviewDisabledHint}
+        onSuccess={(notice) => void message.success(notice)}
+      />
 
       {editOpen && <ItemEditDialog item={item} onClose={() => setEditOpen(false)} />}
     </Flex>

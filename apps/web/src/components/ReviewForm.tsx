@@ -10,14 +10,24 @@ interface ReviewFormProps {
   disabled?: boolean;
   disabledHint?: string;
   onSuccess?: (notice: string) => void;
+  /** 方案全部完成时抽屉传入：默认选中「达成」并预填实际结果，用户可改。 */
+  recommendAchieved?: boolean;
+  suggestedEvidence?: string;
 }
 
 /** 检查表单：达成与未达成共用同一套字段，只记录实际结果和可选的经验/下一步。 */
-export function ReviewForm({ item, disabled = false, disabledHint, onSuccess }: ReviewFormProps) {
+export function ReviewForm({
+  item,
+  disabled = false,
+  disabledHint,
+  onSuccess,
+  recommendAchieved = false,
+  suggestedEvidence,
+}: ReviewFormProps) {
   const itemId = item.id;
   const queryClient = useQueryClient();
-  const [achieved, setAchieved] = useState<boolean | null>(null);
-  const [evidence, setEvidence] = useState("");
+  const [achieved, setAchieved] = useState<boolean | null>(recommendAchieved ? true : null);
+  const [evidence, setEvidence] = useState(suggestedEvidence ?? "");
   const [nextAction, setNextAction] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);

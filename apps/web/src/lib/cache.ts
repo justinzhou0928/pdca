@@ -17,3 +17,9 @@ export function invalidateActionViews(queryClient: QueryClient): void {
   void queryClient.invalidateQueries({ queryKey: ["items"] });
   void queryClient.invalidateQueries({ queryKey: ["dashboard"] });
 }
+
+/** 方案树写操作：树本身 + 事项详情（自动日志）+ 列表进度徽标一起刷新。 */
+export function invalidatePlanViews(queryClient: QueryClient, itemId: number): void {
+  void queryClient.invalidateQueries({ queryKey: ["plan-tree", itemId] });
+  invalidateItemViews(queryClient, itemId);
+}

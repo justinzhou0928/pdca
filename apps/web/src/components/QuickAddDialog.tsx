@@ -26,7 +26,7 @@ export function QuickAddDialog({ onClose }: { onClose: () => void }) {
   return (
     <Modal open title="新建事项" footer={null} onCancel={onClose} width={520} destroyOnClose>
       <Typography.Paragraph type="secondary" style={{ marginBottom: 12 }}>
-        先记下标题。预期结果、截止、优先级和标签都在“更多设置”里。
+        先记下标题。整体完成标准、截止、优先级和标签都在“更多设置”里。
       </Typography.Paragraph>
       <ItemForm
         compact

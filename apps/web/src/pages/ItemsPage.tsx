@@ -244,7 +244,7 @@ export function ItemsPage({ onQuickAdd }: { onQuickAdd: () => void }) {
             allowClear
             value={keyword}
             onChange={(event) => setKeyword(event.target.value)}
-            placeholder="搜索标题或预期结果"
+            placeholder="搜索标题或完成标准"
             aria-label="搜索事项"
             style={{ width: 220 }}
           />

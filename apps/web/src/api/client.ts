@@ -6,6 +6,7 @@ import type {
   ClosureSummary,
   CreateItemInput,
   CreateLogInput,
+  CreatePlanNodeInput,
   ExportPayload,
   ExecutionEntry,
   Item,
@@ -13,11 +14,15 @@ import type {
   ItemStatus,
   Log,
   PageResult,
+  PlanMutationResult,
+  PlanNode,
+  ReorderPlanNodesInput,
   StageCounts,
   SubmitReviewInput,
   SubmitReviewResult,
   TodayDashboard,
   UpdateItemInput,
+  UpdatePlanNodeInput,
   WeeklyDashboard,
 } from "@pdca/shared";
 
@@ -184,6 +189,41 @@ export const api = {
 
   submitReview(itemId: number, input: SubmitReviewInput): Promise<SubmitReviewResult> {
     return request<SubmitReviewResult>(`/items/${itemId}/reviews`, {
+      method: "POST",
+      body: JSON.stringify(input),
+    });
+  },
+
+  planTree(itemId: number): Promise<PlanNode[]> {
+    return request<PlanNode[]>(`/items/${itemId}/plan-tree`);
+  },
+
+  createPlanNode(itemId: number, input: CreatePlanNodeInput): Promise<PlanMutationResult> {
+    return request<PlanMutationResult>(`/items/${itemId}/plan-nodes`, {
+      method: "POST",
+      body: JSON.stringify(input),
+    });
+  },
+
+  updatePlanNode(
+    itemId: number,
+    nodeId: number,
+    input: UpdatePlanNodeInput,
+  ): Promise<PlanMutationResult> {
+    return request<PlanMutationResult>(`/items/${itemId}/plan-nodes/${nodeId}`, {
+      method: "PATCH",
+      body: JSON.stringify(input),
+    });
+  },
+
+  deletePlanNode(itemId: number, nodeId: number): Promise<PlanMutationResult> {
+    return request<PlanMutationResult>(`/items/${itemId}/plan-nodes/${nodeId}`, {
+      method: "DELETE",
+    });
+  },
+
+  reorderPlanNodes(itemId: number, input: ReorderPlanNodesInput): Promise<PlanMutationResult> {
+    return request<PlanMutationResult>(`/items/${itemId}/plan-nodes/reorder`, {
       method: "POST",
       body: JSON.stringify(input),
     });

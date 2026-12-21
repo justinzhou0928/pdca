@@ -113,14 +113,17 @@ test("未达成检查保持执行中，并转换改进项", async ({ page }) => 
   await openDetail(page, title);
   await page.getByRole("button", { name: "开始执行" }).click();
 
+  await page.locator(".item-head__actions").getByRole("button", { name: "提交检查" }).click();
   const form = page.locator(".review-form");
   await form.getByText("未达成", { exact: true }).click();
   await page.getByLabel("实际结果").fill("E2E 第一轮未通过");
   await page.getByLabel("下一步").fill(marker);
-  await page.getByRole("button", { name: "提交检查" }).click();
+  await form.getByRole("button", { name: "提交检查" }).click();
 
   await expect(page.getByText("已记录未达成检查，事项继续执行。")).toBeVisible();
   await expect(page.locator(".item-head__meta").getByText("执行中")).toBeVisible();
+  await page.getByRole("button", { name: "关闭" }).click();
+  await expect(page.locator(".ant-drawer-open")).toHaveCount(0);
 
   await page.locator(".nav").getByRole("link", { name: "改进项", exact: true }).click();
   const action = page.locator(".action-line", { hasText: marker });
@@ -141,6 +144,7 @@ test("达成必须填写实际结果，填完才能完成", async ({ page }) => 
   await openDetail(page, title);
   await page.getByRole("button", { name: "开始执行" }).click();
 
+  await page.locator(".item-head__actions").getByRole("button", { name: "提交检查" }).click();
   const form = page.locator(".review-form");
   await form.getByText("达成", { exact: true }).click();
   await expect(form.getByRole("button", { name: "提交检查" })).toBeDisabled();
@@ -150,5 +154,33 @@ test("达成必须填写实际结果，填完才能完成", async ({ page }) => 
   await form.getByRole("button", { name: "提交检查" }).click();
   await expect(page.getByText("已达成，事项转为完成。")).toBeVisible();
   await expect(page.locator(".item-head__meta").getByText("已完成")).toBeVisible();
-  await expect(page.getByText("实际结果")).toBeVisible();
+
+  await page.locator(".item-head__actions").getByRole("button", { name: "查看检查" }).click();
+  await expect(page.locator(".ant-drawer-content").getByText("3 家报价已比完，推荐 A 方案")).toBeVisible();
+});
+
+test("方案与节点：建分支树、逐条勾选、自动留痕、节点推导完成", async ({ page }) => {
+  await login(page);
+
+  const title = `E2E 方案树 ${Date.now()}`;
+  await createItem(page, title);
+  await openDetail(page, title);
+
+  await page.getByRole("button", { name: "添加节点" }).click();
+  await page.getByLabel("新节点标题").fill("环境准备");
+  await page.getByLabel("新节点标题").press("Enter");
+  await expect(page.getByText("环境准备", { exact: true })).toBeVisible();
+
+  await page.getByRole("button", { name: "添加方案" }).click();
+  await page.getByLabel("新方案标题").fill("装好依赖");
+  await page.getByLabel("新方案标题").press("Enter");
+
+  await page.getByRole("checkbox", { name: "完成方案 装好依赖" }).click();
+  await expect(page.getByRole("checkbox", { name: "完成方案 装好依赖" })).toBeChecked();
+  await expect(page.getByRole("checkbox", { name: "完成节点 环境准备" })).toBeChecked();
+  await expect(page.locator(".log-list")).toContainText("✔ 完成方案「装好依赖」（节点「环境准备」）");
+  await expect(page.locator(".log-list")).toContainText("✔ 节点「环境准备」全部方案完成");
+
+  // 自动记录不可删：行尾不应出现删除按钮；手动记录不受影响。
+  await expect(page.locator(".log-list .ant-list-item", { hasText: "完成方案「装好依赖」" }).getByText("删除")).toHaveCount(0);
 });

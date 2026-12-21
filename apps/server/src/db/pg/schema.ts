@@ -89,6 +89,35 @@ export const items = appSchema.table(
   ],
 );
 
+export const planNodes = appSchema.table(
+  "plan_nodes",
+  {
+    id: serial("id").primaryKey(),
+    projectId: uuid("project_id")
+      .notNull()
+      .references(() => projects.id, { onDelete: "restrict" }),
+    itemId: integer("item_id")
+      .notNull()
+      .references(() => items.id, { onDelete: "cascade" }),
+    parentId: integer("parent_id").references((): AnyPgColumn => planNodes.id, {
+      onDelete: "cascade",
+    }),
+    kind: text("kind", { enum: ["node", "plan"] }).notNull(),
+    title: text("title").notNull(),
+    position: integer("position").notNull(),
+    done: boolean("done").notNull().default(false),
+    doneAt: timestamp("done_at", { withTimezone: true }),
+    createdBy: text("created_by").references(() => user.id, { onDelete: "set null" }),
+    updatedBy: text("updated_by").references(() => user.id, { onDelete: "set null" }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull(),
+  },
+  (table) => [
+    index("plan_nodes_project_item_idx").on(table.projectId, table.itemId, table.position),
+    index("plan_nodes_parent_idx").on(table.parentId),
+  ],
+);
+
 export const logs = appSchema.table(
   "logs",
   {
@@ -101,6 +130,10 @@ export const logs = appSchema.table(
       .references(() => items.id, { onDelete: "cascade" }),
     content: text("content").notNull(),
     minutes: integer("minutes"),
+    kind: text("kind", { enum: ["manual", "node"] }).notNull().default("manual"),
+    planNodeId: integer("plan_node_id").references((): AnyPgColumn => planNodes.id, {
+      onDelete: "set null",
+    }),
     createdBy: text("created_by").references(() => user.id, { onDelete: "set null" }),
     updatedBy: text("updated_by").references(() => user.id, { onDelete: "set null" }),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull(),
@@ -154,5 +187,6 @@ export const actions = appSchema.table(
 export type ItemRow = typeof items.$inferSelect;
 export type NewItemRow = typeof items.$inferInsert;
 export type LogRow = typeof logs.$inferSelect;
+export type PlanNodeRow = typeof planNodes.$inferSelect;
 export type ReviewRow = typeof reviews.$inferSelect;
 export type ActionRow = typeof actions.$inferSelect;

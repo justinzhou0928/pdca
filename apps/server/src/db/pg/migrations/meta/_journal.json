@@ -169,6 +169,13 @@
       "when": 1796275900000,
       "tag": "0023_drop_unmet_outcome_constraint",
       "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "7",
+      "when": 1797821700000,
+      "tag": "0024_plan_nodes",
+      "breakpoints": true
     }
   ]
 }

@@ -87,6 +87,51 @@ export const updateLogSchema = z
     message: "至少需要提供一个要更新的字段",
   });
 
+const planTitleSchema = z
+  .string({ required_error: "标题不能为空" })
+  .trim()
+  .min(1, "标题不能为空")
+  .max(200, "标题最多 200 个字符");
+
+const planParentSchema = z
+  .number({ invalid_type_error: "parentId 必须是数字" })
+  .int()
+  .positive()
+  .nullable();
+
+export const createPlanNodeSchema = z
+  .object({
+    kind: z.enum(["node", "plan"], { errorMap: () => ({ message: "kind 取值 node/plan" }) }),
+    parentId: planParentSchema.optional(),
+    title: planTitleSchema,
+  })
+  .refine((value) => (value.kind === "plan" ? value.parentId != null : true), {
+    message: "方案必须指定所属节点",
+    path: ["parentId"],
+  })
+  .refine((value) => (value.kind === "node" ? value.parentId === undefined || value.parentId === null : true), {
+    message: "节点不能有父级",
+    path: ["parentId"],
+  });
+
+export const updatePlanNodeSchema = z
+  .object({
+    title: planTitleSchema.optional(),
+    done: z.boolean().optional(),
+  })
+  .refine((value) => value.title !== undefined || value.done !== undefined, {
+    message: "至少需要提供一个要更新的字段",
+  });
+
+export const reorderPlanNodesSchema = z.object({
+  parentId: planParentSchema,
+  orderedIds: z
+    .array(z.number({ invalid_type_error: "ID 必须是数字" }).int().positive())
+    .min(1, "orderedIds 不能为空")
+    .max(200, "单次最多重排 200 条")
+    .refine((ids) => new Set(ids).size === ids.length, { message: "orderedIds 不能重复" }),
+});
+
 /** 查询串里的空值视为未传，避免 `?status=&tag=` 直接触发校验错误 */
 const emptyToUndefined = <T extends z.ZodTypeAny>(schema: T) =>
   z.preprocess((value) => (value === "" ? undefined : value), schema);
@@ -162,3 +207,6 @@ export const transferProjectOwnerSchema = z.object({
 export type CreateLogBody = z.infer<typeof createLogSchema>;
 export type UpdateLogBody = z.infer<typeof updateLogSchema>;
 export type ListItemsQuery = z.infer<typeof listItemsQuerySchema>;
+export type CreatePlanNodeBody = z.infer<typeof createPlanNodeSchema>;
+export type UpdatePlanNodeBody = z.infer<typeof updatePlanNodeSchema>;
+export type ReorderPlanNodesBody = z.infer<typeof reorderPlanNodesSchema>;

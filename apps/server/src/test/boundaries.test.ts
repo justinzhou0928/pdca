@@ -29,6 +29,7 @@ describe("架构边界", () => {
       "app.admin_audit",
       "app.items",
       "app.logs",
+      "app.plan_nodes",
       "app.project_members",
       "app.projects",
       "app.reviews",
@@ -48,11 +49,11 @@ describe("架构边界", () => {
       join pg_class fc on fc.oid = con.confrelid
       join pg_namespace fn on fn.oid = fc.relnamespace
       where con.contype = 'f' and n.nspname = 'app' and fn.nspname = 'app'
-        and fc.relname = 'projects' and c.relname in ('items','logs','reviews','actions')
+        and fc.relname = 'projects' and c.relname in ('items','logs','reviews','actions','plan_nodes')
       order by 1
     `);
 
-    expect(res.rows).toHaveLength(4);
+    expect(res.rows).toHaveLength(5);
     expect(res.rows.every((row) => row.delete_rule === "r")).toBe(true);
   });
 
@@ -65,11 +66,17 @@ describe("架构边界", () => {
       select c.relname, c.relrowsecurity, c.relforcerowsecurity
       from pg_class c join pg_namespace n on n.oid = c.relnamespace
       where n.nspname = 'app' and c.relkind = 'r'
-        and c.relname in ('items','logs','reviews','actions')
+        and c.relname in ('items','logs','reviews','actions','plan_nodes')
       order by c.relname
     `);
 
-    expect(res.rows.map((row) => row.relname)).toEqual(["actions", "items", "logs", "reviews"]);
+    expect(res.rows.map((row) => row.relname)).toEqual([
+      "actions",
+      "items",
+      "logs",
+      "plan_nodes",
+      "reviews",
+    ]);
     expect(res.rows.every((row) => row.relrowsecurity && row.relforcerowsecurity)).toBe(true);
   });
 

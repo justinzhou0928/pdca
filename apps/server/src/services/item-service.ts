@@ -33,6 +33,7 @@ import {
 import { toItem, toLog, toReview } from "../lib/dto.js";
 import { actorOf, loadActors } from "../lib/actors.js";
 import { listActionsByReviewIds } from "./action-service.js";
+import { planStatsByItem } from "./plan-stats.js";
 import { conflict, invalidTransition, notFound, badRequest } from "../lib/errors.js";
 import type { ListItemsQuery } from "../lib/validation.js";
 import {
@@ -236,11 +237,22 @@ export async function listItemsPage(
     .orderBy(...itemOrderBy(sort))
     .limit(limit + 1);
 
-  return toPage(
+  const page = toPage(
     rows.map(toItem),
     limit,
     (item) => encodeItemCursor(sort, item),
   );
+  const stats = await planStatsByItem(
+    db,
+    page.items.map((item) => item.id),
+  );
+  return {
+    ...page,
+    items: page.items.map((item) => {
+      const stat = stats.get(item.id);
+      return stat ? { ...item, planTotal: stat.total, planDone: stat.done } : item;
+    }),
+  };
 }
 
 export async function getItemDetail(db: PgDb, itemId: number): Promise<ItemDetail> {

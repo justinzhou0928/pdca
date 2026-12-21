@@ -4,10 +4,11 @@ import type {
   Item,
   ItemStatus,
   Log,
+  PlanNode,
   Priority,
   Review,
 } from "@pdca/shared";
-import type { ActionRow, ItemRow, LogRow, ReviewRow } from "../db/pg/schema.js";
+import type { ActionRow, ItemRow, LogRow, PlanNodeRow, ReviewRow } from "../db/pg/schema.js";
 import { invalidTransition } from "./errors.js";
 
 function toTags(value: unknown): string[] {
@@ -63,7 +64,71 @@ export function toLog(
     createdBy,
     updatedBy,
     createdAt: row.createdAt.getTime(),
+    kind: row.kind,
+    planNodeId: row.planNodeId,
   };
+}
+
+/** 方案行直接映射；节点行的 done 由调用方按子方案推导后覆盖。 */
+export function toPlanNode(
+  row: PlanNodeRow,
+  createdBy: Actor | null = null,
+  updatedBy: Actor | null = null,
+): PlanNode {
+  return {
+    id: row.id,
+    itemId: row.itemId,
+    parentId: row.parentId,
+    kind: row.kind,
+    title: row.title,
+    position: row.position,
+    done: row.done,
+    doneAt: toMs(row.doneAt),
+    createdBy,
+    updatedBy,
+    createdAt: row.createdAt.getTime(),
+    updatedAt: row.updatedAt.getTime(),
+  };
+}
+
+/**
+ * 把扁平行组装为两级树（按 position,id 升序）。
+ * 节点 done = 有子方案且全部完成；节点 doneAt 不携带（推导态无单次完成时间）。
+ */
+export function assemblePlanTree(flat: PlanNode[]): PlanNode[] {
+  const nodeById = new Map<number, PlanNode & { children: PlanNode[] }>();
+  const order: number[] = [];
+  const orphanPass = new Map<number, PlanNode[]>();
+
+  for (const row of flat) {
+    if (row.kind === "node") {
+      nodeById.set(row.id, { ...row, done: false, doneAt: null, children: [] });
+      order.push(row.id);
+      continue;
+    }
+    if (row.parentId === null) continue;
+    const existing = nodeById.get(row.parentId);
+    if (existing) existing.children.push(row);
+    else {
+      const bucket = orphanPass.get(row.parentId);
+      if (bucket) bucket.push(row);
+      else orphanPass.set(row.parentId, [row]);
+    }
+  }
+
+  // 第二趟：节点行在扁平行里可能排在子方案之后（position 交叉），补挂。
+  for (const [parentId, bucket] of orphanPass) {
+    nodeById.get(parentId)?.children.push(...bucket);
+  }
+
+  return order.map((id) => {
+    const node = nodeById.get(id) as PlanNode & { children: PlanNode[] };
+    return {
+      ...node,
+      children: node.children.sort((a, b) => a.position - b.position || a.id - b.id),
+      done: node.children.length > 0 && node.children.every((child) => child.done),
+    };
+  });
 }
 
 export function toReview(row: ReviewRow, createdBy: Actor | null = null): Review {

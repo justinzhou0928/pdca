@@ -17,6 +17,7 @@ import {
   updateItem,
 } from "../services/item-service.js";
 import { registerLogRoutes } from "./logs.js";
+import { registerPlanNodeRoutes } from "./plan-nodes.js";
 import { registerReviewRoutes } from "./reviews.js";
 
 export function itemRoutes(): Hono<AppEnv> {
@@ -66,6 +67,7 @@ export function itemRoutes(): Hono<AppEnv> {
   );
 
   registerLogRoutes(router);
+  registerPlanNodeRoutes(router);
   registerReviewRoutes(router);
 
   return router;

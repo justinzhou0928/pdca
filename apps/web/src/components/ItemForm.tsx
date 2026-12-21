@@ -64,8 +64,8 @@ export function ItemForm({
 
   const fields = (
     <>
-      <Form.Item name="goal" label="预期结果">
-        <Input.TextArea rows={2} placeholder="完成标准（可选），检查时用来对照" />
+      <Form.Item name="goal" label="整体完成标准">
+        <Input.TextArea rows={2} placeholder="一句话预期，检查时用来对照（可选）" />
       </Form.Item>
       <Form.Item name="due" label="截止">
         <DatePicker style={{ width: "100%" }} placeholder="选择日期" />
@@ -113,7 +113,7 @@ export function ItemForm({
           items={[
             {
               key: "more",
-              label: "更多设置（预期结果、截止、优先级、标签）",
+              label: "更多设置（整体完成标准、截止、优先级、标签）",
               children: fields,
             },
           ]}
