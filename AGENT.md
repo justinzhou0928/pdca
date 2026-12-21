@@ -34,7 +34,7 @@ Schema 边界：
 
 `plan_nodes`：P 阶段方案树，单表邻接表（`parent_id` 自引用 + `kind=node|plan`）；节点 `parent_id` 必为空，方案必挂节点；`position` 同级排序；`done/done_at` 仅方案行有意义，节点完成态读取时推导。
 
-`logs` 来源标记：`kind=manual|node`、`plan_node_id`；树变化（勾选/取消/增删/实质改标题）由 plan-node-service 在同事务自动写入 `kind=node` 流水，自动流水不可编辑、不可删除；错别字级小改（等长且差异 ≤2 字符）与排序不写日志。
+`logs` 来源标记：`kind=manual|node`、`plan_node_id`；仅完成事件（完成方案、节点全部方案完成、批量完成节点）由 plan-node-service 在同事务自动写入 `kind=node` 流水，自动流水不可编辑、不可删除；增删、改标题、取消勾选、重排均不写日志。
 
 `reviews` 关键字段：`achieved`、`evidence`（两种结果都必须填写的实际结果）、`nextAction`；历史库仍有旧的 `gap/reason/outcome` 列，但新流程不再写入或展示。
 

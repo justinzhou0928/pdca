@@ -719,7 +719,7 @@ describe("API：方案与节点", () => {
     });
     expect(nodeRes.status).toBe(201);
     const node = nodeRes.body.tree[0]!;
-    expect(nodeRes.body.logs[0]!.kind).toBe("node");
+    expect(nodeRes.body.logs).toHaveLength(0);
 
     const planRes = await requestJson<PlanMutationResult>(app, `/api/items/${id}/plan-nodes`, {
       method: "POST",

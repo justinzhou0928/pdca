@@ -23,7 +23,8 @@ import { badRequest, conflict, invalidTransition, notFound } from "../lib/errors
 /**
  * P：方案与节点（两级分支树）。
  * 节点=主标题（parent_id null），方案=可勾选条目；节点完成态由子方案推导。
- * 所有写操作：锁事项行 -> 状态校验 -> 变更 -> 同事务自动留痕执行记录 -> 返回最新整树。
+ * 所有写操作：锁事项行 -> 状态校验 -> 变更；仅完成事件（完成方案/节点全部完成/批量完成）同事务自动留痕，
+ * 增删改与取消勾选不写日志，执行记录只回答「什么时候完成了什么」。
  */
 
 async function lockItem(db: PgDb, itemId: number): Promise<ItemRow> {
@@ -72,20 +73,9 @@ async function insertNodeLog(
   return row;
 }
 
+/** 超长标题截断，防日志刷屏。 */
 function truncateTitle(value: string): string {
   return value.length > 30 ? `${value.slice(0, 30)}…` : value;
-}
-
-/** 错别字级编辑（等长且差异 ≤2 字符）不写日志，防执行记录刷屏。 */
-function isTrivialEdit(previous: string, next: string): boolean {
-  if (previous === next) return true;
-  if (next.length < 6 || previous.length !== next.length) return false;
-  let diff = 0;
-  for (let i = 0; i < previous.length; i += 1) {
-    if (previous[i] !== next[i]) diff += 1;
-    if (diff > 2) return false;
-  }
-  return true;
 }
 
 async function fetchFlatNodes(db: PgDb, itemId: number): Promise<PlanNodeRow[]> {
@@ -163,13 +153,11 @@ export async function createPlanNode(
 
   const title = input.title.trim();
   let parentId: number | null = null;
-  let parentNodeTitle = "";
 
   if (input.kind === "plan") {
     const parent = await requireNodeRow(db, itemId, input.parentId as number);
     if (parent.kind !== "node") throw badRequest("VALIDATION_ERROR", "方案只能挂在节点下");
     parentId = parent.id;
-    parentNodeTitle = parent.title;
   }
 
   const position = await nextPosition(db, itemId, parentId);
@@ -190,14 +178,9 @@ export async function createPlanNode(
   const row = inserted[0];
   if (!row) throw notFound("节点创建失败");
 
-  const content =
-    input.kind === "node"
-      ? `＋ 新增节点「${truncateTitle(title)}」`
-      : `＋ 新增方案「${truncateTitle(title)}」（节点「${truncateTitle(parentNodeTitle)}」）`;
-  const createdLog = await insertNodeLog(db, projectId, itemId, row.id, content, now);
   await touchItem(db, itemId, now);
 
-  return { tree: await buildTree(db, itemId), logs: await withLogActors(db, [createdLog]) };
+  return { tree: await buildTree(db, itemId), logs: [] };
 }
 
 /** 节点行勾选=批量开关其全部方案；方案行勾选=单条完成/取消。 */
@@ -222,19 +205,6 @@ export async function updatePlanNode(
         .update(planNodes)
         .set({ title, updatedAt: now, updatedBy: updatedBySql })
         .where(eq(planNodes.id, target.id));
-      if (!isTrivialEdit(target.title, title)) {
-        const label = target.kind === "node" ? "节点" : "方案";
-        createdLogs.push(
-          await insertNodeLog(
-            db,
-            projectId,
-            itemId,
-            target.id,
-            `✎ 调整${label}「${truncateTitle(target.title)}」→「${truncateTitle(title)}」`,
-            now,
-          ),
-        );
-      }
     }
   }
 
@@ -264,6 +234,9 @@ async function togglePlan(
     .set({ done, doneAt: done ? now : null, updatedAt: now, updatedBy: updatedBySql })
     .where(eq(planNodes.id, row.id));
 
+  // 只记完成事件；取消勾选不留痕，当前状态看树即可。
+  if (!done) return [];
+
   const parent = row.parentId === null ? null : await requireNodeRow(db, itemId, row.parentId);
   const parentNode = parent ? `（节点「${truncateTitle(parent.title)}」）` : "";
   const created: LogRow[] = [
@@ -272,12 +245,12 @@ async function togglePlan(
       projectId,
       itemId,
       row.id,
-      done ? `✔ 完成方案「${truncateTitle(row.title)}」${parentNode}` : `↩ 取消完成方案「${truncateTitle(row.title)}」`,
+      `✔ 完成方案「${truncateTitle(row.title)}」${parentNode}`,
       now,
     ),
   ];
 
-  if (done && parent) {
+  if (parent) {
     const siblings = await childPlans(db, parent.id);
     if (siblings.length > 0 && siblings.every((sibling) => sibling.done)) {
       created.push(
@@ -315,15 +288,22 @@ async function toggleWholeNode(
     .set({ done, doneAt: done ? now : null, updatedAt: now, updatedBy: updatedBySql })
     .where(inArray(planNodes.id, pending.map((child) => child.id)));
 
-  const content = done
-    ? `✔ 批量完成节点「${truncateTitle(node.title)}」的 ${pending.length} 条方案`
-    : `↩ 取消节点「${truncateTitle(node.title)}」的全部方案`;
-  return [await insertNodeLog(db, projectId, itemId, node.id, content, now)];
+  if (!done) return [];
+  return [
+    await insertNodeLog(
+      db,
+      projectId,
+      itemId,
+      node.id,
+      `✔ 批量完成节点「${truncateTitle(node.title)}」的 ${pending.length} 条方案`,
+      now,
+    ),
+  ];
 }
 
 export async function deletePlanNode(
   db: PgDb,
-  projectId: string,
+  _projectId: string,
   itemId: number,
   nodeId: number,
   now: Date = new Date(),
@@ -332,22 +312,11 @@ export async function deletePlanNode(
   assertTreeEditable(item);
   const target = await requireNodeRow(db, itemId, nodeId);
 
-  let content: string;
-  if (target.kind === "node") {
-    const children = await childPlans(db, target.id);
-    const suffix = children.length > 0 ? `（含 ${children.length} 条方案）` : "";
-    content = `－ 删除节点「${truncateTitle(target.title)}」${suffix}`;
-  } else {
-    const parent = target.parentId === null ? null : await requireNodeRow(db, itemId, target.parentId);
-    const parentNode = parent ? `（节点「${truncateTitle(parent.title)}」）` : "";
-    content = `－ 删除方案「${truncateTitle(target.title)}」${parentNode}`;
-  }
-
+  // 删除不留痕（节点级联删其方案由数据库保证）。
   await db.delete(planNodes).where(eq(planNodes.id, target.id));
-  const createdLog = await insertNodeLog(db, projectId, itemId, null, content, now);
   await touchItem(db, itemId, now);
 
-  return { tree: await buildTree(db, itemId), logs: await withLogActors(db, [createdLog]) };
+  return { tree: await buildTree(db, itemId), logs: [] };
 }
 
 /** 同级重排：parentId=null 重排节点层，否则重排该节点下的方案。不写日志。 */
