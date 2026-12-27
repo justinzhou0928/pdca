@@ -1,0 +1,229 @@
+# 架构说明
+
+> 本文描述当前 v2 实现。v1 的 `items / plan_nodes / logs / reviews / actions` 模型及数据不兼容。
+
+## 1. 产品边界
+
+- **Project** 是协作、可见性与数据隔离的边界。
+- 一个项目内可以有多个 **Objective**，每个目标是一个完整的 PDCA 循环。
+- 不引入 Workspace / 公司 / 部门等额外层级；跨项目的汇总由平台管理员入口或项目切换完成。
+- 成功标准以必填文字为主，可选结构化指标（名称、单位、方向、基线、目标、当前值）。
+
+## 2. 领域模型
+
+```text
+Project
+ ├─ Objective
+ │   ├─ success_criteria + 可选 metric
+ │   ├─ CheckIn      检查：状态、结果、障碍、下一步、决策、快照
+ │   ├─ WorkItem     任务：可多级父子
+ │   ├─ Comment      人写的讨论
+ │   └─ Activity     系统事件（只读）
+ ├─ WorkItem         允许 objective_id = null 的独立任务
+ ├─ Worklog          挂在 WorkItem 上的工时
+ └─ Activity
+```
+
+### Objective
+
+- 字段：`title / description / success_criteria / owner_id / reviewer_id / due_at / next_check_at / checkin_cadence_days`。
+- 状态：`on_track | caution | off_track | achieved | cancelled`；关闭后可以重开，重开会记录 Activity。
+- 可选指标：`metric_name / metric_unit / metric_direction / metric_baseline / metric_target / metric_current`。
+- 进度由指标计算；没有指标时按已完成任务数除以未取消任务数计算。
+- 关闭状态（`achieved / cancelled`）与 `closed_at` 由数据库 CHECK 约束保持一致。
+
+### WorkItem
+
+- 字段：`title / description / status / owner_id / due_at / position / parent_id / objective_id / origin_check_in_id / completed_at`。
+- 状态：`todo | doing | done | cancelled`。
+- 父子项必须在同一 project、同一 objective（或同为独立任务）；父项与子项状态各自独立。
+- 所有层级都是普通 WorkItem，没有单独的 node / plan 类型。
+- `origin_check_in_id` 记录任务是否来自某次检查的“下一步”。
+
+### CheckIn
+
+- 状态：`on_track | caution | off_track`。
+- 字段：`result`（必填）、`blockers`、`next_step`、`decision`、可选的 `metric_value` 与 `retrospective`。
+- 决策：`continue | adjust | complete | stop`。
+- `complete` 必须填写复盘，并把目标置为 `achieved`；`stop` 置为 `cancelled`；`continue / adjust` 不关闭目标。
+- 提交时保存 `work_done / work_total / metric_value` 快照。
+- 提交检查时可以同时把 `next_step` 创建为后续 WorkItem（记录 `origin_check_in_id`）。
+- 重开操作只允许针对已关闭的目标；重开时排下一次检查。
+
+### Comment、Worklog 与 Activity
+
+- **Comment**：人写的进展与讨论，属于某个 objective；当前支持新增和列表读取，编辑/删除接口尚未提供。
+- **Worklog**：工时，挂在具体 WorkItem 上；记录分钟数、说明和发生时间。
+- **Activity**：业务用例在**同一事务**中自动追加的系统事件（如创建目标、状态变化、提交检查、写工时）；API 只读，不提供修改/删除路由。
+- 不设独立 `Action` 表：检查产生的“改进项/下一步”直接成为带 `origin_check_in_id` 的 WorkItem。
+
+## 3. 模块划分（模块化单体）
+
+```text
+apps/server/src/
+  modules/
+    identity/   Better Auth 配置、用户/会话/账号 schema、认证方式发现
+    access/     Project、成员、角色能力、邀请令牌、项目解析
+    objectives/ Objective、CheckIn、指标、进度 DTO
+    work/       WorkItem、任务树、排序、Worklog
+    timeline/   Comment、Activity 与活动摘要
+    insights/   Today / Weekly 仪表盘、项目 JSON 导出
+    platform/   平台管理员：概览、用户/项目元数据、归档/恢复/转让、审计
+  infra/        数据库连接与事务、HTTP 封装、错误、校验、Actor 加载
+  db/           Drizzle schema 汇总、迁移执行器、SQL 迁移文件
+```
+
+约定：
+
+- 模块拥有自己的 `routes / service / schema`；业务写入在所属模块的用例内完成。
+- 写用例在同一个数据库事务中完成：校验 → 业务写入 → Activity → 提交，失败整体回滚。
+- 跨模块优先通过公开 service / DTO 复用；跨模块只读统计可以使用共享 schema，但必须保持项目范围条件。
+- `packages/shared` 是跨端类型、输入类型、权限矩阵、指标与时间工具的唯一来源。
+- 前端 `apps/web/src/features/` 按业务页面组织；公共组件、项目上下文、API 客户端在 `components/` 与 `lib/`、`api/`。
+
+## 4. 权限与项目隔离
+
+### 角色能力
+
+| 角色 | 能力 |
+|---|---|
+| `viewer` | 只读：查看项目数据、导出当前项目 |
+| `editor` | viewer 全部能力 + 目标/任务/检查/评论/工时等业务写操作 |
+| `owner` | editor 全部能力 + 项目设置、成员管理与邀请 |
+
+- 权限矩阵定义在 [packages/shared/src/permissions.ts](../packages/shared/src/permissions.ts)。
+- 服务端写路由用 `requireCapability` 检查当前项目角色；前端仅根据同一矩阵隐藏入口，不能替代服务端检查。
+- 平台管理员（`auth.user.role = 'admin'`）可访问 `/api/admin/*`，可查看全局用户/项目元数据、归档/恢复项目、转移项目所有者并查看审计日志。首位注册用户自动成为平台管理员。
+
+### 请求与隔离流程
+
+```text
+浏览器
+  → /api/auth/*（Better Auth 会话）
+  → API 认证中间件：读取会话用户
+  → 项目解析：X-Project-Id → 校验成员/所有权
+      · 未带头且只有一个项目：自动选中
+      · 未带头且有多个项目：403 NO_PROJECT
+      · 未登录：401
+  → 业务路由：能力检查 + 开启事务
+  → 服务函数：所有查询都带 projectId
+  → 提交事务并返回
+```
+
+- 业务服务函数（目标、任务、检查、评论、活动、仪表盘、导出等）都显式接收 `projectId` 并在查询中过滤；不能只按数字 id 读取项目内资源。
+- 跨项目访问统一按“不存在”处理（404）；非成员解析项目失败返回 403；viewer 的写操作返回 403。
+- 登录、成员解析和业务查询共用一个数据库连接池和一个数据库账号；**没有数据库 RLS 或业务/认证分离的数据库角色**。
+- 数据库层仍保留外键、唯一约束、CHECK 约束和级联行为，保证数据完整性。
+- 新增业务查询时必须：把 `projectId` 传入服务函数、在 SQL 条件中过滤、补充跨项目测试。
+
+### 邀请与成员
+
+- 项目所有者通过 `POST /api/projects/:id/members` 邀请成员；系统生成随机的一次性令牌，只在数据库保存 SHA-256 哈希和过期时间（7 天）。
+- 被邀请成员登录/注册后打开 `/join?token=...`，前端调用 `POST /api/invites/accept` 绑定当前登录用户并清除令牌。
+- 邮箱只作为成员展示标签，**不会按邮箱自动认领或授予权限**；令牌只能使用一次。
+- 已加入成员调整角色时只更新角色，不生成新令牌；待接受成员的再次邀请会刷新角色与令牌。
+- 列表/设置接口不会返回令牌值；令牌仅在生成/刷新时返回一次。
+
+## 5. 数据访问与事务
+
+- 数据库访问入口是 `apps/server/src/infra/db.ts` 的统一接口；默认使用 PGlite，设置 `DATABASE_URL` 时使用外部 PostgreSQL。
+- 业务请求通过 `runIn(c, fn)` 开启事务；`withTransaction` 将业务写入与 Activity 放在同一事务中。
+- PGlite 模式只有一个连接，HTTP 层按顺序排队处理请求，保证请求之间的事务边界不交错；外部 PostgreSQL 使用常规连接池和独立事务。
+- 迁移在服务启动时自动执行，也可以手动运行 `npm run db:migrate`；迁移细节见 [DATABASE.md](DATABASE.md)。
+
+## 6. API 概览
+
+```http
+# 公共
+GET  /api/health
+GET  /api/auth-methods
+*    /api/auth/*                     Better Auth
+
+# 项目与邀请（需要登录；先于项目中间件）
+GET    /api/projects
+POST   /api/projects
+GET    /api/projects/:id
+PATCH  /api/projects/:id
+POST   /api/projects/:id/members
+DELETE /api/projects/:id/members/:memberId
+POST   /api/invites/accept
+
+# 目标（需要项目上下文）
+GET    /api/objectives?status=&q=
+POST   /api/objectives
+GET    /api/objectives/:id
+PATCH  /api/objectives/:id
+POST   /api/objectives/:id/reopen
+GET    /api/objectives/:id/work-items
+POST   /api/objectives/:id/work-items
+GET    /api/objectives/:id/check-ins
+POST   /api/objectives/:id/check-ins
+GET    /api/objectives/:id/activity
+POST   /api/objectives/:id/comments
+
+# 任务（需要项目上下文）
+GET    /api/work-items?objectiveId=&status=&q=
+POST   /api/work-items
+GET    /api/work-items/:id
+PATCH  /api/work-items/:id
+POST   /api/work-items/reorder
+POST   /api/work-items/:id/worklogs
+
+# 仪表盘与导出（需要项目上下文）
+GET    /api/dashboard/today
+GET    /api/dashboard/weekly
+GET    /api/export
+
+# 平台管理员
+GET  /api/admin/overview
+GET  /api/admin/users
+GET  /api/admin/projects
+GET  /api/admin/audit
+POST /api/admin/projects/:id/archive
+POST /api/admin/projects/:id/restore
+POST /api/admin/projects/:id/transfer
+```
+
+所有项目内业务请求必须带 `X-Project-Id`（由前端 API 客户端根据当前项目自动添加）。成功响应直接返回 DTO（对象或数组），错误响应统一为 `{ error: { code, message } }`；具体 DTO 见 `packages/shared/src/types.ts` 与各模块 service。
+
+## 7. 前端结构
+
+- **登录/注册**：Better Auth 邮箱密码（至少 10 个字符）；GitHub OAuth 仅在服务端配置了客户端时显示。
+- **主框架**：左侧导航（今日、目标、任务、周检查；管理员额外显示平台管理）；左上角项目切换器；底栏只保留当前用户与退出。
+- **项目切换器**：切换项目、新建项目、项目设置。项目设置入口只在下拉菜单中，不在侧边栏重复出现。
+- **项目设置弹窗**：基本信息（所有者可改）、成员列表与邀请链接、数据导出（导出当前项目 JSON）。非所有者只读，不能修改设置或管理成员。
+- **页面**：
+  - 今日：待推进任务、待检查目标。
+  - 目标：目标卡片索引与状态/关键词筛选。
+  - 目标详情：任务 / 检查 / 动态三个 tab，右上角“写检查”抽屉。
+  - 任务：全部 WorkItem 列表与筛选。
+  - 周检查：待检查目标、本周检查、检查产生的后续任务。
+  - 平台管理：平台管理员概览、用户、项目、审计与归档/恢复/转让。
+  - 接受邀请：`/join?token=...` 登录后自动接受并切换到加入的项目。
+- **项目状态**：当前项目 ID 保存在 `localStorage` 的 `pdca.project.id`，并同步到 API 客户端的 `X-Project-Id`；切换项目时清理项目相关的 React Query 缓存。项目相关查询键包含项目 ID，避免项目间缓存串用。
+- **视觉资料**：原型在 [docs/design/prototype/index.html](design/prototype/index.html)，截图在 [docs/design/screenshots](design/screenshots/)；左栏导航、白色卡片、细边框、indigo 主色。
+
+## 8. 明确不做
+
+- 不恢复 v1 的表、路由、页面或数据迁移脚本。
+- 不引入 Workspace / 公司 / 部门层级，不把改进项建成独立 Action 对象。
+- 不把系统 Activity 做成可编辑的日志；Comment 与 Worklog 保持各自的语义。
+- 不引入微服务、GraphQL 或额外的消息队列。
+- 当前不包含：邮箱验证、找回密码、邮件发送、实时通知、评论编辑/删除接口、任务删除接口。
+
+## 9. 开发与验证
+
+```bash
+npm run dev             # 默认 PGlite + Vite
+npm run typecheck
+npm run test:coverage
+npm run build
+npm run guard
+npm run verify
+npm run test:e2e        # Playwright；独立 PGlite 数据目录
+npm run db:migrate      # 手动执行数据库迁移
+```
+
+- 纯单测覆盖指标、权限矩阵、任务树组装、Activity 摘要。
+- Playwright 覆盖登录页、目标/任务/检查/复盘主流程、邀请链接加入流程。
+- E2E 默认使用 `data/e2e-pglite`，每次运行前会重置；不需要外部数据库。

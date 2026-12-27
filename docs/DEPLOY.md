@@ -1,110 +1,182 @@
-# PDCA v2 部署与数据库说明
+# 部署说明
 
-> v2 没有旧数据兼容层。请使用全新数据库；旧版 `app.items` 数据表或没有迁移记录的旧本地演示库会被拒绝。
+> 适用版本：v2。旧版数据表或没有迁移记录的旧本地演示库会被拒绝，不能直接在本项目上就地升级旧数据。
 
-## 1. 默认：无需外部数据库
+## 1. 环境要求
+
+- Node.js 22+
+- npm（使用仓库根目录的 npm workspaces）
+- 没有 PostgreSQL 也可以运行（默认内置 PGlite）
+- 浏览器端使用现代浏览器；本地 E2E 需要本机 Chrome（CI 环境使用 Playwright Chromium）
+
+## 2. 本地运行
 
 ```bash
 npm install
+npm run dev
+```
+
+- Web：http://127.0.0.1:5173
+- API：http://127.0.0.1:3000（Vite 会把 `/api` 代理到 3000）
+- 默认使用内置 PGlite，数据目录 `data/pglite`；首次启动自动建表和迁移
+- 打开 Web 后点击「创建账号」；**首位注册用户自动成为平台管理员**
+- 没有默认演示账号或密码
+
+不需要任何配置文件即可启动。需要自定义时，可把 [.env.example](../.env.example) 复制为 `.env` 或 `.env.local`。
+
+重置本地数据：停止服务，删除 `data/pglite`，然后重新启动。
+
+## 3. 生产构建与启动
+
+```bash
+npm ci
 npm run build
 npm start
 ```
 
-- 不设置 `DATABASE_URL` 时，应用使用内置 **PGlite**（嵌入在 Node 进程里的 PostgreSQL），数据默认位于 `data/pglite`。
-- 首次启动自动创建 schema、执行迁移；之后启动会跳过已应用的迁移。
-- 只需要一个 Node 进程（Node 22+）；默认监听 `127.0.0.1:3000`。
-- PGlite 只有一个连接，同一进程内的请求会排队执行，适合单机、小团队、演示或内部部署。**多实例共享数据、高并发写入或高可用场景请使用外部 PostgreSQL。**
+- 生产入口：`apps/server/dist/index.js`（由 `npm start` 启动），先构建 `packages/shared`、`apps/server`、`apps/web`。
+- API 与内置数据库运行在同一个 Node 进程内；默认监听 `127.0.0.1:3000`，可通过 `HOST` / `PORT` 修改。
+- 前端是静态文件 `apps/web/dist`，**不**由 API 服务托管；生产环境需由同一个域名的 Web 服务器托管前端并反向代理 `/api`（见下一节）。
+- 启动时自动执行未应用的数据库迁移；需要预迁移或排查时可手动运行 `npm run db:migrate`。
+- 进程收到 `SIGINT` / `SIGTERM` 后会优雅停止 HTTP 服务并关闭数据库连接。
 
-## 2. 使用外部 PostgreSQL
+一个 systemd 示例：
 
-1. 准备一个空的 PostgreSQL 数据库（版本建议 14+）。
-2. 在 `.env.local` 或进程环境里设置单连接串：
+```ini
+[Unit]
+Description=PDCA Workbench
+After=network.target
+
+[Service]
+WorkingDirectory=/srv/pdca
+ExecStart=/usr/bin/npm start
+Environment=NODE_ENV=production
+Environment=HOST=127.0.0.1
+Environment=PORT=3000
+Environment=BETTER_AUTH_URL=https://pdca.example.com
+Environment=BETTER_AUTH_SECRET=请在服务器上替换为至少32字节的随机串
+# 可选：Environment=DATABASE_URL=postgresql://...
+# 可选：Environment=PDCA_DATA_DIR=/var/lib/pdca/pglite
+Restart=on-failure
+
+[Install]
+WantedBy=multi-user.target
+```
+
+（以实际 Node/npm 路径和目录为准。）
+
+## 4. 数据库部署
+
+### 4.1 内置 PGlite（默认）
+
+- 无需安装数据库；数据保存为应用进程本地目录（默认 `data/pglite`，可用 `PDCA_DATA_DIR` 指定）。
+- 只适合单个应用实例访问同一数据目录；不要把 PGlite 目录放在网络文件系统上，也不要多个实例共享。
+- PGlite 只有一个连接，同一进程内的请求按顺序排队；需要更高并发、多实例或高可用时改用外部 PostgreSQL。
+- 数据目录权限应限制给运行应用的系统用户；备份方法是停服后复制整个目录。
+
+### 4.2 外部 PostgreSQL
+
+1. 准备空数据库（建议 PostgreSQL 14+；用户需要有在目标库创建 schema/表的权限，通常使用库属主账号）。
+2. 设置单连接串：
 
 ```dotenv
 DATABASE_URL=postgresql://pdca:密码@host:5432/pdca
 ```
 
-3. 启动应用（会自动迁移），或先手动执行：
+3. 启动应用（自动迁移）或先运行：
 
 ```bash
 npm run db:migrate
 ```
 
-说明：
+- 只使用一个数据库账号，不需要额外的业务/认证角色，也不使用 RLS。
+- 迁移使用 advisory lock，多个实例同时启动时只有一个实例执行迁移；已有迁移会按 `app.schema_migrations` 跳过。
+- 如果运行账号只有 DML 权限，请由管理员账号预先执行 `npm run db:migrate`，否则应用启动时的自动迁移会失败。
+- `/api/export` 只导出当前项目的业务数据，不包含账号、成员或其他项目；没有内置的 PGlite → PostgreSQL 全量迁移工具。
 
-- 应用只使用一个数据库账号，不再需要 `pdca_app` / `pdca_auth` 两个角色，也不使用 RLS。
-- 自动迁移需要该账号有在目标库创建 schema/表的权限（通常使用库属主账号）。如果运行账号只有 DML 权限，请先用有权限的账号执行 `npm run db:migrate`。
-- 迁移使用数据库 advisory lock，多个实例同时启动时只有一个实例执行迁移。
-- 项目隔离由应用层的 `projectId` 查询保证，不依赖数据库角色或策略。
+### 4.3 旧数据
 
-## 3. 环境变量
+- 检测到旧版 `app.items` 会拒绝启动；检测到有 `app.objectives` 但没有 `app.schema_migrations` 的旧演示库也会拒绝并提示删除 `data/pglite`。
+- 请使用全新数据库；不要依赖旧 `items / plan_nodes / logs / reviews / actions` 数据。
 
-参考仓库根目录的 `.env.example`。本地可复制为 `.env`（共享默认）或 `.env.local`（本机覆盖，优先）；
-进程环境变量（Docker Compose、systemd、托管平台注入）优先级最高。生产环境建议直接注入环境变量，不依赖文件。
+## 5. 环境变量
 
-| 变量 | 说明 |
-|---|---|
-| `DATABASE_URL` | 可选。设置后使用外部 PostgreSQL；不设置则使用内置 PGlite |
-| `PDCA_DATA_DIR` | 可选。内置数据库数据目录，默认 `data/pglite` |
-| `BETTER_AUTH_SECRET` | 生产环境必须设置，至少 32 字节随机串 |
-| `BETTER_AUTH_URL` | 对外访问地址，例如 `https://pdca.example.com` |
-| `EXTRA_TRUSTED_ORIGINS` | 可选，逗号分隔的额外可信来源 |
-| `HOST` / `PORT` | 可选，默认 `127.0.0.1` / `3000` |
-| `TZ` | 业务时区，默认 `Asia/Shanghai` |
-| `GITHUB_CLIENT_ID` / `GITHUB_CLIENT_SECRET` | 可选 GitHub OAuth |
+加载优先级：
+
+```text
+进程环境变量  >  .env.local  >  .env
+```
+
+`.env` 放共享默认值，`.env.local` 放本机覆盖；两者都不提交，只有 `.env.example` 提交到仓库。应用会去除文件开头的 UTF-8 BOM。生产环境推荐直接由 Docker Compose、systemd 或托管平台注入环境变量。
+
+| 变量 | 必需 | 说明 |
+|---|---|---|
+| `DATABASE_URL` | 否 | 设置后使用外部 PostgreSQL；不设置使用内置 PGlite |
+| `PDCA_DATA_DIR` | 否 | PGlite 数据目录，默认 `data/pglite` |
+| `BETTER_AUTH_SECRET` | 生产必需 | Better Auth 签名密钥，至少 32 字节随机串 |
+| `BETTER_AUTH_URL` | 生产建议 | 对外访问地址，如 `https://pdca.example.com` |
+| `EXTRA_TRUSTED_ORIGINS` | 否 | 逗号分隔的额外可信来源 |
+| `HOST` / `PORT` | 否 | 监听地址/端口，默认 `127.0.0.1` / `3000` |
+| `TZ` | 否 | 业务时区，默认 `Asia/Shanghai` |
+| `GITHUB_CLIENT_ID` / `GITHUB_CLIENT_SECRET` | 否 | 配置后启用 GitHub OAuth |
+| `NODE_ENV` | 否 | 生产环境设为 `production` |
 
 GitHub OAuth 回调地址：`<BETTER_AUTH_URL>/api/auth/callback/github`。
 
-## 4. 前端与反向代理
+## 6. 前端与反向代理
 
-前端是 Vite 构建的静态站点（`apps/web/dist`），API 默认由 `apps/server` 在 3000 端口提供。生产推荐由同一个域名下的 nginx / Caddy 托管前端并反向代理 `/api`：
+生产环境让前端与 API 位于同一域名下（应用没有配置跨域 CORS；Better Auth Cookie 也按同源工作）。nginx 示例：
 
 ```nginx
 server {
-  listen 443 ssl;
-  server_name pdca.example.com;
+    listen 443 ssl;
+    server_name pdca.example.com;
 
-  root /srv/pdca/apps/web/dist;
-  location / { try_files $uri $uri/ /index.html; }
+    root /srv/pdca/apps/web/dist;
+    location / { try_files $uri $uri/ /index.html; }
 
-  location /api/ {
-    proxy_pass http://127.0.0.1:3000;
-    proxy_set_header Host $host;
-    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
-    proxy_set_header X-Forwarded-Proto $scheme;
-  }
+    location /api/ {
+        proxy_pass http://127.0.0.1:3000;
+        proxy_set_header Host $host;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+    }
 }
 ```
 
-- 必须使用 HTTPS，并把 `BETTER_AUTH_URL` 设为公网地址。
-- 前端与 API 需要同源（应用没有配置跨域 CORS，Cookie 也按同源使用）。
-- 应用默认只监听 `127.0.0.1`；直接对外暴露时可以设置 `HOST=0.0.0.0`，但更推荐放在反向代理后面。
-- 代理层应负责访问控制、HTTPS 和限流。
+- 生产必须使用 HTTPS，并把 `BETTER_AUTH_URL` 设为对外地址。
+- 应用默认只监听 `127.0.0.1`；需要直接暴露时可设 `HOST=0.0.0.0`，但推荐放在反向代理后面。
+- 健康检查：`GET /api/health` 返回 `{ status: "ok", time, database }`，可用于负载均衡或进程监控。
+- 代理层负责 HTTPS、访问限制、限流与请求日志。
 
-## 5. 备份与升级
+## 7. 账号、邀请与安全
 
-- **外部 PostgreSQL**：使用 `pg_dump`（或托管服务快照）备份；升级前先备份并执行 `npm run build` / 重启完成迁移。
-- **内置 PGlite**：停止应用后备份整个 `data/pglite` 目录即可（不要在运行中直接复制）。只有单实例可以访问该目录，不要放在网络文件系统上。
-- 本版本没有旧版数据迁移脚本。切换到外部 PostgreSQL 时请从空库开始（如需搬运，请使用应用的导出接口或自建导入脚本）。
+- 邮箱密码至少 10 个字符；可选 GitHub OAuth。
+- 首位注册用户自动成为平台管理员；请在生产首次启动后立即注册并保护好该账号。
+- 项目邀请使用一次性令牌链接（7 天有效、只保存哈希、只能使用一次）；邮箱只是显示标签，不会按邮箱自动授权。
+- 当前没有邮箱验证、找回密码或邮件发送服务。如果对公网开放注册，请通过代理层限制访问，或只启用 GitHub OAuth；不建议在无访问控制的情况下公开注册入口。
+- 平台管理员可以查看全局用户/项目元数据、归档/恢复项目、转移项目所有者并查看审计日志，请谨慎分配首位管理员账号。
+- `BETTER_AUTH_SECRET` 必须使用随机值且不能提交到仓库；`.env` / `.env.local` 已被 gitignore。
 
-## 6. 账号与邀请
+## 8. 备份与升级
 
-- Better Auth 本地邮箱密码（至少 10 个字符）+ 可选 GitHub OAuth。
-- 首位注册用户自动成为平台管理员。
-- 项目所有者添加成员时生成一次性邀请链接（7 天有效）。被邀请人登录/注册后打开 `/join?token=...` 接受；邮箱仅作为显示标签，不用于自动授权。
-- 当前没有邮箱验证、找回密码和邮件发送服务。如果对公网开放注册，请先在代理层限制访问控制，或只启用 GitHub OAuth。
+- **外部 PostgreSQL**：用 `pg_dump` / `pg_restore` 或托管服务快照备份；升级前先备份。
+- **内置 PGlite**：停止应用后备份整个 `PDCA_DATA_DIR`；恢复时同样先停服再替换目录。
+- 升级流程：备份 → 更新代码 → `npm ci` → `npm run build` → 重启；启动时自动执行新增迁移。
+- 应用没有内置数据导入工具；从 PGlite 切到外部 PostgreSQL 前请先规划数据迁移。
 
-## 7. 验证
+## 9. 验证
 
 ```bash
-npm run verify        # typecheck + 纯领域测试覆盖率 + build + guard
-npm run test:e2e      # Playwright，默认使用独立 PGlite 目录 data/e2e-pglite，无需外部数据库
+npm run verify      # typecheck + 纯领域测试覆盖率 + build + guard
+npm run test:e2e    # Playwright；默认使用独立 PGlite 目录 data/e2e-pglite，无需外部数据库
 ```
 
-E2E 默认使用本机 Chrome（CI 使用 Playwright Chromium）。如果本机没有 Chrome，请在 CI 环境运行或安装对应浏览器。
+E2E 默认使用本机 Chrome；CI 环境使用 Playwright Chromium。测试数据目录 `data/e2e-pglite` 与正式数据目录分离，每次 E2E 运行开始前会重置。
 
-## 8. 运行限制
+## 10. 已知识别与限制
 
-- 应用只支持单进程内共享一个连接池。**不要在多个实例之间共享 PGlite 数据目录**；需要水平扩展时使用外部 PostgreSQL。
-- 内置 PGlite 模式没有真正的数据库角色隔离；请把数据目录权限限制给运行应用的系统用户。
-- 业务隔离依赖应用层查询：新增接口必须调用带 `projectId` 的服务函数，并补充跨项目测试。
+- 应用是单进程单体；PGlite 数据目录不能被多个实例共享。
+- 没有数据库 RLS 或独立数据库角色；项目隔离依赖应用层服务函数中的 `projectId` 条件。新增接口必须遵守 [架构说明](ARCHITECTURE.md) 与 [数据库说明](DATABASE.md) 的约束。
+- 没有实时通知、邮件发送、找回密码、评论编辑/删除、任务删除接口。
+- 没有内置反向代理、进程守护或容器镜像，请由部署环境提供。

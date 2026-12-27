@@ -1,120 +1,124 @@
 # PDCA 工作台
 
-自托管、中文优先的 PDCA 目标与任务管理工具。
+自托管、中文优先的 PDCA 目标与任务管理工具：先把结果和对齐标准写清楚，再把工作拆成任务，用周期性检查推动下一步。
 
-**当前是 v2 实现。** 旧版 `事项 / 方案节点 / 执行记录 / 检查 / 改进项` 模型已整体删除；没有数据、接口或页面兼容层，请使用全新数据库。
+当前版本为 **v2**：`Project → Objective → CheckIn / WorkItem / Comment / Activity` 模型。旧版 `items / plan_nodes / logs / reviews / actions` 及旧数据不兼容，请使用全新数据库。
 
-## 领域模型
+## 功能
 
-- `Project`：协作与可见性边界，一个项目内可以有多个目标。
-- `Objective`：一个完整的 PDCA 循环，有成功标准、可选关键指标、负责人和检查节奏。
-- `WorkItem`：普通任务，可多级拆成子任务。
-- `CheckIn`：检查记录，包含实际结果、障碍、下一步、决策和当时进度快照。
-- `Comment`：人写的进展与讨论。
-- `Worklog`：挂在具体任务上的工时。
-- `Activity`：业务写入同一事务自动生成的只读系统事件。
-
-不设独立的 `Action` 表：检查中的“下一步”直接创建为带 `origin_check_in_id` 的 WorkItem。
+- **项目**：协作与可见性边界；支持私有项目、共享项目和成员角色。
+- **目标**：每个目标是一个完整 PDCA 循环，有成功标准、负责人、检查节奏和可选关键指标。
+- **任务**：可多级拆分的 WorkItem，支持状态、负责人、截止时间、排序、工时和独立任务。
+- **检查**：记录实际结果、障碍、下一步和决策；可完成并复盘、停止或重开目标；下一步可直接生成任务。
+- **时间线**：人写的评论与系统自动生成的只读 Activity 分开记录。
+- **视图**：今日、目标、目标详情、任务、周检查、平台管理。
+- **管理与导出**：项目所有者管理成员和邀请；当前项目可在「项目设置 → 数据」导出为 JSON。
+- **默认零配置数据库**：内置 PGlite，不需要安装 PostgreSQL；也支持连接外部 PostgreSQL。
 
 ## 技术栈
 
-- Node.js 22+，TypeScript strict，npm workspaces
-- 后端：Hono + Drizzle + PostgreSQL 协议 + Zod
-- 默认数据库：**PGlite**（应用内置，无需安装）；可选外部 PostgreSQL（设置 `DATABASE_URL`）
-- 身份：Better Auth 本地邮箱密码 + 可选 GitHub OAuth
-- 前端：React 18 + Vite + React Router + TanStack Query
-- 测试：Vitest + Playwright
+- Node.js 22+、TypeScript strict、npm workspaces
+- 后端：Hono、Drizzle、Zod
+- 数据库：默认 [PGlite](https://pglite.dev/) 嵌入模式；可选外部 PostgreSQL（`pg`）
+- 身份：Better Auth 邮箱密码 + 可选 GitHub OAuth
+- 前端：React 18、Vite、React Router、TanStack Query
+- 测试：Vitest（纯领域单测）+ Playwright（浏览器流程）
 
 ## 快速开始
-
-不需要安装 PostgreSQL，也不需要 Docker：
 
 ```bash
 npm install
 npm run dev
 ```
 
-打开 http://127.0.0.1:5173 ，进入「创建账号」注册。首位注册用户自动成为平台管理员。默认数据保存在 `data/pglite`，首次启动自动建表并执行迁移。
+打开 http://127.0.0.1:5173，点击「创建账号」注册。首位注册用户自动成为平台管理员，并自动获得一个私有项目「我的项目」。
 
-### 使用外部 PostgreSQL（可选）
-
-新建一个空数据库，然后设置单连接串：
-
-```bash
-# .env.local
-DATABASE_URL=postgresql://pdca:数据库密码@127.0.0.1:5432/pdca
-```
-
-启动时会自动迁移；需要手动执行时可运行 `npm run db:migrate`。应用只使用一个数据库账号，不再拆分业务/认证角色，也不使用 RLS。
-
-### 旧数据说明
-
-本版本没有 v1 数据兼容层。检测到旧版 `app.items` 表会拒绝启动；旧的本地演示库（无迁移记录）也会被识别并提示删除 `data/pglite` 后重启。
-
-## 数据与项目隔离
-
-- **一个数据库连接、一个应用账号**：登录、成员解析、业务查询共用同一个连接池。
-- **隔离由应用代码保证**：每个请求先校验登录与项目成员关系；所有业务查询都带 `projectId`；用 A 项目身份访问 B 项目数据统一按不存在处理。
-- **角色能力**：viewer 只读，editor 可写业务数据，owner 额外管理项目与成员；唯一矩阵在 `packages/shared/src/permissions.ts`。
-- **数据库约束保留**：外键、唯一约束、CHECK 约束仍负责数据完整性。
-- 没有数据库 RLS。新增查询必须经过带 `projectId` 的服务函数；以后如果做成对外多租户 SaaS，再评估加回数据库层隔离。
-- PGlite 同一时间只有一个连接，适合单机/小团队/演示；需要高并发、多实例或高可用时，把 `DATABASE_URL` 换成外部 PostgreSQL 即可，表结构与 SQL 不变。
-
-## 账号与邀请
-
-- 首位注册用户自动成为平台管理员并创建自己的私有项目。
-- 项目所有者添加成员时会生成**一次性邀请链接**（7 天有效，只保存令牌哈希）。成员登录或注册后打开 `/join?token=...` 接受邀请；邮箱仅用于显示，不再按邮箱自动授予项目权限。
-- 当前没有邮件验证和找回密码流程；若对公网开放注册，建议在代理层限制访问或只启用 GitHub OAuth。
+- 默认数据保存在 `data/pglite`，首次启动自动建表并迁移。
+- 不需要 `.env`；需要时复制 [.env.example](.env.example) 为 `.env` 或 `.env.local`。
+- 没有默认账号或密码。
 
 ## 环境变量
 
-见 [.env.example](.env.example)。可复制为仓库根目录的 `.env`（共享默认）或 `.env.local`（本机覆盖，优先）；进程环境变量优先级最高。常用的有：
+加载优先级：
 
-- `DATABASE_URL`：可选；不设置则使用内置 PGlite。
-- `PDCA_DATA_DIR`：可选；内置数据库目录，默认 `data/pglite`。
-- `BETTER_AUTH_SECRET`：生产环境必须设置（至少 32 字节随机串）。
-- `BETTER_AUTH_URL`、`EXTRA_TRUSTED_ORIGINS`、`HOST`、`PORT`、`TZ`。
-- `GITHUB_CLIENT_ID` / `GITHUB_CLIENT_SECRET`：可选 GitHub 登录。
+```text
+进程环境变量  >  .env.local  >  .env
+```
+
+`.env` 适合共享默认值，`.env.local` 适合本机覆盖；两者都不提交。生产环境建议直接由 Docker Compose、systemd 或托管平台注入环境变量。
+
+| 变量 | 说明 |
+|---|---|
+| `DATABASE_URL` | 可选。设置后连接外部 PostgreSQL；不设置则使用内置 PGlite |
+| `PDCA_DATA_DIR` | 可选。内置数据库数据目录，默认 `data/pglite` |
+| `BETTER_AUTH_SECRET` | 生产环境必须设置，至少 32 字节随机串 |
+| `BETTER_AUTH_URL` | 对外访问地址，如 `https://pdca.example.com` |
+| `EXTRA_TRUSTED_ORIGINS` | 可选，逗号分隔的额外可信来源 |
+| `HOST` / `PORT` | 可选，默认 `127.0.0.1` / `3000` |
+| `TZ` | 业务时区，默认 `Asia/Shanghai` |
+| `GITHUB_CLIENT_ID` / `GITHUB_CLIENT_SECRET` | 可选 GitHub OAuth |
+
+## 数据库
+
+默认使用 PGlite（同一个 Node 进程内的嵌入式 PostgreSQL），适合单人、小团队、演示和单机部署。PGlite 只有一个连接，应用在嵌入模式下会按请求排队执行；需要更高并发、多实例或高可用时改用外部 PostgreSQL。
+
+```dotenv
+# 仓库根目录 .env.local（或 .env）
+DATABASE_URL=postgresql://pdca:密码@127.0.0.1:5432/pdca
+```
+
+启动时自动迁移，也可手动执行 `npm run db:migrate`。只使用一个数据库账号；项目隔离在应用层完成，不使用数据库 RLS。两种模式共用同一份 schema、SQL 和迁移，详细说明见 [docs/DATABASE.md](docs/DATABASE.md)。
+
+旧版 `app.items` 表或没有迁移记录的旧本地演示库会被识别并拒绝；删除旧的 `data/pglite` 后用新目录启动即可。
+
+## 项目隔离与权限
+
+- 角色：`owner` 管理项目与成员；`editor` 可写目标、任务、检查、评论、工时；`viewer` 只读。唯一权限矩阵在 [packages/shared/src/permissions.ts](packages/shared/src/permissions.ts)。
+- 身份与数据访问：所有业务请求先确认登录，再解析当前项目及成员关系；所有业务查询都显式带 `projectId`，跨项目资源按不存在处理。
+- 前端通过 `X-Project-Id` 传递当前项目；多项目必须显式选择，单项目自动选中。切换项目时清理项目相关缓存。
+- 数据库仍用外键、唯一约束和 CHECK 约束保证数据完整性。
+
+详细设计见 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)。
+
+## 账号与邀请
+
+- 邮箱密码至少 10 个字符；可选 GitHub OAuth。
+- 项目所有者添加成员时生成一次性邀请链接（7 天有效，只保存令牌哈希）。成员登录/注册后打开 `/join?token=...` 接受邀请。
+- 邮箱只作为成员列表的显示标签，不用于自动授予项目权限；已加入成员调整角色不会生成新令牌。
+- 当前没有邮箱验证、找回密码和邮件发送服务。如果对公网开放注册，建议在代理层限制访问，或只启用 GitHub OAuth。
+
+## 验证
+
+```bash
+npm run typecheck       # 所有 workspace + e2e 类型检查
+npm run test:coverage   # 纯领域单测与覆盖率
+npm run build           # shared + server + web
+npm run guard           # 文件行数、迁移编号、重复率
+npm run verify          # typecheck + 单测覆盖率 + build + guard
+npm run test:e2e        # Playwright，默认使用独立 PGlite 目录 data/e2e-pglite
+```
+
+E2E 默认使用本机 Chrome；CI 使用 Playwright Chromium。
 
 ## 目录
 
 ```text
 apps/server/src/
-  modules/
-    identity/    Better Auth 本地账号 / 可选 GitHub OAuth
-    access/      Project、成员、角色、邀请、项目上下文
-    objectives/  Objective、CheckIn、指标
-    work/        WorkItem、层级、排序、Worklog
-    timeline/    Comment、Activity
-    insights/    Today、周检查、导出
-    platform/    平台管理员：项目/用户元数据、归档、转让、审计
-  infra/         DB 连接池、HTTP、错误、验证、Actor
-  db/            Drizzle schema 汇总、迁移
+  modules/       identity / access / objectives / work / timeline / insights / platform
+  infra/         数据库连接与事务、HTTP、错误、验证、Actor
+  db/            Drizzle schema 汇总、迁移执行器与 SQL 迁移
 apps/web/src/    React 前端（features / components / lib / api）
 packages/shared/ 跨端类型、权限矩阵、指标与时间工具
-e2e/             Playwright 用例（默认使用独立 PGlite 目录）
-docs/            部署说明与方案记录
+e2e/             Playwright 用例
+docs/            文档（入口见 docs/README.md）
+data/            默认运行时数据目录（gitignore）
 ```
 
-## 验证
+## 文档索引
 
-```bash
-npm run typecheck       # 所有 workspace + e2e 类型
-npm run test:coverage   # 纯领域测试 + 覆盖率
-npm run build           # shared + server + web
-npm run guard           # 文件行数、迁移编号、重复率
-npm run verify          # 以上四项
-npm run test:e2e        # Playwright；默认 PGlite（data/e2e-pglite），无需外部数据库
-```
-
-当前纯单测覆盖指标计算、权限矩阵、任务树组装和 Activity 汇总；完整接口与页面流程由 Playwright 和手工验证覆盖。
-
-## 角色
-
-| 角色 | 范围 |
-|---|---|
-| owner | 业务写操作 + 项目设置 / 成员管理 |
-| editor | 目标、任务、检查、评论、工时等业务写操作 |
-| viewer | 只读 |
-
-权限定义在 `packages/shared/src/permissions.ts`；实现与部署细节见 [docs/DEPLOY.md](docs/DEPLOY.md)。
+- [docs/README.md](docs/README.md)：文档入口
+- [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)：产品边界、领域模型、权限、API、前端结构
+- [docs/DATABASE.md](docs/DATABASE.md)：数据库方案、迁移、备份与隔离约定
+- [docs/DEPLOY.md](docs/DEPLOY.md)：本地运行、生产部署、反向代理、环境变量
+- [docs/design/prototype/index.html](docs/design/prototype/index.html)：视觉与页面原型
+- [docs/design/screenshots](docs/design/screenshots)：页面截图

@@ -1,0 +1,24 @@
+# 文档索引
+
+本项目是自托管、中文优先的 PDCA 目标与任务管理工具（v2）。项目入口见 [README](../README.md)。
+
+## 阅读顺序
+
+| 文档 | 内容 |
+|---|---|
+| [架构说明](ARCHITECTURE.md) | 产品边界、领域模型、模块划分、权限与隔离、API、前端页面 |
+| [数据库说明](DATABASE.md) | 默认 PGlite / 外部 PostgreSQL、运行模式、迁移、备份、项目隔离约定 |
+| [部署说明](DEPLOY.md) | 本地启动、生产构建、环境变量、反向代理、HTTPS、备份与限制 |
+| [.env.example](../.env.example) | 环境变量模板 |
+
+## 设计资料
+
+- [页面原型](design/prototype/index.html)：视觉与信息结构参考
+- [页面截图](design/screenshots/)：当前界面截图
+
+## 当前版本边界
+
+- v2 没有 v1 数据、接口或页面兼容层；旧 `items / plan_nodes / logs / reviews / actions` 模型已删除。
+- 默认数据库是内置 PGlite；外部 PostgreSQL 通过 `DATABASE_URL` 连接，两种模式共用同一套 schema 与业务代码。
+- 项目隔离与角色权限在应用层执行，不使用数据库 RLS 或多套数据库角色。
+- 当前没有邮件验证、找回密码、评论编辑/删除、任务删除接口；需要时按 [架构说明](ARCHITECTURE.md) 中的约定扩展。

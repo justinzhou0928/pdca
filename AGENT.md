@@ -1,6 +1,6 @@
 # PDCA v2 — Agent 工作约定
 
-本文件是仓库的唯一开发约定；产品阐述以代码和 `docs/redesign/architecture.md` 为准。旧的 v1 规格已删除。
+本文件是仓库的唯一开发约定；产品阐述以代码和 `docs/ARCHITECTURE.md` 为准。旧的 v1 规格已删除。
 
 ## 不做什么
 
@@ -56,5 +56,6 @@ npm run test:e2e
 - `apps/server/src/db/pg/migrations/0000_initial.sql` — v2 基线 schema
 - `apps/server/src/modules/objectives/checkin-service.ts` — 检查、关闭、复盘的原子用例
 - `apps/server/src/modules/work/service.ts` — WorkItem 树、检查后续任务、重排
-- `docs/redesign/architecture.md` — 架构决策与领域模型
-- `docs/redesign/database-options.md` — 数据库方案与简化决策记录
+- `docs/ARCHITECTURE.md` — 架构决策、领域模型、权限与 API
+- `docs/DATABASE.md` — 数据库模式、迁移与隔离约定
+- `docs/DEPLOY.md` — 本地运行与生产部署
