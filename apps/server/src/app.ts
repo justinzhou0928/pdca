@@ -15,6 +15,7 @@ import { workRoutes } from "./modules/work/routes.js";
 import { insightsRoutes } from "./modules/insights/routes.js";
 import { exportAll } from "./modules/insights/export-service.js";
 import { platformRoutes } from "./modules/platform/routes.js";
+import { calendarRoutes, reminderRoutes } from "./modules/calendar/routes.js";
 
 export interface AppDeps {
   pool: PgPool;
@@ -89,6 +90,8 @@ export function createApp(deps: AppDeps): Hono<AppEnv> {
   api.route("/objectives", objectiveRoutes());
   api.route("/work-items", workRoutes());
   api.route("/dashboard", insightsRoutes());
+  api.route("/calendar", calendarRoutes());
+  api.route("/reminders", reminderRoutes());
 
   api.get("/export", async (c) => {
     const detail = await getProject(deps.pool, c.var.user, c.var.pdca.ctx.projectId);

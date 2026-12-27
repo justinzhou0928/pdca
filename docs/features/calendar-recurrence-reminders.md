@@ -1,9 +1,11 @@
 # 日历、定期任务与提醒 — 需求整理与方案调研
 
-> 状态：第一阶段方案已确认（提醒仅界面内显示），尚未实现。日期：2026-12-27。
+> 状态：第一阶段已实现（2026-12-27）；提醒仅界面内显示。实现范围见第 9 节。
 >
 > 效果图：[今日页日历](../design/prototype/calendar-today.html)（[截图](../design/screenshots/calendar-today-mockup.png)）、
 > [新建定期任务](../design/prototype/recurring-task-dialog.html)（[截图](../design/screenshots/recurring-task-dialog-mockup.png)）。
+>
+> 实现截图：[今日页](../design/screenshots/calendar-today-live.png)、[新建任务弹窗](../design/screenshots/new-task-dialog-live.png)。
 
 ## 1. 用户想解决什么
 
@@ -234,12 +236,32 @@ Outlook Calendar 的组合方式与我们要做的方向一致：
 | 提醒渠道 | **已确认：第一阶段仅界面内显示**；外部渠道（邮件 / Web Push / ICS）后续再做 | 现在同时做邮件 / Web Push / ICS / 暂不做外部渠道 |
 | 定期任务节奏 | 每天/每周/每月/每年 + 自定义间隔、结束日期/次数 | 仅预设，或还要“每 N 个工作日”等复杂规则 |
 | 截止时间类型 | 支持全天和具体时刻 | 只支持全天（当前 dueAt 为当天结束） |
-| 单次 vs 系列编辑 | P0 先支持系列编辑 + 单次完成/跳过；P1 支持单次改期 | P0 就要“仅此次/整个系列”完整对话框 |
+| 单次 vs 系列编辑 | 第一阶段先支持单次实例编辑（弹窗明确提示只影响当前一次）；系列整体编辑、暂停、跳过后续再做 | 第一阶段就要“仅此次/整个系列”完整对话框 |
 | 日历默认范围 | **一屏方案**：今日页默认月视图，右侧选中日详情；原位切换周/日程；默认“我的”，不增加独立日历页面 | 默认全部项目成员；单独“日历”页面（不推荐） |
 | 甘特图 | 暂缓，先做日历+提醒 | 现在就做（需扩开始时间/工期/依赖模型） |
 | 重复任务层级 | 独立任务或目标下的一级任务 | 允许作为子任务 |
 
-## 9. 参考链接
+## 9. 第一阶段实现说明（2026-12-27 已完成）
+
+### 已实现
+
+- **今日页一屏布局**：`/today` 为“月历主视图 + 右侧当天安排栏”。右侧栏内部滚动；桌面端页面不纵向滚动，在 1600×1000、1440×900、1366×768 验证。窗口宽度 ≤980px 时退化为上下堆叠并允许页面滚动。
+- **日历**：使用 `@fullcalendar/react` 7.2.0（MIT 标准版）的 `dayGridMonth` / `timeGridWeek` / `listMonth` 视图，配合 `skeleton.css` 与项目自定义样式。默认月视图、周一为一周开始、默认“我负责的”，可切“项目全部”。月历格子最多展示 2 条（窗口高度 <820px 时 1 条），其余折叠为“+N 更多”；点击日期、更多或事件会联动右侧详情与编辑。
+- **事件**：普通任务、定期任务实例、目标下一次检查、已完成任务和逾期任务。右侧“全部”会把逾期事项置顶；“待提醒”只筛出有到期提醒的事项。目标检查在当前阶段只作为日历事件，不单独生成提醒。
+- **定期任务**：新增 `app.recurring_task_series`，`work_items` 增加 `recurrence_series_id / occurrence_at / all_day / reminder_offsets_minutes`。使用 `rrule` 2.8.1（BSD-3-Clause）生成实例；支持每天、每周（多选星期）、每月（1–31 日或最后一天）、每年；间隔 1–99；结束条件为永不、指定日期或次数。创建时生成约 90 天内的实例（可回溯 30 天），之后在日历查询时按需补齐；`(recurrence_series_id, occurrence_at)` 唯一约束防止重复生成。每个实例都是普通 `WorkItem`，可以独立完成、取消、改期和写工时。
+- **任务弹窗**：统一为“新建任务 / 编辑任务”。新建入口合并了“新建定期任务”和“新建任务”，弹窗内包含“重复”“提醒”区块；可选择所属目标或独立任务；截止时间支持“全天”（当天 23:59）或具体时刻。编辑定期实例只修改当前这一次，弹窗会明确提示。暂不支持把已有普通任务改成定期任务。
+- **界面内提醒**：新增 `app.reminders`，任务或定期实例可设置多个提前量（预设 0 / 15 / 60 分钟、1 天、3 天，范围 0–43200 分钟，最多 10 个）。接收人为负责人，未分配时回退到创建人。任务完成或取消后，对应提醒会被清除；任务改期时按新的截止时间重建。顶部铃铛（60 秒轮询）显示到期未读数量并跳转今日页；右侧“当天安排”支持“稍后”（10 分钟）、“知道了”和“全部已读”。第一阶段不发送邮件、短信或系统推送。
+- **接口**：`GET /api/calendar?from&to&scope`（区间最长 93 天）、`GET /api/work-items/:id`、`GET /api/reminders`、`POST /api/reminders/:id/read`、`POST /api/reminders/:id/snooze`、`POST /api/reminders/read-all`。所有接口继续在应用层按项目与角色权限校验，不使用 RLS 或第二套数据库角色。
+- **迁移**：`apps/server/src/db/pg/migrations/0001_calendar_recurrence_reminders.sql`。已有任务默认 `all_day=true`、无提醒；生成实例的 `due_at = occurrence_at`。定期任务暂不支持作为子任务。
+- **测试**：新增浏览器用例 `e2e/calendar.spec.ts`（统一弹窗创建定期任务、跨周实例、提醒到期、稍后/知道了/全部已读、一屏校验）；原有 4 条 E2E 保持通过。临时 API 验证覆盖定期生成、月底规则、提醒生命周期、跨项目隔离与 viewer 权限。
+
+### 与规划的差异（有意延后）
+
+- 定期系列的“系列编辑 / 暂停 / 跳过某一次”未做，当前只支持单次实例编辑。
+- 未做拖拽改期、点击空白日期新建时自动带入日期、目标检查提醒、默认提醒偏好和移动端专项优化。
+- 甘特图仍暂缓，等待开始时间、工期和依赖等数据基础。
+
+## 10. 参考链接
 
 - [FullCalendar React 文档](https://fullcalendar.io/docs/react) / [RRule 插件](https://fullcalendar.io/docs/rrule-plugin)
 - [Schedule-X GitHub](https://github.com/schedule-x/schedule-x) / [重复事件插件](https://schedule-x.dev/docs/calendar/plugins/recurrence)

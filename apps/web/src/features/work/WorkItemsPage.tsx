@@ -1,13 +1,14 @@
 import { useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import type { WorkItemStatus } from "@pdca/shared";
+import type { WorkItem, WorkItemStatus } from "@pdca/shared";
 import { ApiError, objectivesApi, workItemsApi } from "../../api/client";
-import { invalidateObjectiveViews } from "../../lib/cache";
+import { invalidateCalendarViews, invalidateObjectiveViews } from "../../lib/cache";
 import { formatDate, WORK_STATUS } from "../../lib/format";
 import { useProject } from "../../lib/project";
 import { useToast } from "../../lib/toast";
 import { Avatar, ErrorPanel, Icon, Loading, WorkStatusSelect } from "../../lib/ui";
+import { WorkItemDialog } from "./WorkItemDialog";
 
 type Filter = "all" | WorkItemStatus;
 
@@ -26,6 +27,8 @@ export function WorkItemsPage() {
   const toast = useToast();
   const [filter, setFilter] = useState<Filter>("all");
   const [keyword, setKeyword] = useState("");
+  const [creating, setCreating] = useState(false);
+  const [editing, setEditing] = useState<WorkItem | null>(null);
 
   const itemsQuery = useQuery({
     queryKey: ["work-items", projectId],
@@ -42,7 +45,7 @@ export function WorkItemsPage() {
     mutationFn: ({ id, status }: { id: number; status: WorkItemStatus }) => workItemsApi.update(id, { status }),
     onSuccess: (item) => {
       if (projectId) {
-        void queryClient.invalidateQueries({ queryKey: ["work-items", projectId] });
+        invalidateCalendarViews(queryClient, projectId);
         if (item.objectiveId) invalidateObjectiveViews(queryClient, projectId, item.objectiveId);
       }
     },
@@ -85,7 +88,9 @@ export function WorkItemsPage() {
           <p className="page-subtitle">任务可以在目标下拆成子任务，也可以独立存在。状态、负责人和截止日期都在这里。</p>
         </div>
         <div className="heading-actions">
-          <Link className="btn" to="/objectives"><Icon name="target" /> 去目标里添加任务</Link>
+          <button className="btn btn--primary" type="button" onClick={() => setCreating(true)}>
+            <Icon name="plus" /> 新建任务
+          </button>
         </div>
       </div>
 
@@ -124,13 +129,20 @@ export function WorkItemsPage() {
                 return (
                   <tr key={item.id}>
                     <td>
-                      {objective ? (
-                        <Link className="cell-main" to={`/objectives/${objective.id}`}>{item.parentId ? <span className="faint">└ </span> : null}{item.title}</Link>
-                      ) : (
-                        <span className="cell-main">{item.title}</span>
-                      )}
+                      <button
+                        type="button"
+                        className="cell-main work-title-button"
+                        title="编辑任务"
+                        onClick={() => setEditing(item)}
+                      >
+                        {item.parentId ? <span className="faint">└ </span> : null}
+                        {item.title}
+                      </button>
                       <span className="cell-sub">
-                        {item.originCheckInId ? "来自检查 · " : ""}{item.status === "cancelled" ? "已取消" : WORK_STATUS[item.status].label}
+                        {item.originCheckInId ? "来自检查 · " : ""}
+                        {item.recurrenceSeriesId ? "定期 · " : ""}
+                        {item.reminderOffsetsMinutes.length > 0 ? "有提醒 · " : ""}
+                        {item.status === "cancelled" ? "已取消" : WORK_STATUS[item.status].label}
                       </span>
                     </td>
                     <td>{objective ? <Link to={`/objectives/${objective.id}`}>{objective.title}</Link> : <span className="faint">独立任务</span>}</td>
@@ -150,6 +162,10 @@ export function WorkItemsPage() {
           </table>
         )}
       </section>
+      {creating && <WorkItemDialog objectiveId={null} onClose={() => setCreating(false)} />}
+      {editing && (
+        <WorkItemDialog objectiveId={editing.objectiveId} existing={editing} onClose={() => setEditing(null)} />
+      )}
     </div>
   );
 }

@@ -21,6 +21,7 @@ import { listCheckIns, submitCheckIn } from "./checkin-service.js";
 import { createWorkItemSchema } from "../work/schemas.js";
 import { createWorkItemForObjective, getObjectiveWorkTree } from "../work/service.js";
 import { addComment, listObjectiveActivity } from "../timeline/service.js";
+import { createRecurringTask } from "../calendar/recurrence-service.js";
 
 export function objectiveRoutes(): Hono<AppEnv> {
   const router = new Hono<AppEnv>();
@@ -76,14 +77,13 @@ export function objectiveRoutes(): Hono<AppEnv> {
     zValidator("json", createWorkItemSchema, zodHook),
     async (c) => {
       requireCapability(c.var.pdca.ctx.role, "work_item:create");
+      const input = c.req.valid("json");
+      const objectiveId = parseId(c.req.param("id"));
       return c.json(
         await runIn(c, (db, ctx) =>
-          createWorkItemForObjective(
-            db,
-            ctx,
-            parseId(c.req.param("id")),
-            c.req.valid("json"),
-          ),
+          input.recurrence
+            ? createRecurringTask(db, ctx, { ...input, objectiveId })
+            : createWorkItemForObjective(db, ctx, objectiveId, input),
         ),
         201,
       );

@@ -5,3 +5,4 @@ export * from "../modules/objectives/schema.js";
 export * from "../modules/work/schema.js";
 export * from "../modules/timeline/schema.js";
 export * from "../modules/platform/schema.js";
+export * from "../modules/calendar/schema.js";

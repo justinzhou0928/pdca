@@ -1,5 +1,7 @@
 /** Cross-runtime contracts for PDCA v2. Domain ids are database-generated numbers except projects. */
 
+import type { RecurrenceInput } from "./calendar.js";
+
 export type ProjectRole = "owner" | "editor" | "viewer";
 export type ProjectVisibility = "private" | "shared";
 
@@ -122,6 +124,10 @@ export interface WorkItem {
   ownerId: string | null;
   owner: Actor | null;
   dueAt: number | null;
+  allDay: boolean;
+  reminderOffsetsMinutes: number[];
+  recurrenceSeriesId: string | null;
+  occurrenceAt: number | null;
   position: number;
   originCheckInId: number | null;
   completedAt: number | null;
@@ -275,6 +281,9 @@ export interface CreateWorkItemInput {
   parentId?: number | null;
   ownerId?: string | null;
   dueAt?: number | null;
+  allDay?: boolean;
+  reminderOffsetsMinutes?: number[];
+  recurrence?: RecurrenceInput | null;
   status?: WorkItemStatus;
 }
 
@@ -284,6 +293,8 @@ export interface UpdateWorkItemInput {
   status?: WorkItemStatus;
   ownerId?: string | null;
   dueAt?: number | null;
+  allDay?: boolean;
+  reminderOffsetsMinutes?: number[];
 }
 
 export interface ReorderWorkItemsInput {

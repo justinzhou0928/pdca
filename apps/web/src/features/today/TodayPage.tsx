@@ -1,163 +1,228 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { useQuery } from "@tanstack/react-query";
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import dayjs from "dayjs";
-import type { ObjectiveSummary } from "@pdca/shared";
-import { dashboardApi, objectivesApi } from "../../api/client";
-import { formatDate, formatShortDate, WORK_STATUS } from "../../lib/format";
+import type { CalendarEvent, CalendarScope, ObjectiveSummary, WorkItem } from "@pdca/shared";
+import { ApiError, calendarApi, objectivesApi, remindersApi, workItemsApi } from "../../api/client";
 import { useProject } from "../../lib/project";
-import { Avatar, ErrorPanel, Icon, Loading, StatusPill } from "../../lib/ui";
+import { useToast } from "../../lib/toast";
+import { ErrorPanel, Icon } from "../../lib/ui";
+import { DayRail } from "../calendar/DayRail";
+import { CalendarView, localDateKey, type CalendarRange, type CalendarViewMode } from "../calendar/CalendarView";
 import { CheckInDrawer } from "../objectives/CheckInDrawer";
+import { WorkItemDialog } from "../work/WorkItemDialog";
+
+interface ReminderAction {
+  kind: "read" | "snooze" | "readAll";
+  ids?: number[];
+}
+
+function isActiveObjective(objective: ObjectiveSummary): boolean {
+  return ["on_track", "caution", "off_track"].includes(objective.status);
+}
 
 export function TodayPage() {
   const { currentProject, can } = useProject();
   const projectId = currentProject?.id;
+  const queryClient = useQueryClient();
+  const toast = useToast();
   const navigate = useNavigate();
+  const today = useMemo(() => dayjs().format("YYYY-MM-DD"), []);
+  const [view, setView] = useState<CalendarViewMode>("month");
+  const [scope, setScope] = useState<CalendarScope>("mine");
+  const [selectedDate, setSelectedDate] = useState(today);
+  const [range, setRange] = useState<CalendarRange | null>(null);
   const [checking, setChecking] = useState<ObjectiveSummary | null>(null);
+  const [creating, setCreating] = useState(false);
+  const [editing, setEditing] = useState<WorkItem | null>(null);
 
-  const todayQuery = useQuery({
-    queryKey: ["dashboard", "today", projectId],
-    queryFn: dashboardApi.today,
-    enabled: Boolean(projectId),
-  });
   const objectivesQuery = useQuery({
     queryKey: ["objectives", projectId],
     queryFn: () => objectivesApi.list(),
     enabled: Boolean(projectId),
   });
+  const remindersQuery = useQuery({
+    queryKey: ["reminders", projectId],
+    queryFn: remindersApi.listDue,
+    enabled: Boolean(projectId),
+    refetchInterval: 60_000,
+  });
+  const calendarQuery = useQuery({
+    queryKey: ["calendar", projectId, range?.from, range?.to, scope],
+    queryFn: () => calendarApi.range(range!.from, range!.to, scope),
+    enabled: Boolean(projectId && range),
+    placeholderData: keepPreviousData,
+  });
 
-  if (todayQuery.isPending) return <Loading />;
-  if (todayQuery.isError) {
-    return <ErrorPanel message={`今日视图加载失败：${todayQuery.error.message}`} onRetry={() => void todayQuery.refetch()} />;
+  const reminderMutation = useMutation({
+    mutationFn: async (action: ReminderAction) => {
+      if (action.kind === "readAll") {
+        await remindersApi.readAll();
+        return;
+      }
+      const ids = action.ids ?? [];
+      if (action.kind === "read") await Promise.all(ids.map((id) => remindersApi.read(id)));
+      else await Promise.all(ids.map((id) => remindersApi.snooze(id, 10)));
+    },
+    onSuccess: (_data, action) => {
+      if (projectId) {
+        void queryClient.invalidateQueries({ queryKey: ["reminders", projectId] });
+        void queryClient.invalidateQueries({ queryKey: ["calendar", projectId] });
+      }
+      const message =
+        action.kind === "snooze"
+          ? "10 分钟后再提醒你"
+          : action.kind === "read"
+            ? "已标记为知道了"
+            : "到期提醒已全部标为已读";
+      toast.showToast(message);
+    },
+    onError: (error) =>
+      toast.showToast(error instanceof ApiError ? error.message : "处理提醒失败，请重试"),
+  });
+
+  function handleRange(next: CalendarRange): void {
+    setRange((previous) =>
+      previous && previous.from === next.from && previous.to === next.to ? previous : next,
+    );
+    setSelectedDate((current) => {
+      const currentMs = dayjs(current).valueOf();
+      if (currentMs >= next.from && currentMs <= next.to) return current;
+      const todayMs = dayjs().startOf("day").valueOf();
+      if (todayMs >= next.from && todayMs <= next.to) return today;
+      return localDateKey(next.from);
+    });
   }
 
-  const data = todayQuery.data;
-  const objectiveTitles = new Map((objectivesQuery.data ?? []).map((item) => [item.id, item.title]));
-  const doingCount = data.workItems.filter((item) => item.status === "doing").length;
-  const date = dayjs().format("M月D日 dddd");
+  async function openEvent(event: CalendarEvent): Promise<void> {
+    if (event.kind === "checkin") {
+      const objective = objectives.find((item) => item.id === event.id);
+      if (!objective) {
+        navigate(`/objectives/${event.id}`);
+        return;
+      }
+      if (can("objective:checkin") && isActiveObjective(objective)) setChecking(objective);
+      else navigate(`/objectives/${objective.id}`);
+      return;
+    }
+    try {
+      setEditing(await workItemsApi.get(event.id));
+    } catch (error) {
+      toast.showToast(error instanceof ApiError ? error.message : "任务加载失败，请重试");
+    }
+  }
+
+  const calendarData = calendarQuery.data;
+  const events = useMemo(() => calendarData?.events ?? [], [calendarData]);
+  const overdue = calendarData?.overdue ?? [];
+  const objectives = objectivesQuery.data ?? [];
+  const dueCount = remindersQuery.data?.dueCount ?? 0;
+  const dueReminderIds = useMemo(
+    () => new Set((remindersQuery.data?.items ?? []).map((reminder) => reminder.id)),
+    [remindersQuery.data],
+  );
+  const dayEvents = useMemo(
+    () => events.filter((event) => dayjs(event.at).format("YYYY-MM-DD") === selectedDate),
+    [events, selectedDate],
+  );
+
+  if (calendarQuery.isError && !calendarData) {
+    return (
+      <ErrorPanel
+        message={`日历加载失败：${calendarQuery.error.message}`}
+        onRetry={() => void calendarQuery.refetch()}
+      />
+    );
+  }
+
+  const monthKey = range ? dayjs(range.from + 7 * 86_400_000).format("YYYY-MM") : dayjs().format("YYYY-MM");
+  const periodLabel = view === "week" ? "本周" : "本月";
+  const periodCount =
+    view === "week"
+      ? events.length
+      : events.filter((event) => dayjs(event.at).format("YYYY-MM") === monthKey).length;
+  const checkinCount = events.filter((event) => event.kind === "checkin").length;
+  const scopeCount = events.filter((event) => event.kind !== "checkin").length;
+  const loading = calendarQuery.isFetching && Boolean(calendarData);
 
   return (
-    <div className="page">
-      <div className="page-heading">
+    <div className="page today-page">
+      <div className="page-heading today-page__heading">
         <div>
-          <div className="eyebrow today-date">今日 · {date}</div>
+          <div className="eyebrow today-date">今日 · {dayjs().format("M月D日 dddd")}</div>
           <h1>今天，把重要的事往前推一步</h1>
-          <p className="page-subtitle">
-            {data.workItems.length} 项任务待推进，{data.checkIns.length} 个目标等你检查。先从最需要判断的那一个开始。
-          </p>
+          <div className="today-subline">
+            <p className="page-subtitle">
+              {periodLabel} {periodCount} 项安排。点击日历中的日期，右侧直接查看当天全部任务、检查与提醒。
+            </p>
+            <div className="today-summary" aria-label="当前视图概览">
+              <span className="today-summary__chip">
+                <i className="cal-dot cal-dot--task" />
+                {periodLabel} {periodCount} 项
+              </span>
+              <span className="today-summary__chip">
+                <i className="cal-dot cal-dot--checkin" />
+                待检查 {checkinCount}
+              </span>
+              <span className="today-summary__chip">
+                <i className="cal-dot cal-dot--overdue" />
+                已逾期 {overdue.length}
+              </span>
+              <span className="today-summary__chip">
+                <Icon name="bell" />
+                提醒 {dueCount}
+              </span>
+            </div>
+          </div>
         </div>
         <div className="heading-actions">
-          <Link className="btn btn--primary" to="/objectives"><Icon name="plus" /> 新建目标</Link>
+          <Link className="btn" to="/objectives">
+            <Icon name="target" /> 新建目标
+          </Link>
+          <button className="btn btn--primary" type="button" onClick={() => setCreating(true)}>
+            <Icon name="plus" /> 新建任务
+          </button>
         </div>
       </div>
 
-      <div className="stat-row">
-        <div className="card stat-card">
-          <span className="stat-card__icon tone-indigo"><Icon name="activity" /></span>
-          <div className="stat-card__copy"><span>今天要推进</span><strong>{data.workItems.length}<small>项任务</small></strong></div>
-        </div>
-        <div className="card stat-card">
-          <span className="stat-card__icon tone-green"><Icon name="tasks" /></span>
-          <div className="stat-card__copy"><span>其中进行中</span><strong>{doingCount}<small>项任务</small></strong></div>
-        </div>
-        <div className="card stat-card">
-          <span className="stat-card__icon tone-amber"><Icon name="clock" /></span>
-          <div className="stat-card__copy"><span>等你检查</span><strong>{data.checkIns.length}<small>个目标</small></strong></div>
-        </div>
+      <div className="today-cockpit">
+        <CalendarView
+          events={events}
+          view={view}
+          selectedDate={selectedDate}
+          scope={scope}
+          onScopeChange={setScope}
+          onViewChange={setView}
+          onSelectDate={setSelectedDate}
+          onEventClick={(event) => void openEvent(event)}
+          onRangeChange={handleRange}
+          rangeLabel={`${periodLabel} ${periodCount} 项安排`}
+          scopeCount={scopeCount}
+          overdueCount={overdue.length}
+          loading={loading}
+        />
+        <DayRail
+          selectedDate={selectedDate}
+          today={today}
+          dayEvents={dayEvents}
+          overdue={overdue}
+          objectives={objectives}
+          dueReminderIds={dueReminderIds}
+          dueCount={dueCount}
+          canCheckIn={can("objective:checkin")}
+          busy={reminderMutation.isPending}
+          onCheckIn={setChecking}
+          onOpenEvent={(event) => void openEvent(event)}
+          onRead={(ids) => reminderMutation.mutate({ kind: "read", ids })}
+          onSnooze={(ids) => reminderMutation.mutate({ kind: "snooze", ids })}
+          onReadAll={() => reminderMutation.mutate({ kind: "readAll" })}
+        />
       </div>
 
-      <div className="today-grid">
-          <section className="card review-card today-tasks">
-            <div className="card-heading">
-              <div><h2>今天要推进</h2><p>进行中的任务，以及临近截止的待办。</p></div>
-              <Link className="side-link" style={{ marginTop: 4 }} to="/tasks">查看全部任务 <Icon name="arrow-right" /></Link>
-            </div>
-            {data.workItems.length === 0 ? (
-              <div className="empty-panel"><strong>今天没有要推进的任务</strong>可以添加一个任务，或者先创建一个目标。</div>
-            ) : (
-              <div className="today-list">
-                {data.workItems.map((item) => {
-                  const objectiveTitle = item.objectiveId ? objectiveTitles.get(item.objectiveId) : null;
-                  const status = WORK_STATUS[item.status];
-                  return (
-                    <div
-                      className="today-row"
-                      key={item.id}
-                      role="button"
-                      tabIndex={item.objectiveId ? 0 : -1}
-                      onClick={() => item.objectiveId && navigate(`/objectives/${item.objectiveId}`)}
-                    >
-                      <span className={`task-check task-check--${item.status === "doing" ? "doing" : item.status === "done" ? "done" : "todo"}`}>
-                        {item.status === "doing" && <span style={{ width: 5, height: 5, borderRadius: "50%", background: "currentColor" }} />}
-                        {item.status === "done" && <Icon name="check" />}
-                      </span>
-                      <div className="today-row__main">
-                        <strong>{item.title}</strong>
-                        <small>
-                          {objectiveTitle ? <><Icon name="target" /> {objectiveTitle}</> : <><Icon name="tasks" /> 独立任务</>}
-                        </small>
-                      </div>
-                      <span className={`task-status-select task-status-select--${item.status}`} style={{ cursor: "default" }}>{status.label}</span>
-                      <span className="today-tag">{item.dueAt ? formatShortDate(item.dueAt) : "—"}</span>
-                      <Avatar actor={item.owner} size="sm" />
-                    </div>
-                  );
-                })}
-              </div>
-            )}
-          </section>
-
-          <section className="card review-card today-checks">
-            <div className="card-heading">
-              <div><h2>等你检查</h2><p>检查到期时，在这里提醒你。</p></div>
-              <Link className="side-link" style={{ marginTop: 4 }} to="/weekly">查看周检查 <Icon name="arrow-right" /></Link>
-            </div>
-            {data.checkIns.length === 0 ? (
-              <div className="empty-panel"><strong>暂时没有待检查的目标</strong>下一次检查到期时，这里会出现。</div>
-            ) : (
-              <div className="review-list">
-                {data.checkIns.map((objective) => (
-                  <div className="review-row" key={objective.id}>
-                    <div className="review-row__main">
-                      <div className="review-row__title">
-                        <StatusPill status={objective.status} />
-                        <Link to={`/objectives/${objective.id}`}><h3>{objective.title}</h3></Link>
-                      </div>
-                      <p className="review-row__desc">
-                        {objective.latestCheck?.result ?? objective.successCriteria}
-                      </p>
-                    </div>
-                    <div className="review-row__action">
-                      <span className="review-due is-now">{formatDate(objective.nextCheckAt)} 检查</span>
-                      {can("objective:checkin") && (
-                        <button className="btn btn--primary btn--small" type="button" onClick={() => setChecking(objective)}>
-                          写检查
-                        </button>
-                      )}
-                    </div>
-                  </div>
-                ))}
-              </div>
-            )}
-          </section>
-
-        <aside className="side-stack today-aside">
-          <section className="card tip-card">
-            <h3>把今天过成一个小闭环</h3>
-            <p>推进一项任务，写一条进展，到了检查日就对照成功标准。不需要每天都写很多，只要每一步都有依据。</p>
-          </section>
-          <section className="card side-card">
-            <div className="side-card__head"><h3>本周聚焦</h3></div>
-            {objectivesQuery.data?.filter((item) => ["on_track", "caution", "off_track"].includes(item.status)).slice(0, 3).map((objective) => (
-              <Link key={objective.id} to={`/objectives/${objective.id}`} className="side-link" style={{ display: "flex", marginTop: 10 }}>
-                <span style={{ flex: 1, color: "var(--muted)", fontWeight: 500 }}>{objective.title}</span>
-                <Icon name="arrow-right" />
-              </Link>
-            ))}
-          </section>
-        </aside>
-      </div>
-
+      {creating && <WorkItemDialog objectiveId={null} onClose={() => setCreating(false)} />}
+      {editing && (
+        <WorkItemDialog objectiveId={editing.objectiveId} existing={editing} onClose={() => setEditing(null)} />
+      )}
       {checking && <CheckInDrawer objective={checking} onClose={() => setChecking(null)} />}
     </div>
   );

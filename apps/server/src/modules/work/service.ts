@@ -13,6 +13,10 @@ import { actorOf, loadActors } from "../../infra/actors.js";
 import { badRequest, invalidTransition, notFound } from "../../infra/errors.js";
 import { objectives } from "../objectives/schema.js";
 import { writeActivity } from "../timeline/write.js";
+import {
+  normalizeReminderOffsets,
+  replaceRemindersForWorkItem,
+} from "../calendar/reminder-service.js";
 import { workItems } from "./schema.js";
 import { buildWorkItemTree, toWorkItem, type WorkItemRow } from "./dto.js";
 
@@ -171,6 +175,8 @@ export async function createWorkItemForObjective(
         status,
         ownerId: input.ownerId ?? ctx.userId,
         dueAt: input.dueAt != null ? new Date(input.dueAt) : null,
+        allDay: input.allDay ?? true,
+        reminderOffsetsMinutes: normalizeReminderOffsets(input.reminderOffsetsMinutes),
         position,
         originCheckInId: options.originCheckInId ?? null,
         completedAt: status === "done" ? now : null,
@@ -192,6 +198,7 @@ export async function createWorkItemForObjective(
     data: { title: row.title, parentId, originCheckInId: options.originCheckInId ?? null },
     now,
   });
+  await replaceRemindersForWorkItem(db, ctx.projectId, row, now);
   const actors = await loadActors(db, [row.ownerId]);
   return toWorkItem(row, actorOf(actors, row.ownerId));
 }
@@ -218,6 +225,8 @@ export async function createStandaloneWorkItem(
         status,
         ownerId: input.ownerId ?? ctx.userId,
         dueAt: input.dueAt != null ? new Date(input.dueAt) : null,
+        allDay: input.allDay ?? true,
+        reminderOffsetsMinutes: normalizeReminderOffsets(input.reminderOffsetsMinutes),
         position: 1,
         completedAt: status === "done" ? now : null,
         createdBy: ctx.userId,
@@ -235,6 +244,7 @@ export async function createStandaloneWorkItem(
     data: { title: row.title, objectiveId: null },
     now,
   });
+  await replaceRemindersForWorkItem(db, ctx.projectId, row, now);
   const actors = await loadActors(db, [row.ownerId]);
   return toWorkItem(row, actorOf(actors, row.ownerId));
 }
@@ -277,6 +287,10 @@ export async function updateWorkItem(
   if (input.description !== undefined) patch.description = input.description?.trim() || null;
   if (input.ownerId !== undefined) patch.ownerId = input.ownerId;
   if (input.dueAt !== undefined) patch.dueAt = input.dueAt === null ? null : new Date(input.dueAt);
+  if (input.allDay !== undefined) patch.allDay = input.allDay;
+  if (input.reminderOffsetsMinutes !== undefined) {
+    patch.reminderOffsetsMinutes = normalizeReminderOffsets(input.reminderOffsetsMinutes);
+  }
   if (input.status !== undefined) {
     patch.status = input.status;
     if (input.status === "done" && current.status !== "done") patch.completedAt = now;
@@ -311,6 +325,15 @@ export async function updateWorkItem(
       data: { title: updated.title, fields: Object.keys(input) },
       now,
     });
+  }
+  if (
+    input.status !== undefined ||
+    input.dueAt !== undefined ||
+    input.ownerId !== undefined ||
+    input.reminderOffsetsMinutes !== undefined ||
+    input.allDay !== undefined
+  ) {
+    await replaceRemindersForWorkItem(db, ctx.projectId, updated, now);
   }
   return getWorkItemById(db, ctx.projectId, updated.id);
 }

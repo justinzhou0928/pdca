@@ -705,6 +705,8 @@ button.nav-item { font: inherit; }
 .invite-form__email { flex: 1; margin-bottom: 0; min-width: 0; }
 .invite-form__role { flex: 0 0 95px; margin-bottom: 0; }
 .task-title-button:disabled { color: inherit; cursor: default; }
+.work-title-button { display: block; max-width: 100%; padding: 0; border: 0; background: transparent; font: inherit; text-align: left; cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.work-title-button:hover { color: var(--primary-ink); }
 .task-check:disabled, .task-status-select:disabled { cursor: default; }
 .task-check:disabled { opacity: .55; }
 .review-note__top a:hover strong { color: var(--primary-ink); }

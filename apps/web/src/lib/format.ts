@@ -69,3 +69,22 @@ export function morningFromDateInput(value: string): number | null {
   const date = dayjs(`${value}T09:00:00`);
   return date.isValid() ? date.valueOf() : null;
 }
+
+/** Calendar due date + optional time → timestamp. All-day deadlines land on 23:59 local. */
+export function dueAtFromInputs(date: string, time: string, allDay: boolean): number | null {
+  if (!date) return null;
+  const parsed = dayjs(allDay ? `${date}T23:59:00` : `${date}T${time || "18:00"}:00`);
+  return parsed.isValid() ? parsed.valueOf() : null;
+}
+
+export function timeInputValue(ms: number | null | undefined): string {
+  return ms == null ? "" : dayjs(ms).format("HH:mm");
+}
+
+/** Human-readable lead time, e.g. 0 → 准时, 60 → 提前 1 小时. */
+export function reminderOffsetLabel(minutes: number): string {
+  if (minutes <= 0) return "准时";
+  if (minutes % 1440 === 0) return `提前 ${minutes / 1440} 天`;
+  if (minutes % 60 === 0) return `提前 ${minutes / 60} 小时`;
+  return `提前 ${minutes} 分钟`;
+}

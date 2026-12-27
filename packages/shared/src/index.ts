@@ -48,6 +48,20 @@ export type {
   Worklog,
 } from "./types.js";
 
+export type {
+  CalendarEvent,
+  CalendarEventKind,
+  CalendarReminder,
+  CalendarResponse,
+  CalendarScope,
+  RecurrenceFrequency,
+  RecurrenceInput,
+  ReminderItem,
+  ReminderListResponse,
+  ReminderStatus,
+  WeekdayCode,
+} from "./calendar.js";
+
 export {
   ROLE_CAPABILITIES,
   ROLE_LABELS,

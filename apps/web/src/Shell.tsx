@@ -6,6 +6,7 @@ import { useProject } from "./lib/project";
 import { Avatar, ErrorPanel, Icon } from "./lib/ui";
 import { ProjectSwitcher } from "./components/ProjectSwitcher";
 import { CreateProjectDialog, ProjectSettingsDialog } from "./components/ProjectDialog";
+import { ReminderBell } from "./components/ReminderBell";
 import { JoinPage } from "./features/access/JoinPage";
 import { TodayPage } from "./features/today/TodayPage";
 import { ObjectivesPage } from "./features/objectives/ObjectivesPage";
@@ -167,9 +168,12 @@ export function Shell() {
               />
               <kbd>/</kbd>
             </form>
+            <ReminderBell />
           </div>
         </header>
-        <main id="main" className="main">{content()}</main>
+        <main id="main" className={`main${location.pathname === "/today" ? " main--today" : ""}`}>
+          {content()}
+        </main>
       </div>
 
       {dialog?.kind === "new" && <CreateProjectDialog onClose={() => setDialog(null)} />}

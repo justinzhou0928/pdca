@@ -11,11 +11,11 @@
 | [部署说明](DEPLOY.md) | 本地启动、生产构建、环境变量、反向代理、HTTPS、备份与限制 |
 | [.env.example](../.env.example) | 环境变量模板 |
 
-## 规划中
+## 功能文档
 
 | 文档 | 内容 |
 |---|---|
-| [日历、定期任务与提醒](features/calendar-recurrence-reminders.md) | 需求拆分、Outlook/React 生态调研、数据模型与分期建议（待确认） |
+| [日历、定期任务与提醒](features/calendar-recurrence-reminders.md) | 需求拆分、Outlook/React 生态调研、数据模型、第一阶段实现说明与分期规划 |
 
 ## 设计资料
 
@@ -23,10 +23,13 @@
 - [页面截图](design/screenshots/)：当前界面截图
 - [今日页日历效果图](design/prototype/calendar-today.html) / [截图](design/screenshots/calendar-today-mockup.png)：日历、定期任务、界面内提醒
 - [新建定期任务弹窗效果图](design/prototype/recurring-task-dialog.html) / [截图](design/screenshots/recurring-task-dialog-mockup.png)：重复规则与提醒设置
+- [今日页实现截图](design/screenshots/calendar-today-live.png)：一屏月历 + 当天安排栏 + 界面内提醒（第一阶段）
+- [新建任务弹窗实现截图](design/screenshots/new-task-dialog-live.png)：统一任务弹窗中的重复与提醒设置
 
 ## 当前版本边界
 
 - v2 没有 v1 数据、接口或页面兼容层；旧 `items / plan_nodes / logs / reviews / actions` 模型已删除。
 - 默认数据库是内置 PGlite；外部 PostgreSQL 通过 `DATABASE_URL` 连接，两种模式共用同一套 schema 与业务代码。
 - 项目隔离与角色权限在应用层执行，不使用数据库 RLS 或多套数据库角色。
+- 提醒第一阶段仅在界面内显示（顶部铃铛与今日页当天安排栏），不发送邮件、短信或系统推送。
 - 当前没有邮件验证、找回密码、评论编辑/删除、任务删除接口；需要时按 [架构说明](ARCHITECTURE.md) 中的约定扩展。

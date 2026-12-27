@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { recurrenceInputSchema, reminderOffsetsSchema } from "../calendar/schemas.js";
 import {
   emptyToUndefined,
   idSchema,
@@ -15,6 +16,9 @@ export const createWorkItemSchema = z.object({
   parentId: idSchema.nullable().optional(),
   ownerId: z.string().trim().min(1).max(100).nullable().optional(),
   dueAt: timestampSchema.optional(),
+  allDay: z.boolean().optional(),
+  reminderOffsetsMinutes: reminderOffsetsSchema.optional(),
+  recurrence: recurrenceInputSchema.nullable().optional(),
   status: statusSchema.optional(),
 });
 
@@ -29,6 +33,8 @@ export const updateWorkItemSchema = z
     status: statusSchema,
     ownerId: z.string().trim().min(1).max(100).nullable(),
     dueAt: timestampSchema,
+    allDay: z.boolean(),
+    reminderOffsetsMinutes: reminderOffsetsSchema,
   })
   .partial()
   .refine((value) => Object.keys(value).length > 0, { message: "至少提供一个要更新的字段" });

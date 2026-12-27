@@ -1,6 +1,8 @@
 import {
+  boolean,
   index,
   integer,
+  jsonb,
   pgSchema,
   serial,
   text,
@@ -28,6 +30,10 @@ export const workItems = pgSchema("app").table(
       .default("todo"),
     ownerId: text("owner_id").references(() => user.id, { onDelete: "set null" }),
     dueAt: timestamp("due_at", { withTimezone: true }),
+    allDay: boolean("all_day").notNull().default(true),
+    reminderOffsetsMinutes: jsonb("reminder_offsets_minutes").$type<number[]>().notNull().default([]),
+    recurrenceSeriesId: uuid("recurrence_series_id"),
+    occurrenceAt: timestamp("occurrence_at", { withTimezone: true }),
     position: integer("position").notNull().default(0),
     originCheckInId: integer("origin_check_in_id").references(() => checkIns.id, {
       onDelete: "set null",
@@ -40,6 +46,8 @@ export const workItems = pgSchema("app").table(
   },
   (table) => [
     uniqueIndex("work_items_project_id_id_uidx").on(table.projectId, table.id),
+    uniqueIndex("work_items_series_occurrence_uidx").on(table.recurrenceSeriesId, table.occurrenceAt),
+    index("work_items_project_series_idx").on(table.projectId, table.recurrenceSeriesId),
     index("work_items_objective_position_idx").on(table.projectId, table.objectiveId, table.position),
     index("work_items_parent_position_idx").on(table.projectId, table.parentId, table.position),
     index("work_items_owner_idx").on(table.projectId, table.ownerId),

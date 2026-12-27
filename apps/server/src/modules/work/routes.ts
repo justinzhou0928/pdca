@@ -19,6 +19,7 @@ import {
   updateWorkItem,
 } from "./service.js";
 import { addWorklog } from "./worklog-service.js";
+import { createRecurringTask } from "../calendar/recurrence-service.js";
 
 export function workRoutes(): Hono<AppEnv> {
   const router = new Hono<AppEnv>();
@@ -38,9 +39,11 @@ export function workRoutes(): Hono<AppEnv> {
       const input = c.req.valid("json");
       return c.json(
         await runIn(c, (db, ctx) =>
-          input.objectiveId != null
-            ? createWorkItemForObjective(db, ctx, input.objectiveId, input)
-            : createStandaloneWorkItem(db, ctx, input),
+          input.recurrence
+            ? createRecurringTask(db, ctx, input)
+            : input.objectiveId != null
+              ? createWorkItemForObjective(db, ctx, input.objectiveId, input)
+              : createStandaloneWorkItem(db, ctx, input),
         ),
         201,
       );

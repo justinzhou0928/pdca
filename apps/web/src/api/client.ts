@@ -3,6 +3,8 @@ import type {
   AdminOverview,
   AdminProject,
   AdminUser,
+  CalendarResponse,
+  CalendarScope,
   CheckIn,
   CheckInResult,
   Comment,
@@ -19,6 +21,7 @@ import type {
   ProjectSummary,
   ProjectVisibility,
   ReorderWorkItemsInput,
+  ReminderListResponse,
   TodayDashboard,
   UpdateObjectiveInput,
   UpdateWorkItemInput,
@@ -178,6 +181,10 @@ export const workItemsApi = {
     return request<WorkItem>("/work-items", { method: "POST", body: JSON.stringify(input) });
   },
 
+  get(id: number): Promise<WorkItem> {
+    return request<WorkItem>(`/work-items/${id}`);
+  },
+
   update(id: number, input: UpdateWorkItemInput): Promise<WorkItem> {
     return request<WorkItem>(`/work-items/${id}`, { method: "PATCH", body: JSON.stringify(input) });
   },
@@ -201,6 +208,33 @@ export const dashboardApi = {
 
   weekly(week?: string): Promise<WeeklyDashboard> {
     return request<WeeklyDashboard>(`/dashboard/weekly${queryString({ week })}`);
+  },
+};
+
+export const calendarApi = {
+  range(from: number, to: number, scope: CalendarScope = "mine"): Promise<CalendarResponse> {
+    return request<CalendarResponse>(`/calendar${queryString({ from, to, scope })}`);
+  },
+};
+
+export const remindersApi = {
+  listDue(): Promise<ReminderListResponse> {
+    return request<ReminderListResponse>("/reminders");
+  },
+
+  read(id: number): Promise<void> {
+    return request<void>(`/reminders/${id}/read`, { method: "POST" });
+  },
+
+  snooze(id: number, minutes: number): Promise<{ id: number; remindAt: number }> {
+    return request<{ id: number; remindAt: number }>(`/reminders/${id}/snooze`, {
+      method: "POST",
+      body: JSON.stringify({ minutes }),
+    });
+  },
+
+  readAll(): Promise<void> {
+    return request<void>("/reminders/read-all", { method: "POST" });
   },
 };
 

@@ -9,9 +9,11 @@
 - **项目**：协作与可见性边界；支持私有项目、共享项目和成员角色。
 - **目标**：每个目标是一个完整 PDCA 循环，有成功标准、负责人、检查节奏和可选关键指标。
 - **任务**：可多级拆分的 WorkItem，支持状态、负责人、截止时间、排序、工时和独立任务。
+- **日历与定期任务**：今日页一屏显示月历与选中日期的当天安排（可切换周/日程）；按 RRULE 规则生成每天/每周/每月/每年的定期任务实例。
+- **界面内提醒**：任务和定期实例可设置多个提前量；顶部铃铛与当天安排栏显示到期提醒，支持稍后 10 分钟、知道了和全部已读（不发送邮件或系统推送）。
 - **检查**：记录实际结果、障碍、下一步和决策；可完成并复盘、停止或重开目标；下一步可直接生成任务。
 - **时间线**：人写的评论与系统自动生成的只读 Activity 分开记录。
-- **视图**：今日、目标、目标详情、任务、周检查、平台管理。
+- **视图**：今日（日历）、目标、目标详情、任务、周检查、平台管理。
 - **管理与导出**：项目所有者管理成员和邀请；当前项目可在「项目设置 → 数据」导出为 JSON。
 - **默认零配置数据库**：内置 PGlite，不需要安装 PostgreSQL；也支持连接外部 PostgreSQL。
 
@@ -21,7 +23,7 @@
 - 后端：Hono、Drizzle、Zod
 - 数据库：默认 [PGlite](https://pglite.dev/) 嵌入模式；可选外部 PostgreSQL（`pg`）
 - 身份：Better Auth 邮箱密码 + 可选 GitHub OAuth
-- 前端：React 18、Vite、React Router、TanStack Query
+- 前端：React 18、Vite、React Router、TanStack Query、FullCalendar 标准版（MIT）
 - 测试：Vitest（纯领域单测）+ Playwright（浏览器流程）
 
 ## 快速开始
@@ -104,7 +106,7 @@ E2E 默认使用本机 Chrome；CI 使用 Playwright Chromium。
 
 ```text
 apps/server/src/
-  modules/       identity / access / objectives / work / timeline / insights / platform
+  modules/       identity / access / objectives / work / calendar / timeline / insights / platform
   infra/         数据库连接与事务、HTTP、错误、验证、Actor
   db/            Drizzle schema 汇总、迁移执行器与 SQL 迁移
 apps/web/src/    React 前端（features / components / lib / api）
@@ -120,5 +122,6 @@ data/            默认运行时数据目录（gitignore）
 - [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)：产品边界、领域模型、权限、API、前端结构
 - [docs/DATABASE.md](docs/DATABASE.md)：数据库方案、迁移、备份与隔离约定
 - [docs/DEPLOY.md](docs/DEPLOY.md)：本地运行、生产部署、反向代理、环境变量
+- [docs/features/calendar-recurrence-reminders.md](docs/features/calendar-recurrence-reminders.md)：日历、定期任务与提醒的需求、实现范围与分期规划
 - [docs/design/prototype/index.html](docs/design/prototype/index.html)：视觉与页面原型
 - [docs/design/screenshots](docs/design/screenshots)：页面截图
