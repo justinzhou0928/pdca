@@ -1,7 +1,9 @@
 import { expect, test, type Page } from "@playwright/test";
 
+const e2eApiOrigin = `http://127.0.0.1:${process.env.PDCA_E2E_API_PORT ?? "3000"}`;
+
 test.beforeAll(async ({ request }) => {
-  const res = await request.get("http://127.0.0.1:3000/api/health");
+  const res = await request.get(`${e2eApiOrigin}/api/health`);
   expect(res.ok()).toBeTruthy();
   const body = (await res.json()) as { status?: string; database?: string };
   expect(body.status).toBe("ok");
@@ -45,9 +47,13 @@ async function createReminderTask(page: Page, title: string, time: string): Prom
 test("今日页一屏日历：统一新建弹窗创建定期任务并处理界面内提醒", async ({ page }) => {
   await register(page);
   const today = await todayInput(page);
-  await expect(page.getByRole("heading", { name: "今天，把重要的事往前推一步" })).toBeVisible();
+  const pageTitle = page.getByRole("heading", { level: 1 });
+  await expect(pageTitle).toContainText("今日 ·");
+  await expect(pageTitle).toContainText("今天，把重要的事往前推一步");
   await expect(page.locator(".cal-rail")).toBeVisible();
   await expect(page.getByRole("button", { name: "新建定期任务" })).toHaveCount(0);
+  await expect(page.locator(".today-bar__motto")).toHaveText("今天，把重要的事往前推一步");
+  await expect(page.locator(".today-subline")).toHaveCount(0);
 
   // One entry: the dialog holds recurrence and reminder sections.
   const recurringTitle = `E2E 每周复盘 ${Date.now()}`;
@@ -83,7 +89,9 @@ test("今日页一屏日历：统一新建弹窗创建定期任务并处理界�
   await expect(page.locator(".pdcal-month")).toHaveCount(12);
   await expect(page.locator(".pdcal-month").first()).toContainText("1月");
   await expect(page.locator(".cal-head h2")).toContainText(String(currentYear));
-  await expect(page.locator(".today-summary")).toContainText("本年");
+  await expect(page.locator(".today-summary .today-summary__chip")).toHaveCount(3);
+  await expect(page.locator(".today-summary")).toContainText("待检查");
+  await expect(page.locator(".today-summary")).not.toContainText("本年");
   await expect(page.locator(".cal-year-bar").first()).toBeVisible();
   await page.getByRole("button", { name: "下一段时间" }).click();
   await expect(page.locator(".cal-head h2")).toContainText(String(currentYear + 1));

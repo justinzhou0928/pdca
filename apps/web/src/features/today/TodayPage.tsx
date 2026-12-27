@@ -154,32 +154,25 @@ export function TodayPage() {
 
   return (
     <div className="page today-page">
-      <div className="page-heading today-page__heading">
-        <div>
-          <div className="eyebrow today-date">今日 · {dayjs().format("M月D日 dddd")}</div>
-          <h1>今天，把重要的事往前推一步</h1>
-          <div className="today-subline">
-            <p className="page-subtitle">
-              {periodLabel} {periodCount} 项安排。点击日历中的日期，右侧直接查看当天全部任务、检查与提醒。
-            </p>
-            <div className="today-summary" aria-label="当前视图概览">
-              <span className="today-summary__chip">
-                <i className="cal-dot cal-dot--task" />
-                {periodLabel} {periodCount} 项
-              </span>
-              <span className="today-summary__chip">
-                <i className="cal-dot cal-dot--checkin" />
-                待检查 {checkinCount}
-              </span>
-              <span className="today-summary__chip">
-                <i className="cal-dot cal-dot--overdue" />
-                已逾期 {overdue.length}
-              </span>
-              <span className="today-summary__chip">
-                <Icon name="bell" />
-                提醒 {dueCount}
-              </span>
-            </div>
+      <div className="today-bar">
+        <div className="today-bar__main">
+          <h1 className="today-bar__title">
+            <span className="today-bar__date">今日 · {dayjs().format("M月D日 dddd")}</span>
+            <span className="today-bar__motto">今天，把重要的事往前推一步</span>
+          </h1>
+          <div className="today-summary" aria-label="当前视图概览">
+            <span className="today-summary__chip">
+              <i className="cal-dot cal-dot--checkin" />
+              待检查 {checkinCount}
+            </span>
+            <span className="today-summary__chip">
+              <i className="cal-dot cal-dot--overdue" />
+              已逾期 {overdue.length}
+            </span>
+            <span className="today-summary__chip">
+              <Icon name="bell" />
+              提醒 {dueCount}
+            </span>
           </div>
         </div>
         <div className="heading-actions">

@@ -1,6 +1,9 @@
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
 
+// Lets E2E (or a second preview) point the dev proxy at a non-default API port.
+const apiProxyTarget = process.env.PDCA_API_PROXY_TARGET ?? "http://127.0.0.1:3000";
+
 export default defineConfig({
   plugins: [react()],
   server: {
@@ -14,7 +17,7 @@ export default defineConfig({
     },
     proxy: {
       "/api": {
-        target: "http://127.0.0.1:3000",
+        target: apiProxyTarget,
         changeOrigin: true,
       },
     },

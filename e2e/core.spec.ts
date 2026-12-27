@@ -1,8 +1,10 @@
 import { expect, test, type Page } from "@playwright/test";
 
-/** Fail fast if another process is answering on 3000 instead of the e2e server. */
+const e2eApiOrigin = `http://127.0.0.1:${process.env.PDCA_E2E_API_PORT ?? "3000"}`;
+
+/** Fail fast if another process is answering on the API port instead of the e2e server. */
 test.beforeAll(async ({ request }) => {
-  const res = await request.get("http://127.0.0.1:3000/api/health");
+  const res = await request.get(`${e2eApiOrigin}/api/health`);
   expect(res.ok()).toBeTruthy();
   const body = (await res.json()) as { status?: string; database?: string };
   expect(body.status).toBe("ok");

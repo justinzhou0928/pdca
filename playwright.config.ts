@@ -4,8 +4,13 @@ import { defineConfig } from "@playwright/test";
 /**
  * E2E 默认使用独立的 PGlite 数据目录（data/e2e-pglite），无需安装 PostgreSQL。
  * 每次运行开始前会清空该目录；登录使用 Better Auth 本地邮箱密码，每个用例注册独立账号。
+ * 如果 3000/5173 被开发服务器占用，可用 PDCA_E2E_API_PORT / PDCA_E2E_WEB_PORT 指定备用端口。
  */
 const e2eDataDir = path.resolve("data", "e2e-pglite");
+const apiPort = Number(process.env.PDCA_E2E_API_PORT ?? 3000);
+const webPort = Number(process.env.PDCA_E2E_WEB_PORT ?? 5173);
+const apiUrl = `http://127.0.0.1:${apiPort}`;
+const webUrl = `http://127.0.0.1:${webPort}`;
 
 export default defineConfig({
   testDir: "./e2e",
@@ -15,7 +20,7 @@ export default defineConfig({
   expect: { timeout: 6_000 },
   reporter: [["list"]],
   use: {
-    baseURL: "http://127.0.0.1:5173",
+    baseURL: webUrl,
     // 本机用已安装的 Chrome；CI 用 Playwright 自带 Chromium，避免 runner 没有 Chrome。
     channel: process.env.CI ? undefined : "chrome",
     trace: "retain-on-failure",
@@ -24,7 +29,7 @@ export default defineConfig({
   webServer: [
     {
       command: "node --import tsx e2e/start-server.mjs",
-      url: "http://127.0.0.1:3000/api/health",
+      url: `${apiUrl}/api/health`,
       reuseExistingServer: false,
       timeout: 60_000,
       env: {
@@ -33,16 +38,21 @@ export default defineConfig({
         PDCA_DATA_DIR: e2eDataDir,
         PDCA_E2E_RESET: "1",
         BETTER_AUTH_SECRET: "pdca-e2e-secret-0123456789abcdef",
-        BETTER_AUTH_URL: "http://127.0.0.1:3000",
-        PORT: "3000",
+        BETTER_AUTH_URL: apiUrl,
+        // The browser origin (webUrl) calls Better Auth through the Vite proxy.
+        EXTRA_TRUSTED_ORIGINS: webUrl,
+        PORT: String(apiPort),
         TZ: "Asia/Shanghai",
       },
     },
     {
-      command: "node node_modules/vite/bin/vite.js apps/web",
-      url: "http://127.0.0.1:5173",
+      command: `node node_modules/vite/bin/vite.js apps/web --port ${webPort} --strictPort`,
+      url: webUrl,
       reuseExistingServer: false,
       timeout: 60_000,
+      env: {
+        PDCA_API_PROXY_TARGET: apiUrl,
+      },
     },
   ],
 });
