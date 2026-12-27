@@ -3,7 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>PDCA 工作台 · 今日页日历效果图</title>
+    <title>PDCA 工作台 · 今日页日历效果图（一屏版）</title>
     <link rel="stylesheet" href="../../../apps/web/src/styles.css" />
     <link rel="stylesheet" href="./mockup-calendar.css" />
   </head>
@@ -19,12 +19,8 @@
       <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
       <symbol id="i-chevron-down" viewBox="0 0 24 24"><path d="m7 9 5 5 5-5"/></symbol>
       <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12 4.5 4.5L19 7"/></symbol>
-      <symbol id="i-arrow-right" viewBox="0 0 24 24"><path d="M4 12h16m-6-6 6 6-6 6"/></symbol>
-      <symbol id="i-settings" viewBox="0 0 24 24"><path d="M4 6h9M17 6h3M4 12h3M11 12h9M4 18h7M15 18h5"/><circle cx="15" cy="6" r="2"/><circle cx="9" cy="12" r="2"/><circle cx="13" cy="18" r="2"/></symbol>
-      <symbol id="i-activity" viewBox="0 0 24 24"><path d="M3 12h4l2.5-6 5 12 2.5-6h4"/></symbol>
-      <symbol id="i-users" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3"/><path d="M3 20c0-3.2 2.7-5.5 6-5.5s6 2.3 6 5.5"/><path d="M16 5.2a3 3 0 0 1 0 5.6M17 14.7c2.4.4 4 2.4 4 5.3"/></symbol>
       <symbol id="i-repeat" viewBox="0 0 24 24"><path d="m17 2 4 4-4 4"/><path d="M3 11v-1a4 4 0 0 1 4-4h14"/><path d="m7 22-4-4 4-4"/><path d="M21 13v1a4 4 0 0 1-4 4H3"/></symbol>
-      <symbol id="i-x" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></symbol>
+      <symbol id="i-arrow-right" viewBox="0 0 24 24"><path d="M4 12h16m-6-6 6 6-6 6"/></symbol>
     </svg>
 
     <div class="app-shell">
@@ -67,20 +63,28 @@
               <input aria-label="搜索" placeholder="搜索目标、任务、动态" />
               <kbd>/</kbd>
             </form>
-            <button class="mock-bell" type="button" aria-label="界面内提醒 3 条">
+            <button class="icon-button" type="button" aria-label="界面内提醒 3 条" style="border:1px solid var(--line);background:#fff">
               <svg class="icon"><use href="#i-bell"></use></svg>
-              <span class="mock-bell-count">3</span>
+              <span class="notification-dot"></span>
             </button>
           </div>
         </header>
 
-        <main class="main">
-          <div class="page">
-            <div class="page-heading">
+        <main class="main mock-main">
+          <div class="page mock-page">
+            <div class="page-heading mock-page-heading">
               <div>
                 <div class="eyebrow today-date">今日 · 12月27日 星期日</div>
                 <h1>今天，把重要的事往前推一步</h1>
-                <p class="page-subtitle">本周有 9 项任务和 2 个检查。日历里能同时看到安排、进度和提醒，不用在列表之间来回找。</p>
+                <div class="mock-subline">
+                  <p class="page-subtitle">本月 28 项安排。点击日历中的日期，右侧直接查看当天全部任务、检查与提醒。</p>
+                  <div class="mock-summary-chips" aria-label="本周概览">
+                    <span class="mock-summary-chip"><i class="dot dot--task"></i>本周 14 项</span>
+                    <span class="mock-summary-chip"><i class="dot dot--checkin"></i>待检查 2</span>
+                    <span class="mock-summary-chip"><i class="dot dot--overdue"></i>已逾期 1</span>
+                    <span class="mock-summary-chip"><svg class="icon" style="width:11px;height:11px"><use href="#i-bell"></use></svg>提醒 3</span>
+                  </div>
+                </div>
               </div>
               <div class="heading-actions">
                 <button class="btn" type="button"><svg class="icon"><use href="#i-repeat"></use></svg>新建定期任务</button>
@@ -88,309 +92,231 @@
               </div>
             </div>
 
-            <div class="stat-row mock-stat-row">
-              <div class="card stat-card">
-                <span class="stat-card__icon tone-indigo"><svg class="icon"><use href="#i-calendar"></use></svg></span>
-                <div class="stat-card__copy"><span>本周安排</span><strong>11<small>项</small></strong></div>
-              </div>
-              <div class="card stat-card">
-                <span class="stat-card__icon tone-amber"><svg class="icon"><use href="#i-clock"></use></svg></span>
-                <div class="stat-card__copy"><span>等你检查</span><strong>2<small>个目标</small></strong></div>
-              </div>
-              <div class="card stat-card">
-                <span class="stat-card__icon tone-red"><svg class="icon"><use href="#i-activity"></use></svg></span>
-                <div class="stat-card__copy"><span>已逾期</span><strong>1<small>项任务</small></strong></div>
-              </div>
-              <div class="card stat-card">
-                <span class="stat-card__icon tone-green"><svg class="icon"><use href="#i-bell"></use></svg></span>
-                <div class="stat-card__copy"><span>界面内提醒</span><strong>3<small>条待处理</small></strong></div>
-              </div>
-            </div>
-
-            <section class="card calendar-card" aria-label="本周日历">
-              <div class="calendar-head">
-                <div>
-                  <div class="eyebrow">日程 · CALENDAR</div>
-                  <h2>本周安排 <span class="calendar-range">12月21日 – 12月27日</span></h2>
-                  <p>我的任务与检查 · 共 11 项</p>
-                </div>
-                <div class="calendar-tools">
-                  <div class="segmented" role="tablist" aria-label="日历视图">
-                    <button class="is-active" type="button">周</button>
-                    <button type="button">月</button>
-                    <button type="button">日程</button>
+            <div class="mock-cockpit">
+              <section class="card calendar-card" aria-label="2026年12月日历">
+                <div class="calendar-head">
+                  <div>
+                    <div class="eyebrow">日程 · CALENDAR</div>
+                    <h2>2026年12月 <span class="calendar-range">本月 28 项安排</span></h2>
+                    <p>点击日期查看当天全部安排；较多时显示「更多」。</p>
                   </div>
-                  <div class="calendar-nav">
-                    <button type="button" aria-label="上一周">‹</button>
-                    <button class="today-btn" type="button">今天</button>
-                    <button type="button" aria-label="下一周">›</button>
-                  </div>
-                </div>
-              </div>
-
-              <div class="calendar-filterbar">
-                <div class="filter-chips">
-                  <button class="filter-chip is-active" type="button">我负责的 <b>11</b></button>
-                  <button class="filter-chip" type="button">项目全部 <b>14</b></button>
-                </div>
-                <div class="calendar-legend" aria-label="图例">
-                  <span><i class="dot dot--task"></i>任务</span>
-                  <span><i class="dot dot--recurring"></i>定期任务</span>
-                  <span><i class="dot dot--checkin"></i>目标检查</span>
-                  <span><i class="dot dot--success"></i>已完成</span>
-                  <span><i class="dot dot--overdue"></i>已逾期</span>
-                </div>
-              </div>
-
-              <div class="week-grid">
-                <div class="day-col">
-                  <div class="day-head"><span class="day-name">周一</span><span class="day-date">21</span></div>
-                  <div class="day-events">
-                    <div class="cal-event cal-event--task">
-                      <span class="cal-event__time">10:00</span>
-                      <strong>梳理回滚检查清单</strong>
-                      <small>进行中 · 客户交付改进</small>
+                  <div class="calendar-tools">
+                    <div class="segmented" role="tablist" aria-label="日历视图">
+                      <button type="button">周</button>
+                      <button class="is-active" type="button">月</button>
+                      <button type="button">日程</button>
+                    </div>
+                    <div class="calendar-nav">
+                      <button type="button" aria-label="上个月">‹</button>
+                      <button class="today-btn" type="button">今天</button>
+                      <button type="button" aria-label="下个月">›</button>
                     </div>
                   </div>
                 </div>
 
-                <div class="day-col">
-                  <div class="day-head"><span class="day-name">周二</span><span class="day-date">22</span></div>
-                  <div class="day-events">
-                    <div class="cal-event cal-event--task">
-                      <span class="cal-event__time">15:00</span>
-                      <strong>完成第一轮访谈</strong>
-                      <small>待办 · 客户交付改进</small>
-                    </div>
-                    <div class="cal-event cal-event--checkin">
-                      <span class="cal-event__time">16:00</span>
-                      <strong>目标检查 · 客户交付改进</strong>
-                      <small>正常推进 · 进度 45%</small>
-                      <div class="cal-progress"><span></span></div>
-                    </div>
+                <div class="calendar-filterbar">
+                  <div class="filter-chips">
+                    <button class="filter-chip is-active" type="button">我负责的 <b>28</b></button>
+                    <button class="filter-chip" type="button">项目全部 <b>35</b></button>
+                  </div>
+                  <div class="calendar-legend" aria-label="图例">
+                    <span><i class="dot dot--task"></i>任务</span>
+                    <span><i class="dot dot--recurring"></i>定期任务</span>
+                    <span><i class="dot dot--checkin"></i>目标检查</span>
+                    <span><i class="dot dot--success"></i>已完成</span>
+                    <span><i class="dot dot--overdue"></i>已逾期</span>
                   </div>
                 </div>
 
-                <div class="day-col">
-                  <div class="day-head"><span class="day-name">周三</span><span class="day-date">23</span></div>
-                  <div class="day-events">
-                    <div class="cal-event cal-event--task">
-                      <span class="cal-event__time">18:00</span>
-                      <strong>整理访谈纪要</strong>
-                      <small>待办 · 客户交付改进</small>
-                    </div>
-                  </div>
+                <div class="month-weekdays" aria-hidden="true">
+                  <span>周一</span><span>周二</span><span>周三</span><span>周四</span><span>周五</span><span>周六</span><span>周日</span>
                 </div>
+                <div class="month-grid" id="month-grid"></div>
 
-                <div class="day-col">
-                  <div class="day-head"><span class="day-name">周四</span><span class="day-date">24</span></div>
-                  <div class="day-events">
-                    <div class="cal-event cal-event--done">
-                      <span class="cal-event__time"><svg class="icon"><use href="#i-check"></use></svg>12:00</span>
-                      <strong>更新风险清单</strong>
-                      <small>已完成 · 郑豪</small>
-                    </div>
-                    <div class="cal-event cal-event--task">
-                      <span class="cal-event__time">16:00</span>
-                      <strong>准备周会材料</strong>
-                      <small>待办 · 客户交付改进</small>
-                    </div>
-                  </div>
-                </div>
-
-                <div class="day-col">
-                  <div class="day-head"><span class="day-name">周五</span><span class="day-date">25</span></div>
-                  <div class="day-events">
-                    <div class="cal-event cal-event--recurring">
-                      <span class="cal-event__time"><svg class="icon"><use href="#i-repeat"></use></svg>17:00</span>
-                      <strong>提交周报</strong>
-                      <small><svg class="icon"><use href="#i-bell"></use></svg>每周五 · 提前 1 天提醒</small>
-                    </div>
-                    <div class="cal-event cal-event--task">
-                      <span class="cal-event__time">11:00</span>
-                      <strong>回访重点客户</strong>
-                      <small>待办 · 郑豪</small>
-                    </div>
-                  </div>
-                </div>
-
-                <div class="day-col is-weekend">
-                  <div class="day-head"><span class="day-name">周六</span><span class="day-date">26</span></div>
-                  <div class="day-events">
-                    <div class="cal-event cal-event--overdue">
-                      <span class="cal-event__time">18:00</span>
-                      <strong>补录本周工时</strong>
-                      <small>已逾期 1 天 · 独立任务</small>
-                    </div>
-                  </div>
-                </div>
-
-                <div class="day-col is-today">
-                  <div class="day-head"><span class="day-name">周日</span><span class="day-date">27</span><span class="today-chip">今天</span></div>
-                  <div class="day-events">
-                    <div class="cal-event cal-event--checkin">
-                      <span class="cal-event__time">14:00</span>
-                      <strong>目标检查 · 客户交付改进</strong>
-                      <small>正常推进 · 进度 45%</small>
-                      <div class="cal-progress"><span></span></div>
-                    </div>
-                    <div class="cal-event cal-event--task">
-                      <span class="cal-event__time">16:00</span>
-                      <strong>完成本周复盘</strong>
-                      <small>进行中 · 郑豪</small>
-                    </div>
-                  </div>
-                </div>
-              </div>
-
-              <div class="calendar-foot">
-                <span><svg class="icon"><use href="#i-bell"></use></svg>界面内提醒已开启 · 到期前会在这里和右上角提醒你</span>
-                <a href="#">打开完整日历 →</a>
-              </div>
-            </section>
-
-            <div class="today-grid">
-              <section class="card review-card today-tasks">
-                <div class="card-heading">
-                  <div><h2>今天要推进</h2><p>进行中的任务，以及临近截止的待办。</p></div>
-                  <a class="side-link" href="#">查看全部任务 <svg class="icon"><use href="#i-arrow-right"></use></svg></a>
-                </div>
-                <div class="today-list">
-                  <div class="today-row">
-                    <span class="task-check task-check--doing"><span style="width:5px;height:5px;border-radius:50%;background:currentColor"></span></span>
-                    <div class="today-row__main">
-                      <strong>完成本周复盘</strong>
-                      <small><svg class="icon"><use href="#i-target"></use></svg>客户交付改进</small>
-                    </div>
-                    <span class="task-status-select task-status-select--doing">进行中</span>
-                    <span class="today-tag">今天 16:00</span>
-                    <span class="avatar avatar--indigo avatar--xs">郑</span>
-                  </div>
-                  <div class="today-row">
-                    <span class="task-check task-check--todo"></span>
-                    <div class="today-row__main">
-                      <strong>提交周报</strong>
-                      <small><svg class="icon"><use href="#i-repeat"></use></svg>每周五 · 客户交付改进</small>
-                    </div>
-                    <span class="task-status-select task-status-select--todo">待办</span>
-                    <span class="today-tag">今天 17:00</span>
-                    <span class="avatar avatar--indigo avatar--xs">郑</span>
-                  </div>
-                  <div class="today-row">
-                    <span class="task-check task-check--todo"></span>
-                    <div class="today-row__main">
-                      <strong>补录本周工时</strong>
-                      <small><svg class="icon"><use href="#i-tasks"></use></svg>独立任务</small>
-                    </div>
-                    <span class="task-status-select task-status-select--todo">待办</span>
-                    <span class="today-tag" style="color:var(--red);font-weight:650">已逾期</span>
-                    <span class="avatar avatar--indigo avatar--xs">郑</span>
-                  </div>
-                  <div class="today-row">
-                    <span class="task-check task-check--doing"><span style="width:5px;height:5px;border-radius:50%;background:currentColor"></span></span>
-                    <div class="today-row__main">
-                      <strong>梳理回滚检查清单</strong>
-                      <small><svg class="icon"><use href="#i-target"></use></svg>把上线回滚时间控制在 15 分钟内</small>
-                    </div>
-                    <span class="task-status-select task-status-select--doing">进行中</span>
-                    <span class="today-tag">12月21日</span>
-                    <span class="avatar avatar--indigo avatar--xs">郑</span>
-                  </div>
+                <div class="calendar-foot">
+                  <span><svg class="icon"><use href="#i-bell"></use></svg>界面内提醒已开启 · 只在这页和右上角铃铛中显示</span>
+                  <span><b>1 项已逾期</b> · 点击日期切换右侧详情</span>
                 </div>
               </section>
 
-              <section class="card review-card today-checks">
-                <div class="card-heading">
-                  <div><h2>等你检查</h2><p>检查到期时，在这里提醒你。</p></div>
-                  <a class="side-link" href="#">查看周检查 <svg class="icon"><use href="#i-arrow-right"></use></svg></a>
+              <aside class="card day-rail" aria-label="当天安排">
+                <div class="day-rail__head">
+                  <div>
+                    <div class="eyebrow">DATE · 当天安排</div>
+                    <h2>12月27日 <span>周日 · 今天</span></h2>
+                    <p>4 项安排 · 3 条提醒 · 1 项逾期</p>
+                  </div>
+                  <span class="rail-reminder-badge"><svg class="icon"><use href="#i-bell"></use></svg>3</span>
                 </div>
-                <div class="review-list">
-                  <div class="review-row">
-                    <div class="review-row__main">
-                      <div class="review-row__title">
-                        <span class="status-pill tone-green">正常推进</span>
-                        <h3 style="margin:0;font-size:12.5px">把上线回滚时间控制在 15 分钟内</h3>
+                <div class="rail-tabs" role="tablist" aria-label="当天事项筛选">
+                  <button class="rail-tab is-active" type="button">全部 <b>4</b></button>
+                  <button class="rail-tab" type="button">待提醒 <b>3</b></button>
+                  <button class="rail-tab" type="button">已逾期 <b>1</b></button>
+                </div>
+                <div class="day-list">
+                  <div class="day-item day-item--overdue">
+                    <span class="day-item__mark"></span>
+                    <div class="day-item__body">
+                      <div class="day-item__top"><span class="day-item__time">逾期</span><strong>补录本周工时</strong><span class="reminder-tag">已逾期</span></div>
+                      <div class="day-item__meta">
+                        <span>截止 12月26日 18:00</span><span>·</span><span>独立任务</span>
                       </div>
-                      <p class="review-row__desc">进展符合预期，准备按计划完成检查。</p>
+                      <div class="day-item__meta">
+                        <span class="day-item__reminder"><svg class="icon"><use href="#i-bell"></use></svg>提醒：逾期未处理</span>
+                      </div>
                     </div>
-                    <div class="review-row__action">
-                      <span class="review-due is-now">今天 14:00 检查</span>
-                      <button class="btn btn--primary btn--small" type="button">写检查</button>
+                    <div class="day-item__actions">
+                      <button class="btn btn--text btn--small" type="button">稍后</button>
+                      <button class="btn btn--text btn--small" type="button">知道了</button>
                     </div>
                   </div>
-                  <div class="review-row">
-                    <div class="review-row__main">
-                      <div class="review-row__title">
-                        <span class="status-pill tone-amber">需要关注</span>
-                        <h3 style="margin:0;font-size:12.5px">把客户交付周期缩短 20%</h3>
-                      </div>
-                      <p class="review-row__desc">本周有一次客户回访，记得同步检查结果。</p>
-                    </div>
-                    <div class="review-row__action">
-                      <span class="review-due">12月22日 检查</span>
-                      <button class="btn btn--primary btn--small" type="button">写检查</button>
-                    </div>
-                  </div>
-                </div>
-              </section>
 
-              <aside class="side-stack today-aside">
-                <section class="card reminders-card">
-                  <div class="reminders-head">
-                    <div>
-                      <h3>提醒 <span class="reminder-count">3</span></h3>
-                      <p>只在应用界面内显示，不发送邮件或系统推送</p>
-                    </div>
-                    <button class="link-button" type="button">全部已读</button>
-                  </div>
-                  <div class="reminder-list">
-                    <div class="reminder-item reminder-item--overdue">
-                      <span class="reminder-dot"></span>
-                      <div class="reminder-main">
-                        <strong>补录本周工时</strong>
-                        <small>已逾期 · 截止 12月26日 18:00</small>
-                        <div class="reminder-actions">
-                          <button class="btn btn--text btn--small" type="button">稍后提醒</button>
-                          <button class="btn btn--text btn--small" type="button">知道了</button>
-                        </div>
+                  <div class="day-item day-item--checkin">
+                    <span class="day-item__mark"></span>
+                    <div class="day-item__body">
+                      <div class="day-item__top"><span class="day-item__time">14:00</span><strong>目标检查 · 客户交付改进</strong></div>
+                      <div class="day-item__meta">
+                        <span>正常推进 · 进度 45%</span><span>·</span><span>把上线回滚时间控制在 15 分钟内</span>
                       </div>
-                      <span class="reminder-tag">已逾期</span>
-                    </div>
-                    <div class="reminder-item">
-                      <span class="reminder-dot"></span>
-                      <div class="reminder-main">
-                        <strong>提交周报</strong>
-                        <small>今天 17:00 · 提前 1 小时提醒</small>
-                        <div class="reminder-actions">
-                          <button class="btn btn--text btn--small" type="button">稍后提醒</button>
-                          <button class="btn btn--text btn--small" type="button">知道了</button>
-                        </div>
+                      <div class="day-progress"><span></span></div>
+                      <div class="day-item__meta">
+                        <span class="day-item__reminder"><svg class="icon"><use href="#i-bell"></use></svg>提前 15 分钟提醒</span>
                       </div>
-                      <span class="reminder-tag reminder-tag--soon">今天</span>
                     </div>
-                    <div class="reminder-item reminder-item--amber">
-                      <span class="reminder-dot"></span>
-                      <div class="reminder-main">
-                        <strong>目标检查 · 客户交付改进</strong>
-                        <small>今天 14:00 · 提前 15 分钟提醒</small>
-                        <div class="reminder-actions">
-                          <button class="btn btn--text btn--small" type="button">稍后提醒</button>
-                          <button class="btn btn--text btn--small" type="button">知道了</button>
-                        </div>
-                      </div>
-                      <span class="reminder-tag reminder-tag--later">待处理</span>
+                    <div class="day-item__actions">
+                      <button class="btn btn--primary btn--small" type="button">写检查</button>
                     </div>
                   </div>
-                  <div class="reminders-foot">
-                    <a class="side-link" href="#">打开提醒中心 <svg class="icon"><use href="#i-arrow-right"></use></svg></a>
-                    <span style="color:var(--faint);font-size:9.5px">保留到下次打开</span>
+
+                  <div class="day-item">
+                    <span class="day-item__mark"></span>
+                    <div class="day-item__body">
+                      <div class="day-item__top"><span class="day-item__time">16:00</span><strong>完成本周复盘</strong></div>
+                      <div class="day-item__meta">
+                        <span>进行中 · 郑豪 · 客户交付改进</span>
+                      </div>
+                      <div class="day-item__meta">
+                        <span class="day-item__reminder"><svg class="icon"><use href="#i-bell"></use></svg>提前 1 小时提醒</span>
+                      </div>
+                    </div>
+                    <div class="day-item__actions">
+                      <button class="btn btn--text btn--small" type="button">稍后</button>
+                      <button class="btn btn--text btn--small" type="button">知道了</button>
+                    </div>
                   </div>
-                </section>
+
+                  <div class="day-item day-item--recurring">
+                    <span class="day-item__mark"></span>
+                    <div class="day-item__body">
+                      <div class="day-item__top">
+                        <span class="day-item__time">17:00</span><strong>提交周报</strong>
+                        <span class="mock-repeat-badge"><svg class="icon"><use href="#i-repeat"></use></svg>每周日</span>
+                      </div>
+                      <div class="day-item__meta">
+                        <span>待办 · 郑豪 · 客户交付改进</span>
+                      </div>
+                      <div class="day-item__meta">
+                        <span class="day-item__reminder"><svg class="icon"><use href="#i-bell"></use></svg>提前 1 天提醒</span>
+                      </div>
+                    </div>
+                    <div class="day-item__actions">
+                      <button class="btn btn--text btn--small" type="button">稍后</button>
+                      <button class="btn btn--text btn--small" type="button">知道了</button>
+                    </div>
+                  </div>
+                </div>
+                <div class="rail-foot">
+                  <span><svg class="icon"><use href="#i-bell"></use></svg>仅界面内提醒，不发送邮件或系统推送</span>
+                  <button class="link-button" type="button">全部已读</button>
+                </div>
               </aside>
             </div>
           </div>
         </main>
       </div>
     </div>
+
+    <script>
+      // Static mockup data: December 2026 (35 cells, Monday first).
+      const events = {
+        "2026-12-02": [{ kind: "task", time: "10:00", title: "整理需求清单" }],
+        "2026-12-06": [
+          { kind: "task", time: "11:00", title: "回访重点客户" },
+          { kind: "recurring", time: "17:00", title: "提交周报" }
+        ],
+        "2026-12-08": [{ kind: "recurring", time: "10:00", title: "月度进展同步" }],
+        "2026-12-11": [{ kind: "task", time: "15:00", title: "整理访谈纪要" }],
+        "2026-12-13": [{ kind: "recurring", time: "17:00", title: "提交周报" }],
+        "2026-12-15": [
+          { kind: "task", time: "15:00", title: "完成第一轮访谈" },
+          { kind: "checkin", time: "16:00", title: "目标检查 · 客户交付改进" }
+        ],
+        "2026-12-18": [
+          { kind: "task", time: "10:00", title: "准备周会材料" },
+          { kind: "task", time: "14:00", title: "更新风险清单" },
+          { kind: "task", time: "16:00", title: "同步客户反馈" }
+        ],
+        "2026-12-20": [{ kind: "recurring", time: "17:00", title: "提交周报" }],
+        "2026-12-21": [{ kind: "task", time: "10:00", title: "梳理回滚检查清单" }],
+        "2026-12-22": [
+          { kind: "task", time: "11:00", title: "整理访谈提纲" },
+          { kind: "task", time: "15:00", title: "完成第一轮访谈" },
+          { kind: "checkin", time: "16:00", title: "目标检查 · 客户交付改进" },
+          { kind: "task", time: "18:00", title: "同步客户反馈" }
+        ],
+        "2026-12-23": [{ kind: "task", time: "18:00", title: "整理访谈纪要" }],
+        "2026-12-24": [
+          { kind: "done", time: "12:00", title: "更新风险清单" },
+          { kind: "task", time: "16:00", title: "准备周会材料" }
+        ],
+        "2026-12-25": [
+          { kind: "task", time: "11:00", title: "回访重点客户" },
+          { kind: "task", time: "15:00", title: "整理年度复盘提纲" }
+        ],
+        "2026-12-26": [{ kind: "overdue", time: "18:00", title: "补录本周工时" }],
+        "2026-12-27": [
+          { kind: "checkin", time: "14:00", title: "目标检查 · 客户交付改进" },
+          { kind: "task", time: "16:00", title: "完成本周复盘" },
+          { kind: "recurring", time: "17:00", title: "提交周报" }
+        ],
+        "2026-12-31": [
+          { kind: "recurring", time: "10:00", title: "提交月度报告" },
+          { kind: "task", time: "15:00", title: "年度复盘" }
+        ]
+      };
+      const today = "2026-12-27";
+      const start = new Date(Date.UTC(2026, 10, 30));
+      const grid = document.getElementById("month-grid");
+      // Short laptop screens get one chip per cell; taller screens get two.
+      const maxPerDay = window.innerHeight < 820 ? 1 : 2;
+      const dotClass = { task: "dot--task", recurring: "dot--recurring", checkin: "dot--checkin", done: "dot--success", overdue: "dot--overdue" };
+      for (let i = 0; i < 35; i += 1) {
+        const date = new Date(start.getTime());
+        date.setUTCDate(start.getUTCDate() + i);
+        const key = `${date.getUTCFullYear()}-${String(date.getUTCMonth() + 1).padStart(2, "0")}-${String(date.getUTCDate()).padStart(2, "0")}`;
+        const outside = date.getUTCMonth() !== 11;
+        const weekend = date.getUTCDay() === 0 || date.getUTCDay() === 6;
+        const list = (events[key] || []).slice().sort((a, b) => a.time.localeCompare(b.time));
+        const cell = document.createElement("div");
+        cell.className = `month-cell${outside ? " is-outside" : ""}${weekend ? " is-weekend" : ""}${key === today ? " is-today" : ""}`;
+        cell.innerHTML = `<div class="month-day"><span>${date.getUTCDate()}</span>${key === today ? '<span class="today-label">今天</span>' : ""}</div>`;
+        const wrap = document.createElement("div");
+        wrap.className = "month-events";
+        list.slice(0, maxPerDay).forEach((event) => {
+          const chip = document.createElement("div");
+          chip.className = `cal-chip cal-chip--${event.kind}`;
+          chip.innerHTML = `<i class="dot ${dotClass[event.kind]}"></i>${event.kind === "recurring" ? '<svg class="icon"><use href="#i-repeat"></use></svg>' : ""}<span class="time">${event.time}</span><span class="title">${event.title}</span>`;
+          wrap.appendChild(chip);
+        });
+        if (list.length > maxPerDay) {
+          const more = document.createElement("div");
+          more.className = "month-more";
+          more.textContent = `+${list.length - maxPerDay} 更多`;
+          wrap.appendChild(more);
+        }
+        cell.appendChild(wrap);
+        grid.appendChild(cell);
+      }
+    </script>
   </body>
 </html>
