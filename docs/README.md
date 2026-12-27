@@ -11,6 +11,12 @@
 | [部署说明](DEPLOY.md) | 本地启动、生产构建、环境变量、反向代理、HTTPS、备份与限制 |
 | [.env.example](../.env.example) | 环境变量模板 |
 
+## 规划中
+
+| 文档 | 内容 |
+|---|---|
+| [日历、定期任务与提醒](features/calendar-recurrence-reminders.md) | 需求拆分、Outlook/React 生态调研、数据模型与分期建议（待确认） |
+
 ## 设计资料
 
 - [页面原型](design/prototype/index.html)：视觉与信息结构参考
