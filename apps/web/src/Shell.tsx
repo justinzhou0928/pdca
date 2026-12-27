@@ -1,11 +1,9 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Link, NavLink, Route, Routes, Navigate, useLocation, useNavigate } from "react-router-dom";
 import { ROLE_LABELS, type ProjectSummary } from "@pdca/shared";
-import { ApiError, downloadExport } from "./api/client";
 import { useAuth } from "./lib/auth";
 import { useProject } from "./lib/project";
 import { Avatar, ErrorPanel, Icon } from "./lib/ui";
-import { useToast } from "./lib/toast";
 import { ProjectSwitcher } from "./components/ProjectSwitcher";
 import { CreateProjectDialog, ProjectSettingsDialog } from "./components/ProjectDialog";
 import { JoinPage } from "./features/access/JoinPage";
@@ -24,7 +22,6 @@ type ProjectDialogState =
 export function Shell() {
   const { user, signOutOf } = useAuth();
   const project = useProject();
-  const toast = useToast();
   const location = useLocation();
   const navigate = useNavigate();
   const [dialog, setDialog] = useState<ProjectDialogState>(null);
@@ -47,15 +44,6 @@ export function Shell() {
     event.preventDefault();
     const term = search.trim();
     navigate(term ? `/objectives?q=${encodeURIComponent(term)}` : "/objectives");
-  }
-
-  async function handleExport(): Promise<void> {
-    try {
-      await downloadExport();
-      toast.showToast("当前项目已导出为 JSON");
-    } catch (cause) {
-      toast.showToast(cause instanceof ApiError ? cause.message : "导出失败，请重试");
-    }
   }
 
   if (project.isLoading) return <div className="boot">正在载入项目…</div>;
@@ -149,22 +137,6 @@ export function Shell() {
 
         <div className="sidebar-spacer" />
         <div className="sidebar-bottom">
-          <button
-            className="nav-item nav-item--quiet"
-            type="button"
-            disabled={!current}
-            onClick={() => void handleExport()}
-          >
-            <Icon name="download" /><span>导出数据</span>
-          </button>
-          <button
-            className="nav-item nav-item--quiet"
-            type="button"
-            disabled={!current}
-            onClick={() => current && setDialog({ kind: "settings", project: current })}
-          >
-            <Icon name="settings" /><span>项目设置</span>
-          </button>
           <div className="profile">
             <Avatar actor={user ? { id: user.id, name: user.name, email: user.email } : null} />
             <span className="profile-copy">

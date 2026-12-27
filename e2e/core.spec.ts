@@ -101,7 +101,9 @@ test("项目所有者生成邀请链接，另一用户注册后通过链接加�
   const ownerPage = await ownerContext.newPage();
   await register(ownerPage);
 
-  await ownerPage.getByRole("button", { name: "项目设置", exact: true }).first().click();
+  await ownerPage.locator(".project-switch").click();
+  await ownerPage.getByRole("menuitem", { name: "项目设置", exact: true }).click();
+  await expect(ownerPage.getByRole("button", { name: "导出项目数据" })).toBeVisible();
   await ownerPage.locator("#settings-project-name").fill(projectName);
   await ownerPage.getByRole("button", { name: "保存", exact: true }).click();
   await ownerPage.getByPlaceholder("成员邮箱").fill(inviteEmail);

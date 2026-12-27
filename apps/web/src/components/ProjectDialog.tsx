@@ -1,7 +1,7 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ROLE_LABELS, type ProjectSummary, type ProjectVisibility } from "@pdca/shared";
-import { ApiError, projectsApi } from "../api/client";
+import { ApiError, downloadExport, projectsApi } from "../api/client";
 import { useProject } from "../lib/project";
 import { useToast } from "../lib/toast";
 import { Icon, Modal } from "../lib/ui";
@@ -154,6 +154,19 @@ export function ProjectSettingsDialog({
     }
   }
 
+  async function exportProject(): Promise<void> {
+    setBusy(true);
+    setError(null);
+    try {
+      await downloadExport();
+      toast.showToast("当前项目已导出为 JSON");
+    } catch (cause) {
+      setError(cause instanceof ApiError ? cause.message : "导出失败，请重试");
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function removeMember(memberId: string): Promise<void> {
     if (!window.confirm("移除这个成员？对方将立即失去项目访问权限。")) return;
     setBusy(true);
@@ -278,6 +291,19 @@ export function ProjectSettingsDialog({
             </div>
           </div>
         )}
+      </div>
+
+      <div className="settings-section">
+        <div className="settings-section__title">数据</div>
+        <p className="form-hint">导出当前项目的目标、任务、检查、评论、工时和动态，格式为 JSON。</p>
+        <button
+          className="btn btn--small"
+          type="button"
+          disabled={busy}
+          onClick={() => void exportProject()}
+        >
+          <Icon name="download" /> 导出项目数据
+        </button>
       </div>
     </Modal>
   );
