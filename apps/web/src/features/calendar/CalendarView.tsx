@@ -4,6 +4,7 @@ import FullCalendar, { joinClassNames, type CalendarRef } from "@fullcalendar/re
 import dayGridPlugin from "@fullcalendar/react/daygrid";
 import timeGridPlugin from "@fullcalendar/react/timegrid";
 import listPlugin from "@fullcalendar/react/list";
+import multiMonthPlugin from "@fullcalendar/react/multimonth";
 import interactionPlugin from "@fullcalendar/react/interaction";
 import zhCnLocale from "@fullcalendar/react/locales/zh-cn";
 import "@fullcalendar/react/skeleton.css";
@@ -11,18 +12,20 @@ import "./calendar.css";
 import type { CalendarEvent, CalendarScope } from "@pdca/shared";
 import { Icon } from "../../lib/ui";
 
-export type CalendarViewMode = "month" | "week" | "list";
+export type CalendarViewMode = "month" | "week" | "year" | "list";
 export type CalendarRange = { from: number; to: number };
 
 const FC_VIEW: Record<CalendarViewMode, string> = {
   month: "dayGridMonth",
   week: "timeGridWeek",
+  year: "multiMonthYear",
   list: "listMonth",
 };
 
 const VIEW_OPTIONS: Array<{ value: CalendarViewMode; label: string }> = [
   { value: "week", label: "周" },
   { value: "month", label: "月" },
+  { value: "year", label: "年" },
   { value: "list", label: "日程" },
 ];
 
@@ -35,6 +38,7 @@ const LEGEND: Array<{ kind: CalendarEvent["kind"]; label: string }> = [
 ];
 
 const WEEKDAY_NAMES = ["周日", "周一", "周二", "周三", "周四", "周五", "周六"];
+const WEEKDAY_BRIEF = ["日", "一", "二", "三", "四", "五", "六"];
 
 export function localDateKey(value: Date | number | string): string {
   return dayjs(value).format("YYYY-MM-DD");
@@ -79,6 +83,11 @@ function EventChip({ event }: { event: CalendarEvent }) {
   );
 }
 
+/** Year view compresses each event to a thin, colored bar so 12 months stay scannable. */
+function YearEventBar({ event }: { event: CalendarEvent }) {
+  return <i className={`cal-year-bar cal-year-bar--${event.kind}`} title={event.title} />;
+}
+
 export function CalendarView({
   events,
   view,
@@ -112,7 +121,7 @@ export function CalendarView({
 
   function switchView(mode: CalendarViewMode): void {
     if (mode === view) return;
-    calendarRef.current?.getApi().changeView(FC_VIEW[mode]);
+    calendarRef.current?.getApi().changeView(FC_VIEW[mode], selectedDate);
     onViewChange(mode);
   }
 
@@ -124,7 +133,11 @@ export function CalendarView({
           <h2>
             {title || "…"} <span className="cal-range">{rangeLabel}</span>
           </h2>
-          <p>点击日期查看当天全部安排；较多时显示「更多」。</p>
+          <p>
+            {view === "year"
+              ? "点击日期在右侧查看当天安排；选择日期后切到「月」查看该月详情。"
+              : "点击日期查看当天全部安排；较多时显示「更多」。"}
+          </p>
         </div>
         <div className="cal-tools">
           <div className="cal-seg" role="tablist" aria-label="日历视图">
@@ -196,7 +209,7 @@ export function CalendarView({
       <div className={`pdcal-wrap pdcal-wrap--${view}${loading ? " is-loading" : ""}`}>
         <FullCalendar
           ref={calendarRef}
-          plugins={[dayGridPlugin, timeGridPlugin, listPlugin, interactionPlugin]}
+          plugins={[dayGridPlugin, timeGridPlugin, listPlugin, multiMonthPlugin, interactionPlugin]}
           initialView={FC_VIEW[view]}
           initialDate={selectedDate}
           firstDay={1}
@@ -207,6 +220,13 @@ export function CalendarView({
           expandRows
           fixedWeekCount={false}
           dayMaxEvents={maxEvents}
+          views={{ multiMonthYear: { dayMaxEvents: 3 } }}
+          multiMonthMaxColumns={4}
+          singleMonthMinWidth={188}
+          singleMonthTitleFormat={{ month: "short" }}
+          singleMonthClass="pdcal-month"
+          singleMonthHeaderClass="pdcal-month-head"
+          singleMonthHeaderInnerClass="pdcal-month-head-inner"
           eventDisplay="block"
           events={fcEvents}
           className="pdcal-root"
@@ -223,12 +243,17 @@ export function CalendarView({
           rowEventClass="cal-row-ev"
           columnEventClass="cal-col-ev"
           listItemEventClass="cal-list-ev"
-          eventContent={(info) => <EventChip event={info.event.extendedProps.event as CalendarEvent} />}
+          eventContent={(info) => {
+            const event = info.event.extendedProps.event as CalendarEvent;
+            return view === "year" ? <YearEventBar event={event} /> : <EventChip event={event} />;
+          }}
           moreLinkClass="cal-more"
           moreLinkInnerClass="cal-more-inner"
           rowMoreLinkClass="cal-more"
           rowMoreLinkInnerClass="cal-more-inner"
-          moreLinkContent={({ num }) => `+${num} 更多`}
+          moreLinkContent={(info) =>
+            info.view.type === "multiMonthYear" ? `+${info.num}` : `+${info.num} 更多`
+          }
           tableClass="pdcal-table"
           tableHeaderClass="pdcal-table-head"
           tableBodyClass="pdcal-table-body"
@@ -236,16 +261,16 @@ export function CalendarView({
           dayHeaderInnerClass="pdcal-dow-inner"
           dayHeaderRowClass="pdcal-dow-row"
           dayHeaderDividerClass="pdcal-divider"
-          dayHeaderContent={(info) =>
-            info.view.type === "dayGridMonth" ? (
-              WEEKDAY_NAMES[info.dow] ?? ""
-            ) : (
+          dayHeaderContent={(info) => {
+            if (info.view.type === "multiMonthYear") return WEEKDAY_BRIEF[info.dow] ?? "";
+            if (info.view.type === "dayGridMonth") return WEEKDAY_NAMES[info.dow] ?? "";
+            return (
               <span className="pdcal-day-head">
                 <b>{WEEKDAY_NAMES[info.dow] ?? ""}</b>
                 <small>{dayjs(info.date).format("M/D")}</small>
               </span>
-            )
-          }
+            );
+          }}
           dayRowClass="pdcal-week"
           dayCellClass={(info) =>
             joinClassNames(

@@ -76,6 +76,23 @@ test("今日页一屏日历：统一新建弹窗创建定期任务并处理界�
   await page.getByRole("tab", { name: "月", exact: true }).click();
   await expect(page.locator(".pdcal-wrap--month")).toBeVisible();
 
+  // Year view: 12 compact months, still one page; next year's occurrences load on demand.
+  const currentYear = Number(today.slice(0, 4));
+  await page.getByRole("tab", { name: "年", exact: true }).click();
+  await expect(page.locator(".pdcal-wrap--year")).toBeVisible();
+  await expect(page.locator(".pdcal-month")).toHaveCount(12);
+  await expect(page.locator(".pdcal-month").first()).toContainText("1月");
+  await expect(page.locator(".cal-head h2")).toContainText(String(currentYear));
+  await expect(page.locator(".today-summary")).toContainText("本年");
+  await expect(page.locator(".cal-year-bar").first()).toBeVisible();
+  await page.getByRole("button", { name: "下一段时间" }).click();
+  await expect(page.locator(".cal-head h2")).toContainText(String(currentYear + 1));
+  await expect(page.locator(".cal-year-bar").first()).toBeVisible();
+  await page.getByRole("button", { name: "今天", exact: true }).click();
+  await expect(page.locator(".cal-head h2")).toContainText(String(currentYear));
+  await page.getByRole("tab", { name: "月", exact: true }).click();
+  await expect(page.locator(".pdcal-wrap--month")).toBeVisible();
+
   // A reminder is due immediately when its lead time is already in the past.
   const snoozeTitle = `E2E 稍后提醒 ${Date.now()}`;
   await createReminderTask(page, snoozeTitle, "23:50");

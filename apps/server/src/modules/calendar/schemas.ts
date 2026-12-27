@@ -38,8 +38,9 @@ export const calendarQuerySchema = z
     scope: z.enum(["mine", "all"]).default("mine"),
   })
   .refine((value) => value.to >= value.from, { message: "结束时间不能早于开始时间", path: ["to"] })
-  .refine((value) => value.to - value.from <= 93 * 86_400_000, {
-    message: "日历查询范围不能超过 93 天",
+  // A year view spans the visible weeks of all 12 months: up to 366 + 12 days.
+  .refine((value) => value.to - value.from <= 380 * 86_400_000, {
+    message: "日历查询范围不能超过 380 天",
     path: ["to"],
   });
 

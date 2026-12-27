@@ -24,6 +24,7 @@
 - [今日页日历效果图](design/prototype/calendar-today.html) / [截图](design/screenshots/calendar-today-mockup.png)：日历、定期任务、界面内提醒
 - [新建定期任务弹窗效果图](design/prototype/recurring-task-dialog.html) / [截图](design/screenshots/recurring-task-dialog-mockup.png)：重复规则与提醒设置
 - [今日页实现截图](design/screenshots/calendar-today-live.png)：一屏月历 + 当天安排栏 + 界面内提醒（第一阶段）
+- [年视图实现截图](design/screenshots/calendar-year-live.png)：12 个月份卡片、事件色条与跨年浏览
 - [新建任务弹窗实现截图](design/screenshots/new-task-dialog-live.png)：统一任务弹窗中的重复与提醒设置
 
 ## 当前版本边界

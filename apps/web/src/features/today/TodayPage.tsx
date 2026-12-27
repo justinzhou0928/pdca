@@ -90,6 +90,10 @@ export function TodayPage() {
       if (currentMs >= next.from && currentMs <= next.to) return current;
       const todayMs = dayjs().startOf("day").valueOf();
       if (todayMs >= next.from && todayMs <= next.to) return today;
+      // Year views start on the first week's Monday (late December), so pick January 1 instead.
+      if (next.to - next.from > 100 * 86_400_000) {
+        return `${dayjs(next.from + 7 * 86_400_000).year()}-01-01`;
+      }
       return localDateKey(next.from);
     });
   }
@@ -136,11 +140,14 @@ export function TodayPage() {
   }
 
   const monthKey = range ? dayjs(range.from + 7 * 86_400_000).format("YYYY-MM") : dayjs().format("YYYY-MM");
-  const periodLabel = view === "week" ? "本周" : "本月";
+  const yearKey = range ? dayjs(range.from + 7 * 86_400_000).year() : dayjs().year();
+  const periodLabel = view === "week" ? "本周" : view === "year" ? "本年" : "本月";
   const periodCount =
     view === "week"
       ? events.length
-      : events.filter((event) => dayjs(event.at).format("YYYY-MM") === monthKey).length;
+      : view === "year"
+        ? events.filter((event) => dayjs(event.at).year() === yearKey).length
+        : events.filter((event) => dayjs(event.at).format("YYYY-MM") === monthKey).length;
   const checkinCount = events.filter((event) => event.kind === "checkin").length;
   const scopeCount = events.filter((event) => event.kind !== "checkin").length;
   const loading = calendarQuery.isFetching && Boolean(calendarData);
@@ -196,7 +203,7 @@ export function TodayPage() {
           onSelectDate={setSelectedDate}
           onEventClick={(event) => void openEvent(event)}
           onRangeChange={handleRange}
-          rangeLabel={`${periodLabel} ${periodCount} 项安排`}
+          rangeLabel={view === "year" ? `共 ${periodCount} 项安排` : `${periodLabel} ${periodCount} 项安排`}
           scopeCount={scopeCount}
           overdueCount={overdue.length}
           loading={loading}
