@@ -1,39 +1,71 @@
 import dayjs from "dayjs";
-import { isPastDue } from "@pdca/shared";
+import type {
+  CheckInDecision,
+  CheckInStatus,
+  MetricDirection,
+  ObjectiveStatus,
+  WorkItemStatus,
+} from "@pdca/shared";
 
-interface DueInfo {
-  text: string;
-  overdue: boolean;
+export const OBJECTIVE_STATUS: Record<ObjectiveStatus, { label: string; tone: string }> = {
+  on_track: { label: "正常推进", tone: "green" },
+  caution: { label: "需要关注", tone: "amber" },
+  off_track: { label: "已偏离", tone: "red" },
+  achieved: { label: "已达成", tone: "blue" },
+  cancelled: { label: "已终止", tone: "slate" },
+};
+
+export const CHECK_STATUS: Record<CheckInStatus, { label: string; tone: string }> = {
+  on_track: { label: "正常推进", tone: "green" },
+  caution: { label: "需要关注", tone: "amber" },
+  off_track: { label: "已偏离", tone: "red" },
+};
+
+export const WORK_STATUS: Record<WorkItemStatus, { label: string; tone: string }> = {
+  todo: { label: "待开始", tone: "slate" },
+  doing: { label: "进行中", tone: "indigo" },
+  done: { label: "已完成", tone: "green" },
+  cancelled: { label: "已取消", tone: "slate" },
+};
+
+export const DECISION_LABEL: Record<CheckInDecision, string> = {
+  continue: "继续推进",
+  adjust: "调整计划",
+  complete: "完成并复盘",
+  stop: "终止",
+};
+
+export const DIRECTION_LABEL: Record<MetricDirection, string> = {
+  lower_is_better: "越低越好",
+  higher_is_better: "越高越好",
+};
+
+export function formatDate(ms: number | null | undefined, fallback = "未设置"): string {
+  return ms == null ? fallback : dayjs(ms).format("MM月DD日");
 }
 
-export function formatDue(dueAt: number | null): DueInfo {
-  if (dueAt === null) return { text: "无截止", overdue: false };
-
-  const due = dayjs(dueAt);
-  const now = dayjs();
-  const overdue = isPastDue(dueAt, now.valueOf());
-  const dayDiff = due.startOf("day").diff(now.startOf("day"), "day");
-
-  let prefix: string;
-  if (dayDiff === 0) prefix = "今天";
-  else if (dayDiff === 1) prefix = "明天";
-  else if (dayDiff === -1) prefix = "昨天";
-  else prefix = due.format("MM-DD");
-
-  return { text: `${prefix} ${due.format("HH:mm")}`, overdue };
+export function formatDateTime(ms: number | null | undefined): string {
+  return ms == null ? "—" : dayjs(ms).format("MM月DD日 HH:mm");
 }
 
-export function formatTime(timestamp: number): string {
-  return dayjs(timestamp).format("MM-DD HH:mm");
+export function formatShortDate(ms: number | null | undefined): string {
+  return ms == null ? "—" : dayjs(ms).format("MM-DD");
 }
 
-export const WEEKDAYS = ["周日", "周一", "周二", "周三", "周四", "周五", "周六"];
+export function dateInputValue(ms: number | null | undefined): string {
+  return ms == null ? "" : dayjs(ms).format("YYYY-MM-DD");
+}
 
-export function getPageTitle(pathname: string): string {
-  if (pathname.startsWith("/weekly")) return "周回顾";
-  if (pathname.startsWith("/admin")) return "平台管理";
-  if (pathname.startsWith("/act")) return "改进项";
-  if (pathname.startsWith("/items/")) return "事项详情";
-  if (pathname.startsWith("/items")) return "全部事项";
-  return "今日总览";
+/** Date-only `<input type="date">` value → end-of-day local timestamp (for deadlines). */
+export function endOfDayFromDateInput(value: string): number | null {
+  if (!value) return null;
+  const date = dayjs(`${value}T23:59:00`);
+  return date.isValid() ? date.valueOf() : null;
+}
+
+/** Date-only input for check-in schedules defaults to 09:00 local. */
+export function morningFromDateInput(value: string): number | null {
+  if (!value) return null;
+  const date = dayjs(`${value}T09:00:00`);
+  return date.isValid() ? date.valueOf() : null;
 }

@@ -27,9 +27,7 @@
     "predev:web": "npm run build -w @pdca/shared",
     "dev:web": "npm run dev -w @pdca/web",
     "start": "npm run start -w @pdca/server",
-    "db:migrate": "npm run db:migrate -w @pdca/server",
-    "db:migrate:test": "npm run db:migrate:test -w @pdca/server",
-    "db:cleanup:test": "npm run db:cleanup:test -w @pdca/server"
+    "db:migrate": "npm run db:migrate -w @pdca/server"
   },
   "engines": {
     "node": ">=22"
@@ -45,7 +43,6 @@
     "@playwright/test": "^1.65.1",
     "@types/node": "^22.10.2",
     "concurrently": "^10.0.7",
-    "jose": "^6.2.18",
     "jscpd": "^5.4.3"
   }
 }

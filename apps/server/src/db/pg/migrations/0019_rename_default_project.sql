@@ -1,1 +1,0 @@
-update app.projects set name = '我的项目' where name = '个人空间';

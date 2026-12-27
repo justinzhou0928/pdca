@@ -1,187 +1,284 @@
-import { useEffect, useState } from "react";
-import { Button, Divider, Form, Input, List, Modal, Select, Space, Tag, Typography, message } from "antd";
-import { projectsApi, type ProjectDetail, type ProjectSummary } from "../api/projects";
+import { useEffect, useState, type FormEvent } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { ROLE_LABELS, type ProjectSummary, type ProjectVisibility } from "@pdca/shared";
+import { ApiError, projectsApi } from "../api/client";
+import { useProject } from "../lib/project";
+import { useToast } from "../lib/toast";
+import { Icon, Modal } from "../lib/ui";
 
-interface Props {
-  open: boolean;
-  project: ProjectSummary | null;
-  onClose: () => void;
-  onChanged: (project: ProjectSummary) => void;
-}
-
-export function ProjectDialog({ open, project, onClose, onChanged }: Props) {
-  const [form] = Form.useForm<{ name: string; visibility: "private" | "shared" }>();
-  const [inviteForm] = Form.useForm<{ email: string; role: "editor" | "viewer" }>();
-  const [createForm] = Form.useForm<{ name: string }>();
-  const [detail, setDetail] = useState<ProjectDetail | null>(null);
+export function CreateProjectDialog({ onClose }: { onClose: () => void }) {
+  const queryClient = useQueryClient();
+  const toast = useToast();
+  const { selectProject } = useProject();
+  const [name, setName] = useState("");
+  const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const creating = !project;
-  const isOwner = project?.role === "owner";
 
-  useEffect(() => {
-    if (!open) return;
-    setDetail(null);
-    if (creating) {
-      createForm.resetFields();
+  async function submit(event: FormEvent): Promise<void> {
+    event.preventDefault();
+    if (!name.trim()) {
+      setError("请输入项目名称");
       return;
     }
-    form.setFieldsValue({ name: project.name, visibility: project.visibility });
-    void projectsApi.detail(project.id).then(setDetail).catch((error: Error) => message.error(error.message));
-  }, [open, project, creating, form, createForm]);
-
-  async function handleCreate(values: { name: string }): Promise<void> {
     setBusy(true);
+    setError(null);
     try {
-      const created = await projectsApi.create(values.name.trim());
-      onChanged(created);
+      const created = await projectsApi.create(name.trim());
+      queryClient.setQueryData<ProjectSummary[]>(["projects"], (old) => [...(old ?? []), created]);
+      selectProject(created.id);
+      toast.showToast("项目已创建");
       onClose();
-    } catch (error) {
-      message.error((error as Error).message);
+    } catch (cause) {
+      setError(cause instanceof ApiError ? cause.message : "创建项目失败，请重试");
     } finally {
       setBusy(false);
-    }
-  }
-
-  async function handleSave(values: { name: string; visibility: "private" | "shared" }): Promise<void> {
-    if (!project) return;
-    setBusy(true);
-    try {
-      const updated = await projectsApi.update(project.id, {
-        name: values.name.trim(),
-        visibility: values.visibility,
-      });
-      onChanged(updated);
-      const next = await projectsApi.detail(project.id);
-      setDetail(next);
-      message.success("项目已更新");
-    } catch (error) {
-      message.error((error as Error).message);
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  async function handleInvite(values: { email: string; role: "editor" | "viewer" }): Promise<void> {
-    if (!project) return;
-    setBusy(true);
-    try {
-      await projectsApi.invite(project.id, values.email.trim(), values.role);
-      inviteForm.resetFields();
-      setDetail(await projectsApi.detail(project.id));
-      message.success("成员已添加");
-    } catch (error) {
-      message.error((error as Error).message);
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  async function handleRemove(memberId: string): Promise<void> {
-    if (!project) return;
-    try {
-      await projectsApi.removeMember(project.id, memberId);
-      setDetail(await projectsApi.detail(project.id));
-    } catch (error) {
-      message.error((error as Error).message);
     }
   }
 
   return (
     <Modal
-      open={open}
-      title={creating ? "新建项目" : "项目设置"}
-      onCancel={onClose}
-      footer={null}
-      destroyOnHidden
-      width={560}
+      title="新建项目"
+      subtitle="项目是协作与可见性的边界。"
+      onClose={onClose}
+      footer={
+        <>
+          <button className="btn btn--ghost" type="button" onClick={onClose}>
+            取消
+          </button>
+          <button className="btn btn--primary" type="submit" form="create-project-form" disabled={busy}>
+            {busy ? "创建中…" : "创建私有项目"}
+          </button>
+        </>
+      }
     >
-      {creating ? (
-        <Form form={createForm} layout="vertical" onFinish={(values) => void handleCreate(values)}>
-          <Form.Item name="name" label="项目名称" rules={[{ required: true, message: "请输入项目名称" }]}>
-            <Input placeholder="例如：Q4 交付改进" maxLength={100} />
-          </Form.Item>
-          <Button type="primary" htmlType="submit" loading={busy} block>
-            创建私有项目
-          </Button>
-        </Form>
-      ) : (
-        <Space direction="vertical" size={16} style={{ width: "100%" }}>
-          <Form form={form} layout="vertical" onFinish={(values) => void handleSave(values)} disabled={!isOwner}>
-            <Form.Item name="name" label="项目名称" rules={[{ required: true, message: "请输入项目名称" }]}>
-              <Input maxLength={100} />
-            </Form.Item>
-            <Form.Item name="visibility" label="可见性">
-              <Select
-                options={[
-                  { value: "private", label: "私有（仅自己）" },
-                  { value: "shared", label: "共享（指定成员）" },
-                ]}
-              />
-            </Form.Item>
-            {isOwner && (
-              <Button type="primary" htmlType="submit" loading={busy}>
-                保存
-              </Button>
-            )}
-          </Form>
-
-          <Divider style={{ margin: 0 }}>成员</Divider>
-          <List
-            size="small"
-            dataSource={detail?.members ?? []}
-            locale={{ emptyText: "暂无成员" }}
-            renderItem={(member) => (
-              <List.Item
-                actions={
-                  isOwner && member.role !== "owner"
-                    ? [
-                        <Button key="remove" type="link" danger size="small" onClick={() => void handleRemove(member.id)}>
-                          移除
-                        </Button>,
-                      ]
-                    : undefined
-                }
-              >
-                <List.Item.Meta
-                  title={
-                    <Space>
-                      <span>{member.email}</span>
-                      <Tag color={member.role === "owner" ? "gold" : member.role === "editor" ? "blue" : "default"}>
-                        {member.role}
-                      </Tag>
-                      {!member.userId && <Tag>待登录</Tag>}
-                    </Space>
-                  }
-                />
-              </List.Item>
-            )}
+      <form id="create-project-form" onSubmit={(event) => void submit(event)}>
+        {error && <div className="form-error">{error}</div>}
+        <label className="form-field">
+          <span className="form-label">项目名称</span>
+          <input
+            className="form-input"
+            autoFocus
+            maxLength={100}
+            placeholder="例如：Q4 交付改进"
+            value={name}
+            onChange={(event) => setName(event.target.value)}
           />
+        </label>
+        <p className="form-hint">创建后你是项目所有者，可以在项目设置里邀请成员或修改可见性。</p>
+      </form>
+    </Modal>
+  );
+}
 
-          {isOwner && (
-            <Form form={inviteForm} layout="inline" onFinish={(values) => void handleInvite(values)} initialValues={{ role: "viewer" }}>
-              <Form.Item name="email" rules={[{ required: true, type: "email", message: "请输入邮箱" }]} style={{ flex: 1 }}>
-                <Input placeholder="成员邮箱" />
-              </Form.Item>
-              <Form.Item name="role">
-                <Select
-                  style={{ width: 100 }}
-                  options={[
-                    { value: "editor", label: "可编辑" },
-                    { value: "viewer", label: "只读" },
-                  ]}
-                />
-              </Form.Item>
-              <Button type="primary" htmlType="submit" loading={busy}>
-                添加
-              </Button>
-            </Form>
-          )}
+export function ProjectSettingsDialog({
+  project,
+  onClose,
+}: {
+  project: ProjectSummary;
+  onClose: () => void;
+}) {
+  const queryClient = useQueryClient();
+  const toast = useToast();
+  const canManage = project.role === "owner";
+  const detail = useQuery({
+    queryKey: ["project-detail", project.id],
+    queryFn: () => projectsApi.detail(project.id),
+  });
+  const [name, setName] = useState(project.name);
+  const [visibility, setVisibility] = useState<ProjectVisibility>(project.visibility);
+  const [email, setEmail] = useState("");
+  const [inviteRole, setInviteRole] = useState<"editor" | "viewer">("viewer");
+  const [inviteLink, setInviteLink] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
 
-          {!isOwner && (
-            <Typography.Text type="secondary">只有项目所有者可以修改项目或管理成员。</Typography.Text>
+  useEffect(() => {
+    setName(project.name);
+    setVisibility(project.visibility);
+  }, [project.id, project.name, project.visibility]);
+
+  async function refreshAll(): Promise<void> {
+    await Promise.all([
+      queryClient.invalidateQueries({ queryKey: ["projects"] }),
+      queryClient.invalidateQueries({ queryKey: ["project-detail", project.id] }),
+    ]);
+  }
+
+  async function saveSettings(event: FormEvent): Promise<void> {
+    event.preventDefault();
+    setBusy(true);
+    setError(null);
+    try {
+      const updated = await projectsApi.update(project.id, { name: name.trim(), visibility });
+      queryClient.setQueryData<ProjectSummary[]>(["projects"], (old) =>
+        old?.map((item) => (item.id === updated.id ? updated : item)),
+      );
+      await refreshAll();
+      toast.showToast("项目已更新");
+    } catch (cause) {
+      setError(cause instanceof ApiError ? cause.message : "保存失败，请重试");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function invite(event: FormEvent): Promise<void> {
+    event.preventDefault();
+    if (!email.trim()) return;
+    setBusy(true);
+    setError(null);
+    try {
+      const member = await projectsApi.invite(project.id, email.trim(), inviteRole);
+      setEmail("");
+      if (member.inviteToken) {
+        setInviteLink(`${window.location.origin}/join?token=${encodeURIComponent(member.inviteToken)}`);
+        toast.showToast("邀请链接已生成，请发给对方");
+      } else {
+        toast.showToast("成员权限已更新");
+      }
+      await refreshAll();
+    } catch (cause) {
+      setError(cause instanceof ApiError ? cause.message : "邀请失败，请重试");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function copyInviteLink(): Promise<void> {
+    if (!inviteLink) return;
+    try {
+      await navigator.clipboard.writeText(inviteLink);
+      toast.showToast("邀请链接已复制");
+    } catch {
+      window.prompt("复制邀请链接", inviteLink);
+    }
+  }
+
+  async function removeMember(memberId: string): Promise<void> {
+    if (!window.confirm("移除这个成员？对方将立即失去项目访问权限。")) return;
+    setBusy(true);
+    setError(null);
+    try {
+      await projectsApi.removeMember(project.id, memberId);
+      await refreshAll();
+      toast.showToast("成员已移除");
+    } catch (cause) {
+      setError(cause instanceof ApiError ? cause.message : "移除失败，请重试");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const members = detail.data?.members ?? [];
+
+  return (
+    <Modal title="项目设置" subtitle={project.name} onClose={onClose}>
+      {error && <div className="form-error">{error}</div>}
+      <form onSubmit={(event) => void saveSettings(event)}>
+        <div className="settings-section">
+          <div className="settings-section__title">基本信息</div>
+          <div className="form-field">
+            <label className="form-label" htmlFor="settings-project-name">项目名称</label>
+            <input
+              id="settings-project-name"
+              className="form-input"
+              value={name}
+              maxLength={100}
+              disabled={!canManage}
+              onChange={(event) => setName(event.target.value)}
+            />
+          </div>
+          <div className="form-field">
+            <label className="form-label" htmlFor="settings-project-visibility">可见性</label>
+            <select
+              id="settings-project-visibility"
+              className="form-select"
+              value={visibility}
+              disabled={!canManage}
+              onChange={(event) => setVisibility(event.target.value as ProjectVisibility)}
+            >
+              <option value="private">私有（仅自己）</option>
+              <option value="shared">共享（指定成员）</option>
+            </select>
+          </div>
+          {canManage && (
+            <button className="btn btn--primary btn--small" type="submit" disabled={busy}>
+              保存
+            </button>
           )}
-        </Space>
-      )}
+          {!canManage && <p className="form-hint">只有项目所有者可以修改项目或管理成员。</p>}
+        </div>
+      </form>
+
+      <div className="settings-section">
+        <div className="settings-section__title">成员</div>
+        {detail.isPending ? (
+          <p className="form-hint">正在载入成员…</p>
+        ) : (
+          <div className="member-list">
+            {members.map((member) => (
+              <div className="member-row" key={member.id}>
+                <span className={`activity-ico ${member.role === "owner" ? "amber" : "indigo"}`}>
+                  <Icon name="users" />
+                </span>
+                <div className="member-row__main">
+                  <strong>{member.email}</strong>
+                  <small>{ROLE_LABELS[member.role]}{member.userId ? "" : " · 待接受邀请"}</small>
+                </div>
+                {canManage && member.role !== "owner" && (
+                  <button
+                    className="btn btn--text btn--small"
+                    type="button"
+                    disabled={busy}
+                    onClick={() => void removeMember(member.id)}
+                  >
+                    移除
+                  </button>
+                )}
+              </div>
+            ))}
+          </div>
+        )}
+        {canManage && (
+          <form className="invite-form" onSubmit={(event) => void invite(event)}>
+            <label className="form-field invite-form__email">
+              <span className="form-label">添加成员</span>
+              <input
+                className="form-input"
+                type="email"
+                placeholder="成员邮箱"
+                value={email}
+                onChange={(event) => setEmail(event.target.value)}
+              />
+            </label>
+            <label className="form-field invite-form__role">
+              <span className="form-label">权限</span>
+              <select
+                className="form-select"
+                value={inviteRole}
+                onChange={(event) => setInviteRole(event.target.value as "editor" | "viewer")}
+              >
+                <option value="viewer">只读</option>
+                <option value="editor">可编辑</option>
+              </select>
+            </label>
+            <button className="btn btn--small" type="submit" disabled={busy || !email.trim()}>
+              添加
+            </button>
+          </form>
+        )}
+        {inviteLink && (
+          <div style={{ marginTop: 12 }}>
+            <p className="form-hint">请把下面的链接发给对方；链接 7 天内有效，只能使用一次。</p>
+            <div style={{ display: "flex", gap: 8 }}>
+              <input className="form-input" readOnly value={inviteLink} onFocus={(event) => event.target.select()} />
+              <button className="btn btn--small" type="button" onClick={() => void copyInviteLink()}>
+                复制
+              </button>
+            </div>
+          </div>
+        )}
+      </div>
     </Modal>
   );
 }

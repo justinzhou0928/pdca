@@ -1,1 +1,0 @@
-alter table app.reviews drop constraint if exists reviews_unmet_outcome_check;

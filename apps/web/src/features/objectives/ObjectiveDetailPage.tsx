@@ -1,0 +1,236 @@
+import { useState } from "react";
+import { Link, useParams, useSearchParams } from "react-router-dom";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  objectivesApi,
+  ApiError,
+} from "../../api/client";
+import { invalidateObjectiveViews } from "../../lib/cache";
+import { formatDate } from "../../lib/format";
+import { useProject } from "../../lib/project";
+import { useToast } from "../../lib/toast";
+import { Avatar, ErrorPanel, Icon, Loading, ProgressBar, StatusPill } from "../../lib/ui";
+import { TaskTree } from "../work/TaskTree";
+import { ObjectiveDialog } from "./ObjectiveDialog";
+import { CheckInDrawer } from "./CheckInDrawer";
+import { ObjectiveActivityTab } from "./ObjectiveActivityTab";
+import { ObjectiveChecksTab } from "./ObjectiveChecksTab";
+import { LatestCheckCard, MetricSideCard, RecentActivityCard } from "./ObjectiveSideCards";
+
+type Tab = "tasks" | "checks" | "activity";
+
+function isTab(value: string | null): value is Tab {
+  return value === "tasks" || value === "checks" || value === "activity";
+}
+
+export function ObjectiveDetailPage() {
+  const params = useParams<{ id: string }>();
+  const objectiveId = Number(params.id ?? "");
+  const validId = Number.isInteger(objectiveId) && objectiveId > 0;
+  const [searchParams, setSearchParams] = useSearchParams();
+  const tabParam = searchParams.get("tab");
+  const tab: Tab = isTab(tabParam) ? tabParam : "tasks";
+  const { currentProject, can } = useProject();
+  const projectId = currentProject?.id;
+  const queryClient = useQueryClient();
+  const toast = useToast();
+  const [checkInOpen, setCheckInOpen] = useState(false);
+  const [editOpen, setEditOpen] = useState(false);
+
+  const objectiveQuery = useQuery({
+    queryKey: ["objective", objectiveId, projectId],
+    queryFn: () => objectivesApi.get(objectiveId),
+    enabled: validId && Boolean(projectId),
+  });
+  const workTreeQuery = useQuery({
+    queryKey: ["objective-work-items", objectiveId, projectId],
+    queryFn: () => objectivesApi.workTree(objectiveId),
+    enabled: validId && Boolean(projectId),
+  });
+  const checksQuery = useQuery({
+    queryKey: ["objective-check-ins", objectiveId, projectId],
+    queryFn: () => objectivesApi.checkIns(objectiveId),
+    enabled: validId && Boolean(projectId),
+  });
+  const activityQuery = useQuery({
+    queryKey: ["objective-activity", objectiveId, projectId],
+    queryFn: () => objectivesApi.activity(objectiveId),
+    enabled: validId && Boolean(projectId),
+  });
+
+  const reopen = useMutation({
+    mutationFn: () => objectivesApi.reopen(objectiveId),
+    onSuccess: () => {
+      if (projectId) invalidateObjectiveViews(queryClient, projectId, objectiveId);
+      toast.showToast("目标已重开");
+    },
+    onError: (cause) => toast.showToast(cause instanceof ApiError ? cause.message : "重开失败"),
+  });
+
+  if (!validId) {
+    return (
+      <div className="page">
+        <div className="card empty-panel"><strong>目标不存在</strong><Link to="/objectives">返回目标</Link></div>
+      </div>
+    );
+  }
+  if (objectiveQuery.isPending) return <Loading />;
+  if (objectiveQuery.isError) {
+    return <ErrorPanel message={`目标加载失败：${objectiveQuery.error.message}`} onRetry={() => void objectiveQuery.refetch()} />;
+  }
+
+  const objective = objectiveQuery.data;
+  const closed = objective.status === "achieved" || objective.status === "cancelled";
+  const taskDone = objective.workCounts.done;
+  const taskTotal = objective.workCounts.total;
+  const taskPercent = taskTotal > 0 ? Math.round((taskDone / taskTotal) * 100) : 0;
+  const taskEditable = !closed && can("work_item:update") && can("work_item:create");
+  const activityCount = activityQuery.data
+    ? activityQuery.data.comments.length + activityQuery.data.activities.length
+    : 0;
+  const metric = objective.metric;
+
+  function setTab(next: Tab): void {
+    const nextParams = new URLSearchParams(searchParams);
+    if (next === "tasks") nextParams.delete("tab");
+    else nextParams.set("tab", next);
+    setSearchParams(nextParams);
+  }
+
+  function invalidateThis(): void {
+    if (projectId) invalidateObjectiveViews(queryClient, projectId, objectiveId);
+  }
+
+  return (
+    <div className="page">
+      <div className="detail-topline">
+        <Link className="back-button" to="/objectives"><Icon name="arrow-left" /> 目标</Link>
+        <span>·</span><span>{currentProject?.name}</span>
+      </div>
+
+      <div className="detail-heading">
+        <div>
+          <div className="detail-tags">
+            <StatusPill status={objective.status} />
+            <span className="plain-tag">
+              <Icon name="calendar" />
+              {closed ? `已于 ${formatDate(objective.closedAt)} 关闭` : `下次检查 ${formatDate(objective.nextCheckAt)}`}
+            </span>
+          </div>
+          <h1>{objective.title}</h1>
+          {objective.description && <p>{objective.description}</p>}
+        </div>
+        <div className="detail-actions">
+          {!closed && can("objective:update") && (
+            <button className="btn btn--ghost" type="button" onClick={() => setEditOpen(true)}>
+              编辑目标
+            </button>
+          )}
+          {!closed && can("objective:checkin") && (
+            <button className="btn btn--primary" type="button" onClick={() => setCheckInOpen(true)}>
+              <Icon name="plus" /> 写检查
+            </button>
+          )}
+          {closed && can("objective:reopen") && (
+            <button className="btn" type="button" disabled={reopen.isPending} onClick={() => reopen.mutate()}>
+              {reopen.isPending ? "重开中…" : "重开目标"}
+            </button>
+          )}
+        </div>
+      </div>
+
+      <section className="card criteria-card">
+        <div className="criteria-main">
+          <div className="eyebrow">成功标准</div>
+          <p className="criteria-text">{objective.successCriteria}</p>
+        </div>
+        <div className="criteria-divider" />
+        <div className="criteria-stats">
+          <div className="criteria-stat"><span>目标值</span><strong>{metric ? `${metric.target}${metric.unit ? ` ${metric.unit}` : ""}` : "—"}</strong></div>
+          <div className="criteria-stat"><span>当前</span><strong>{metric ? `${metric.current}${metric.unit ? ` ${metric.unit}` : ""}` : "—"}</strong></div>
+          <div className="criteria-stat"><span>检查节奏</span><strong>{closed ? "已关闭" : `每 ${objective.checkinCadenceDays} 天`}</strong></div>
+        </div>
+        <div className="criteria-divider" />
+        <div className="criteria-people">
+          <div className="criteria-person"><Avatar actor={objective.owner} size="sm" /><span><small>负责人</small><strong>{objective.owner?.name ?? "未分配"}</strong></span></div>
+          <div className="criteria-person"><Avatar actor={objective.reviewer} size="sm" /><span><small>审核人</small><strong>{objective.reviewer?.name ?? "未设置"}</strong></span></div>
+        </div>
+      </section>
+
+      <div className="detail-tabs">
+        <button className={`detail-tab${tab === "tasks" ? " is-active" : ""}`} type="button" onClick={() => setTab("tasks")}>
+          任务<span className="tab-count">{taskTotal}</span>
+        </button>
+        <button className={`detail-tab${tab === "checks" ? " is-active" : ""}`} type="button" onClick={() => setTab("checks")}>
+          检查<span className="tab-count">{checksQuery.data?.length ?? 0}</span>
+        </button>
+        <button className={`detail-tab${tab === "activity" ? " is-active" : ""}`} type="button" onClick={() => setTab("activity")}>
+          动态<span className="tab-count">{activityCount}</span>
+        </button>
+      </div>
+
+      {tab === "tasks" && (
+        <div className="detail-grid">
+          <div className="main-column">
+            <section className="card task-card">
+              <div className="task-card__head">
+                <div>
+                  <div className="eyebrow">工作拆解</div>
+                  <h2>任务</h2>
+                </div>
+              </div>
+              <div className="task-overall">
+                <ProgressBar value={taskPercent} />
+                <span>{taskDone} / {taskTotal} 已完成</span>
+              </div>
+              <TaskTree
+                objectiveId={objective.id}
+                nodes={workTreeQuery.data ?? []}
+                editable={taskEditable}
+                isLoading={workTreeQuery.isPending}
+              />
+            </section>
+          </div>
+          <aside className="side-stack">
+            <LatestCheckCard objective={objective} onViewChecks={() => setTab("checks")} />
+            <MetricSideCard objective={objective} />
+            <RecentActivityCard
+              activities={activityQuery.data?.activities ?? []}
+              onViewActivity={() => setTab("activity")}
+            />
+          </aside>
+        </div>
+      )}
+
+      {tab === "checks" && <ObjectiveChecksTab checks={checksQuery.data ?? []} objective={objective} />}
+
+      {tab === "activity" && (
+        <ObjectiveActivityTab
+          objective={objective}
+          data={activityQuery.data}
+          isLoading={activityQuery.isPending}
+          canComment={can("objective:comment")}
+        />
+      )}
+
+      {checkInOpen && (
+        <CheckInDrawer
+          objective={objective}
+          onClose={() => setCheckInOpen(false)}
+          onSubmitted={invalidateThis}
+        />
+      )}
+      {editOpen && (
+        <ObjectiveDialog
+          objective={objective}
+          onClose={() => setEditOpen(false)}
+          onSaved={() => {
+            setEditOpen(false);
+            invalidateThis();
+            toast.showToast("目标已更新");
+          }}
+        />
+      )}
+    </div>
+  );
+}

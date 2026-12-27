@@ -7,6 +7,7 @@ type AuthStatus = "loading" | "authed" | "anon";
 interface AuthContextValue {
   status: AuthStatus;
   user: AuthUser | null;
+  refresh: () => Promise<void>;
   signOutOf: () => Promise<void>;
 }
 
@@ -26,13 +27,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     void refresh();
     const onUnauthorized = () => {
-      // 会话过期：旧账号的缓存必须清掉，否则下一个登录者会看到上一人的数据
       queryClient.clear();
       void refresh();
     };
     window.addEventListener("pdca:unauthorized", onUnauthorized);
     return () => window.removeEventListener("pdca:unauthorized", onUnauthorized);
-  }, [refresh, queryClient]);
+  }, [queryClient, refresh]);
 
   const signOutOf = useCallback(async () => {
     await signOut();
@@ -42,9 +42,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [queryClient]);
 
   return (
-    <AuthContext.Provider value={{ status, user, signOutOf }}>
-      {children}
-    </AuthContext.Provider>
+    <AuthContext.Provider value={{ status, user, refresh, signOutOf }}>{children}</AuthContext.Provider>
   );
 }
 

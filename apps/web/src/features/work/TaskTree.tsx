@@ -1,0 +1,194 @@
+import { useState } from "react";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import type { WorkItem, WorkItemNode, WorkItemStatus } from "@pdca/shared";
+import { ApiError, workItemsApi } from "../../api/client";
+import { invalidateObjectiveViews } from "../../lib/cache";
+import { formatShortDate } from "../../lib/format";
+import { useProject } from "../../lib/project";
+import { useToast } from "../../lib/toast";
+import { Avatar, Icon, WorkStatusSelect } from "../../lib/ui";
+import { WorkItemDialog } from "./WorkItemDialog";
+
+interface TaskTreeProps {
+  objectiveId: number;
+  nodes: WorkItemNode[];
+  editable: boolean;
+  isLoading?: boolean;
+}
+
+export function TaskTree({ objectiveId, nodes, editable, isLoading = false }: TaskTreeProps) {
+  const queryClient = useQueryClient();
+  const toast = useToast();
+  const { currentProject } = useProject();
+  const projectId = currentProject?.id;
+  const [collapsed, setCollapsed] = useState<Set<number>>(new Set());
+  const [dialog, setDialog] = useState<
+    | { mode: "create"; parentId: number | null; parentTitle: string | null }
+    | { mode: "edit"; task: WorkItem }
+    | null
+  >(null);
+
+  const updateStatus = useMutation({
+    mutationFn: ({ item, status }: { item: WorkItem; status: WorkItemStatus }) =>
+      workItemsApi.update(item.id, { status }),
+    onSuccess: () => {
+      if (projectId) invalidateObjectiveViews(queryClient, projectId, objectiveId);
+    },
+    onError: (error) => {
+      void toast.showToast(error instanceof ApiError ? error.message : "更新任务失败");
+    },
+  });
+
+  function toggleCollapsed(id: number): void {
+    setCollapsed((previous) => {
+      const next = new Set(previous);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  }
+
+  function changeStatus(item: WorkItem, status: WorkItemStatus): void {
+    if (status === item.status) return;
+    updateStatus.mutate({ item, status });
+  }
+
+  function toggleDone(item: WorkItem): void {
+    changeStatus(item, item.status === "done" ? "todo" : "done");
+  }
+
+  function statusCheck(item: WorkItem, disabled: boolean) {
+    const isDoing = item.status === "doing";
+    const isCancelled = item.status === "cancelled";
+    const visual = isDoing ? "doing" : item.status === "done" ? "done" : "todo";
+    return (
+      <button
+        type="button"
+        className={`task-check task-check--${visual}`}
+        disabled={disabled}
+        aria-label={item.status === "done" ? `重新打开任务 ${item.title}` : `完成任务 ${item.title}`}
+        onClick={() => toggleDone(item)}
+      >
+        {item.status === "done" && <Icon name="check" />}
+        {isDoing && <span style={{ width: 6, height: 6, borderRadius: "50%", background: "currentColor" }} />}
+        {isCancelled && <Icon name="minus" />}
+      </button>
+    );
+  }
+
+  function meta(item: WorkItemNode, root: boolean, disabled: boolean) {
+    const active = item.status === "todo" || item.status === "doing";
+    const soon = active && item.dueAt !== null && item.dueAt < Date.now() + 2 * 86_400_000;
+    return (
+      <div className="task-meta">
+        <span className="task-owner">
+          <Avatar actor={item.owner} size="sm" />
+          <span>{item.owner?.name ?? "未分配"}</span>
+        </span>
+        <span className={`task-due${item.status === "done" ? " is-done" : soon ? " is-soon" : ""}`}>
+          {formatShortDate(item.dueAt)}
+        </span>
+        {root && item.children.length > 0 && (
+          <span className="task-progress-text">
+            {item.children.filter((child) => child.status === "done").length}/{item.children.length}
+          </span>
+        )}
+        <WorkStatusSelect value={item.status} onChange={(value) => changeStatus(item, value)} disabled={disabled} />
+      </div>
+    );
+  }
+
+  function row(item: WorkItemNode, root: boolean, disabled: boolean) {
+    const hasChildren = item.children.length > 0;
+    const isCollapsed = collapsed.has(item.id);
+    const classes = [
+      "task-row",
+      root ? "task-row--root" : "task-row--child",
+      item.status === "done" ? "task-row--done" : "",
+      item.status === "doing" ? "task-row--doing" : "",
+      item.status === "cancelled" ? "task-row--cancelled" : "",
+    ].filter(Boolean).join(" ");
+
+    return (
+      <div key={item.id} className="task-block">
+        <div className={classes}>
+          {hasChildren ? (
+            <button
+              type="button"
+              className={`task-caret${isCollapsed ? "" : " is-open"}`}
+              aria-label={isCollapsed ? "展开子任务" : "收起子任务"}
+              onClick={() => toggleCollapsed(item.id)}
+            >
+              <Icon name="chevron-right" />
+            </button>
+          ) : (
+            <span className="task-caret is-placeholder" />
+          )}
+          {statusCheck(item, disabled)}
+          <button
+            type="button"
+            className="task-title-button task-title"
+            title={item.title}
+            disabled={!editable}
+            onClick={() => editable && setDialog({ mode: "edit", task: item })}
+          >
+            {item.title}
+          </button>
+          {meta(item, root, disabled)}
+        </div>
+        {hasChildren && !isCollapsed && (
+          <div className="task-children">
+            {item.children.map((child) => row(child, false, disabled))}
+            {editable && (
+              <button
+                type="button"
+                className="task-add-row task-add-row--child"
+                onClick={() => setDialog({ mode: "create", parentId: item.id, parentTitle: item.title })}
+              >
+                <Icon name="plus" /> 添加子任务
+              </button>
+            )}
+          </div>
+        )}
+      </div>
+    );
+  }
+
+  const disabled = !editable || updateStatus.isPending;
+
+  return (
+    <>
+      <div className="task-tree">
+        {isLoading && nodes.length === 0 && <div className="task-loading-row">正在载入任务…</div>}
+        {!isLoading && nodes.length === 0 && (
+          <div className="task-empty">还没有任务。先写下第一步要做什么。</div>
+        )}
+        {nodes.map((node) => row(node, true, disabled))}
+      </div>
+      {editable && (
+        <button
+          type="button"
+          className="task-add-row"
+          onClick={() => setDialog({ mode: "create", parentId: null, parentTitle: null })}
+        >
+          <Icon name="plus" /> 添加任务
+        </button>
+      )}
+      {dialog?.mode === "create" && (
+        <WorkItemDialog
+          objectiveId={objectiveId}
+          parentId={dialog.parentId}
+          parentTitle={dialog.parentTitle}
+          onClose={() => setDialog(null)}
+        />
+      )}
+      {dialog?.mode === "edit" && (
+        <WorkItemDialog
+          objectiveId={objectiveId}
+          existing={dialog.task}
+          onClose={() => setDialog(null)}
+        />
+      )}
+    </>
+  );
+}

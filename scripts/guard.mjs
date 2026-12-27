@@ -30,26 +30,15 @@ if (oversized.length > 0) {
   failures.push(`文件超过 ${MAX_FILE_LINES} 行：\n  ${oversized.join("\n  ")}`);
 }
 
-// 2) 迁移账本：文件名、序号、journal 必须一一对应
+// 2) 迁移文件：文件名必须以 0000 开始连续编号
 const sqlFiles = fs
   .readdirSync(MIGRATIONS_DIR)
   .filter((name) => /^\d{4}_.+\.sql$/.test(name))
   .sort();
-const journal = JSON.parse(
-  fs.readFileSync(path.join(MIGRATIONS_DIR, "meta", "_journal.json"), "utf8"),
-);
-const journalTags = journal.entries.map((entry) => entry.tag);
-const journalIdx = journal.entries.map((entry) => entry.idx);
-const fileTags = sqlFiles.map((name) => name.replace(/\.sql$/, ""));
-
-if (JSON.stringify(fileTags) !== JSON.stringify(journalTags)) {
-  failures.push(
-    `迁移文件与 journal 不一致：\n  文件 ${fileTags.join(", ")}\n  账本 ${journalTags.join(", ")}`,
-  );
-}
-const expectedIdx = journalTags.map((_, index) => index);
-if (JSON.stringify(journalIdx) !== JSON.stringify(expectedIdx)) {
-  failures.push(`迁移序号不连续：${journalIdx.join(", ")}`);
+const fileIdx = sqlFiles.map((name) => name.slice(0, 4));
+const expectedIdx = sqlFiles.map((_, index) => String(index).padStart(4, "0"));
+if (JSON.stringify(fileIdx) !== JSON.stringify(expectedIdx)) {
+  failures.push(`迁移文件序号必须从 0000 开始连续递增：${sqlFiles.join(", ")}`);
 }
 
 // 3) 重复代码：阈值随基线收紧，只允许不上升
@@ -76,4 +65,4 @@ if (failures.length > 0) {
   process.exit(1);
 }
 
-console.log(`护栏通过：文件 ≤ ${MAX_FILE_LINES} 行，迁移账本一致，重复率达标。`);
+console.log(`护栏通过：文件 ≤ ${MAX_FILE_LINES} 行，迁移编号连续，重复率达标。`);

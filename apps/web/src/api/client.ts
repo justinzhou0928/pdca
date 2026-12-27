@@ -1,43 +1,33 @@
 import type {
-  Action,
-  ActionFilter,
-  ActionWithSource,
-  ApiErrorPayload,
-  ClosureSummary,
-  CreateItemInput,
-  CreateLogInput,
-  CreatePlanNodeInput,
+  AdminAuditEntry,
+  AdminOverview,
+  AdminProject,
+  AdminUser,
+  CheckIn,
+  CheckInResult,
+  Comment,
+  CreateCheckInInput,
+  CreateObjectiveInput,
+  CreateWorkItemInput,
+  CreateWorklogInput,
   ExportPayload,
-  ExecutionEntry,
-  Item,
-  ItemDetail,
-  ItemStatus,
-  Log,
-  PageResult,
-  PlanMutationResult,
-  PlanNode,
-  ReorderPlanNodesInput,
-  StageCounts,
-  SubmitReviewInput,
-  SubmitReviewResult,
+  ObjectiveActivityPage,
+  ObjectiveDetail,
+  ObjectiveSummary,
+  ProjectDetail,
+  ProjectMember,
+  ProjectSummary,
+  ProjectVisibility,
+  ReorderWorkItemsInput,
   TodayDashboard,
-  UpdateItemInput,
-  UpdatePlanNodeInput,
+  UpdateObjectiveInput,
+  UpdateWorkItemInput,
   WeeklyDashboard,
+  WorkItem,
+  WorkItemNode,
+  WorkItemStatus,
+  Worklog,
 } from "@pdca/shared";
-
-export interface ListItemsParams {
-  status?: ItemStatus;
-  tag?: string;
-  q?: string;
-  priority?: 1 | 2 | 3;
-  sort?: "updated" | "due" | "priority";
-  from?: number;
-  to?: number;
-  archived?: "exclude" | "include" | "only";
-  limit?: number;
-  cursor?: string;
-}
 
 export class ApiError extends Error {
   readonly code: string;
@@ -53,9 +43,12 @@ export class ApiError extends Error {
 
 let currentProjectId: string | null = null;
 
-/** 由项目切换器设置；业务请求统一带项目上下文。 */
 export function setCurrentProjectId(projectId: string | null): void {
   currentProjectId = projectId;
+}
+
+export function getCurrentProjectId(): string | null {
+  return currentProjectId;
 }
 
 async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
@@ -65,185 +58,190 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
 
   const response = await fetch(`/api${path}`, { ...init, headers });
   const payload: unknown = await response.json().catch(() => null);
-
   if (!response.ok) {
-    if (response.status === 401) {
-      // 会话过期/未登录：通知 AuthProvider 刷新，路由守卫会回到登录页
-      window.dispatchEvent(new Event("pdca:unauthorized"));
-    }
-    const errorBody = payload as ApiErrorPayload | null;
-    const fallbackMessage =
-      payload === null && response.status >= 500
-        ? `接口没有返回数据（${response.status}）。API 可能未启动，运行 npm run dev 后重试。`
-        : `请求失败（${response.status}）`;
-
-    throw new ApiError(
-      errorBody?.error?.message ?? fallbackMessage,
-      errorBody?.error?.code ?? "UNKNOWN",
-      response.status,
-    );
+    if (response.status === 401) window.dispatchEvent(new Event("pdca:unauthorized"));
+    const body = payload as { error?: { code?: string; message?: string } } | null;
+    const message =
+      body?.error?.message ??
+      (response.status >= 500 ? `接口没有返回数据（${response.status}）` : `请求失败（${response.status}）`);
+    throw new ApiError(message, body?.error?.code ?? "UNKNOWN", response.status);
   }
-
   return payload as T;
 }
 
-export const api = {
-  stages(): Promise<StageCounts> {
-    return request<StageCounts>("/dashboard/stages");
+function queryString(params: Record<string, string | number | undefined | null>): string {
+  const search = new URLSearchParams();
+  for (const [key, value] of Object.entries(params)) {
+    if (value !== undefined && value !== null && value !== "") search.set(key, String(value));
+  }
+  const suffix = search.toString();
+  return suffix ? `?${suffix}` : "";
+}
+
+export const projectsApi = {
+  list(): Promise<ProjectSummary[]> {
+    return request<ProjectSummary[]>("/projects");
   },
 
-  checkQueue(): Promise<ExecutionEntry[]> {
-    return request<ExecutionEntry[]>("/dashboard/check-queue");
+  create(name: string): Promise<ProjectSummary> {
+    return request<ProjectSummary>("/projects", { method: "POST", body: JSON.stringify({ name }) });
   },
 
-  today(): Promise<TodayDashboard> {
-    return request<TodayDashboard>("/dashboard/today");
+  detail(id: string): Promise<ProjectDetail> {
+    return request<ProjectDetail>(`/projects/${id}`);
   },
 
-  closure(): Promise<ClosureSummary> {
-    return request<ClosureSummary>("/dashboard/closure");
+  update(id: string, input: { name?: string; visibility?: ProjectVisibility }): Promise<ProjectSummary> {
+    return request<ProjectSummary>(`/projects/${id}`, { method: "PATCH", body: JSON.stringify(input) });
   },
 
-  weekly(week?: string): Promise<WeeklyDashboard> {
-    const suffix = week ? `?week=${encodeURIComponent(week)}` : "";
-    return request<WeeklyDashboard>(`/dashboard/weekly${suffix}`);
-  },
-
-  item(id: number): Promise<ItemDetail> {
-    return request<ItemDetail>(`/items/${id}`);
-  },
-
-  createItem(input: CreateItemInput): Promise<Item> {
-    return request<Item>("/items", { method: "POST", body: JSON.stringify(input) });
-  },
-
-  listItemsPage(params: ListItemsParams = {}): Promise<PageResult<Item>> {
-    const search = new URLSearchParams();
-    if (params.status) search.set("status", params.status);
-    if (params.tag) search.set("tag", params.tag);
-    if (params.q) search.set("q", params.q);
-    if (params.priority !== undefined) search.set("priority", String(params.priority));
-    if (params.sort) search.set("sort", params.sort);
-    if (params.from !== undefined) search.set("from", String(params.from));
-    if (params.to !== undefined) search.set("to", String(params.to));
-    if (params.archived) search.set("archived", params.archived);
-    if (params.limit !== undefined) search.set("limit", String(params.limit));
-    if (params.cursor) search.set("cursor", params.cursor);
-
-    const suffix = search.toString();
-    return request<PageResult<Item>>(`/items${suffix ? `?${suffix}` : ""}`);
-  },
-
-  updateItem(id: number, input: UpdateItemInput): Promise<Item> {
-    return request<Item>(`/items/${id}`, { method: "PATCH", body: JSON.stringify(input) });
-  },
-
-  actionsPage(
-    filter: ActionFilter,
-    cursor?: string | null,
-  ): Promise<PageResult<ActionWithSource>> {
-    const search = new URLSearchParams({ filter });
-    if (cursor) search.set("cursor", cursor);
-    return request<PageResult<ActionWithSource>>(`/actions?${search.toString()}`);
-  },
-
-  convertAction(id: number): Promise<{ action: Action; item: Item }> {
-    return request<{ action: Action; item: Item }>(`/actions/${id}/convert`, {
+  invite(id: string, email: string, role: "editor" | "viewer"): Promise<ProjectMember> {
+    return request<ProjectMember>(`/projects/${id}/members`, {
       method: "POST",
+      body: JSON.stringify({ email, role }),
     });
   },
 
-  startItem(id: number): Promise<Item> {
-    return request<Item>(`/items/${id}/start`, { method: "POST" });
+  acceptInvite(token: string): Promise<ProjectDetail> {
+    return request<ProjectDetail>("/invites/accept", {
+      method: "POST",
+      body: JSON.stringify({ token }),
+    });
   },
 
-  archiveItem(id: number): Promise<Item> {
-    return request<Item>(`/items/${id}/archive`, { method: "POST" });
+  removeMember(id: string, memberId: string): Promise<void> {
+    return request<void>(`/projects/${id}/members/${memberId}`, { method: "DELETE" });
+  },
+};
+
+export const objectivesApi = {
+  list(params: { q?: string; status?: string } = {}): Promise<ObjectiveSummary[]> {
+    return request<ObjectiveSummary[]>(`/objectives${queryString(params)}`);
   },
 
-  restoreItem(id: number): Promise<Item> {
-    return request<Item>(`/items/${id}/restore`, { method: "POST" });
+  create(input: CreateObjectiveInput): Promise<ObjectiveDetail> {
+    return request<ObjectiveDetail>("/objectives", { method: "POST", body: JSON.stringify(input) });
   },
 
-  addLog(itemId: number, input: CreateLogInput): Promise<Log> {
-    return request<Log>(`/items/${itemId}/logs`, {
+  get(id: number): Promise<ObjectiveDetail> {
+    return request<ObjectiveDetail>(`/objectives/${id}`);
+  },
+
+  update(id: number, input: UpdateObjectiveInput): Promise<ObjectiveDetail> {
+    return request<ObjectiveDetail>(`/objectives/${id}`, { method: "PATCH", body: JSON.stringify(input) });
+  },
+
+  reopen(id: number): Promise<ObjectiveDetail> {
+    return request<ObjectiveDetail>(`/objectives/${id}/reopen`, { method: "POST" });
+  },
+
+  workTree(id: number): Promise<WorkItemNode[]> {
+    return request<WorkItemNode[]>(`/objectives/${id}/work-items`);
+  },
+
+  createWorkItem(id: number, input: CreateWorkItemInput): Promise<WorkItem> {
+    return request<WorkItem>(`/objectives/${id}/work-items`, {
       method: "POST",
       body: JSON.stringify(input),
     });
   },
 
-  updateLog(
-    itemId: number,
-    logId: number,
-    input: { content?: string; minutes?: number | null; createdAt?: number },
-  ): Promise<Log> {
-    return request<Log>(`/items/${itemId}/logs/${logId}`, {
-      method: "PATCH",
-      body: JSON.stringify(input),
-    });
+  checkIns(id: number): Promise<CheckIn[]> {
+    return request<CheckIn[]>(`/objectives/${id}/check-ins`);
   },
 
-  deleteLog(itemId: number, logId: number): Promise<{ id: number }> {
-    return request<{ id: number }>(`/items/${itemId}/logs/${logId}`, { method: "DELETE" });
-  },
-
-  submitReview(itemId: number, input: SubmitReviewInput): Promise<SubmitReviewResult> {
-    return request<SubmitReviewResult>(`/items/${itemId}/reviews`, {
+  submitCheckIn(id: number, input: CreateCheckInInput): Promise<CheckInResult> {
+    return request<CheckInResult>(`/objectives/${id}/check-ins`, {
       method: "POST",
       body: JSON.stringify(input),
     });
   },
 
-  planTree(itemId: number): Promise<PlanNode[]> {
-    return request<PlanNode[]>(`/items/${itemId}/plan-tree`);
+  activity(id: number): Promise<ObjectiveActivityPage> {
+    return request<ObjectiveActivityPage>(`/objectives/${id}/activity`);
   },
 
-  createPlanNode(itemId: number, input: CreatePlanNodeInput): Promise<PlanMutationResult> {
-    return request<PlanMutationResult>(`/items/${itemId}/plan-nodes`, {
+  addComment(id: number, body: string): Promise<Comment> {
+    return request<Comment>(`/objectives/${id}/comments`, {
       method: "POST",
-      body: JSON.stringify(input),
+      body: JSON.stringify({ body }),
     });
   },
+};
 
-  updatePlanNode(
-    itemId: number,
-    nodeId: number,
-    input: UpdatePlanNodeInput,
-  ): Promise<PlanMutationResult> {
-    return request<PlanMutationResult>(`/items/${itemId}/plan-nodes/${nodeId}`, {
-      method: "PATCH",
-      body: JSON.stringify(input),
-    });
+export const workItemsApi = {
+  list(params: { objectiveId?: number; status?: WorkItemStatus; q?: string } = {}): Promise<WorkItem[]> {
+    return request<WorkItem[]>(`/work-items${queryString(params)}`);
   },
 
-  deletePlanNode(itemId: number, nodeId: number): Promise<PlanMutationResult> {
-    return request<PlanMutationResult>(`/items/${itemId}/plan-nodes/${nodeId}`, {
-      method: "DELETE",
-    });
+  create(input: CreateWorkItemInput & { objectiveId?: number | null }): Promise<WorkItem> {
+    return request<WorkItem>("/work-items", { method: "POST", body: JSON.stringify(input) });
   },
 
-  reorderPlanNodes(itemId: number, input: ReorderPlanNodesInput): Promise<PlanMutationResult> {
-    return request<PlanMutationResult>(`/items/${itemId}/plan-nodes/reorder`, {
+  update(id: number, input: UpdateWorkItemInput): Promise<WorkItem> {
+    return request<WorkItem>(`/work-items/${id}`, { method: "PATCH", body: JSON.stringify(input) });
+  },
+
+  reorder(input: ReorderWorkItemsInput): Promise<void> {
+    return request<void>("/work-items/reorder", { method: "POST", body: JSON.stringify(input) });
+  },
+
+  addWorklog(id: number, input: CreateWorklogInput): Promise<Worklog> {
+    return request<Worklog>(`/work-items/${id}/worklogs`, {
       method: "POST",
       body: JSON.stringify(input),
     });
   },
 };
 
-async function fetchExport(): Promise<ExportPayload> {
-  return request<ExportPayload>("/export");
-}
+export const dashboardApi = {
+  today(): Promise<TodayDashboard> {
+    return request<TodayDashboard>("/dashboard/today");
+  },
+
+  weekly(week?: string): Promise<WeeklyDashboard> {
+    return request<WeeklyDashboard>(`/dashboard/weekly${queryString({ week })}`);
+  },
+};
+
+export const adminApi = {
+  overview(): Promise<AdminOverview> {
+    return request<AdminOverview>("/admin/overview");
+  },
+
+  users(): Promise<AdminUser[]> {
+    return request<AdminUser[]>("/admin/users");
+  },
+
+  projects(): Promise<AdminProject[]> {
+    return request<AdminProject[]>("/admin/projects");
+  },
+
+  audit(): Promise<AdminAuditEntry[]> {
+    return request<AdminAuditEntry[]>("/admin/audit");
+  },
+
+  setArchived(projectId: string, archived: boolean): Promise<AdminProject> {
+    return request<AdminProject>(`/admin/projects/${projectId}/${archived ? "archive" : "restore"}`, {
+      method: "POST",
+    });
+  },
+
+  transfer(projectId: string, email: string): Promise<AdminProject> {
+    return request<AdminProject>(`/admin/projects/${projectId}/transfer`, {
+      method: "POST",
+      body: JSON.stringify({ email }),
+    });
+  },
+};
 
 export async function downloadExport(): Promise<void> {
-  const payload = await fetchExport();
-  const blob = new Blob([JSON.stringify(payload, null, 2)], {
-    type: "application/json",
-  });
+  const payload = await request<ExportPayload>("/export");
+  const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
   const url = URL.createObjectURL(blob);
   const anchor = document.createElement("a");
-  const stamp = new Date().toISOString().slice(0, 10);
   anchor.href = url;
-  anchor.download = `pdca-export-${stamp}.json`;
+  anchor.download = `pdca-export-${new Date().toISOString().slice(0, 10)}.json`;
   document.body.appendChild(anchor);
   anchor.click();
   anchor.remove();

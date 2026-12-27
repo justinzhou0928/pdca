@@ -6,8 +6,8 @@ import dayjs from "dayjs";
 import "dayjs/locale/zh-cn";
 import App from "./App";
 import { AuthProvider } from "./lib/auth";
-import { PdcaThemeProvider } from "./theme";
-import "./index.css";
+import { ToastProvider } from "./lib/toast";
+import "./styles.css";
 
 dayjs.locale("zh-cn");
 
@@ -21,19 +21,19 @@ const queryClient = new QueryClient({
   },
 });
 
-const rootElement = document.getElementById("root");
-if (!rootElement) throw new Error("缺少 #root 挂载点");
+const root = document.getElementById("root");
+if (!root) throw new Error("缺少 #root 挂载点");
 
-ReactDOM.createRoot(rootElement).render(
+ReactDOM.createRoot(root).render(
   <React.StrictMode>
-    <PdcaThemeProvider>
-      <QueryClientProvider client={queryClient}>
+    <QueryClientProvider client={queryClient}>
+      <ToastProvider>
         <AuthProvider>
           <BrowserRouter>
             <App />
           </BrowserRouter>
         </AuthProvider>
-      </QueryClientProvider>
-    </PdcaThemeProvider>
+      </ToastProvider>
+    </QueryClientProvider>
   </React.StrictMode>,
 );

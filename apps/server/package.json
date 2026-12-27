@@ -9,13 +9,12 @@
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "vitest run",
     "test:coverage": "vitest run --coverage",
-    "build": "tsc -p tsconfig.build.json && node scripts/copy-migrations.mjs",
-    "db:migrate": "tsx src/db/pg/migrate-cli.ts",
-    "db:migrate:test": "tsx src/db/pg/migrate-cli.ts --test",
-    "db:cleanup:test": "node scripts/cleanup-test-db.mjs"
+    "build": "node scripts/clean-dist.mjs && tsc -p tsconfig.build.json && node scripts/copy-migrations.mjs",
+    "db:migrate": "tsx src/db/pg/migrate-cli.ts"
   },
   "dependencies": {
     "@hono/node-server": "^1.13.7",
+    "@electric-sql/pglite": "^0.6.4",
     "@hono/zod-validator": "^0.4.1",
     "@pdca/shared": "*",
     "better-auth": "^1.7.26",

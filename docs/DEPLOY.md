@@ -1,345 +1,110 @@
-# 部署手册（Linux 单机 + systemd + nginx）
+# PDCA v2 部署与数据库说明
 
-目标形态：
+> v2 没有旧数据兼容层。请使用全新数据库；旧版 `app.items` 数据表或没有迁移记录的旧本地演示库会被拒绝。
 
-    浏览器 → nginx :80/:443 → Node 127.0.0.1:3000 → PostgreSQL
-
-- 前端静态文件由 nginx 直接返回。
-- `/api` 反向代理给 Node。
-- Node 由 systemd 托管，开机自启。
-- 后端只监听 `127.0.0.1`，因此 nginx 必须与 Node 在同一台机器。
-
-文中占位符：`<DOMAIN>` 站点域名，`<SERVER_IP>` 服务器地址，`<REPO>` 仓库地址，`<USER>` 运行用户。
-
-## 1. 前置条件
-
-- Ubuntu 22.04 / 24.04（其他发行版命令自行对应）
-- Node.js 22+
-- nginx
-- 能访问 PostgreSQL（远程或本机）
-- 域名（仅 HTTPS 需要）
-
-安装 Node 22：
+## 1. 默认：无需外部数据库
 
 ```bash
-curl -fsSL https://deb.nodesource.com/setup_22.x | sudo -E bash -
-sudo apt install -y nodejs nginx
-node -v   # 应为 v22.x
+npm install
+npm run build
+npm start
 ```
 
-## 2. 创建运行用户与目录
+- 不设置 `DATABASE_URL` 时，应用使用内置 **PGlite**（嵌入在 Node 进程里的 PostgreSQL），数据默认位于 `data/pglite`。
+- 首次启动自动创建 schema、执行迁移；之后启动会跳过已应用的迁移。
+- 只需要一个 Node 进程（Node 22+）；默认监听 `127.0.0.1:3000`。
+- PGlite 只有一个连接，同一进程内的请求会排队执行，适合单机、小团队、演示或内部部署。**多实例共享数据、高并发写入或高可用场景请使用外部 PostgreSQL。**
 
-```bash
-sudo adduser --system --group --home /opt/pdca pdca
-sudo mkdir -p /opt/pdca
-sudo chown -R pdca:pdca /opt/pdca
-```
+## 2. 使用外部 PostgreSQL
 
-## 3. 获取代码并构建
-
-```bash
-sudo -u pdca -H bash -lc 'git clone <REPO> /opt/pdca'
-sudo -u pdca -H bash -lc 'cd /opt/pdca && npm ci'
-sudo -u pdca -H bash -lc 'cd /opt/pdca && npm run build'
-```
-
-构建产物：
-
-- `apps/web/dist/`：前端静态文件
-- `apps/server/dist/index.js`：后端入口
-
-## 4. 配置 `.env.local`
-
-```bash
-sudo -u pdca -H nano /opt/pdca/.env.local
-sudo chmod 600 /opt/pdca/.env.local
-```
-
-远程数据库版本：
+1. 准备一个空的 PostgreSQL 数据库（版本建议 14+）。
+2. 在 `.env.local` 或进程环境里设置单连接串：
 
 ```dotenv
-DATABASE_URL=postgresql://pdca:<密码>@10.53.52.10:5432/pdca?options=-c%20timezone%3DAsia%2FShanghai
-APP_DATABASE_URL=postgresql://pdca_app:<密码>@10.53.52.10:5432/pdca?options=-c%20timezone%3DAsia%2FShanghai
-AUTH_DATABASE_URL=postgresql://pdca_auth:<密码>@10.53.52.10:5432/pdca?options=-c%20timezone%3DAsia%2FShanghai
+DATABASE_URL=postgresql://pdca:密码@host:5432/pdca
+```
 
-BETTER_AUTH_SECRET=<至少 32 位随机串>
-BETTER_AUTH_URL=https://<DOMAIN>
+3. 启动应用（会自动迁移），或先手动执行：
 
-# Casdoor 统一身份（OIDC）
-CASDOOR_URL=https://casdoor.example.com
-CASDOOR_CLIENT_ID=<Casdoor 应用 client id>
-CASDOOR_CLIENT_SECRET=<Casdoor 应用 client secret>
+```bash
+npm run db:migrate
 ```
 
 说明：
 
-- `DATABASE_URL` 是 owner，只给迁移用；运行时只用下面两个。
-- `APP_DATABASE_URL` 必须是 `pdca_app`，用 owner 会让 RLS 失效。
-- `AUTH_DATABASE_URL` 必须是 `pdca_auth`，它需要 BYPASSRLS。
-- 密码含 `#` 或空格时，`EnvironmentFile` 解析会出问题，改用不含这些字符的密码。
-- 测试库连接串只在跑测试时需要，生产机可以不配。
-- 数据库不在本机时，连接串追加 `&sslmode=verify-full` 并配置 CA（`PGSSLROOTCERT`）；默认 `prefer` 可能明文传输，也验证不了证书。
+- 应用只使用一个数据库账号，不再需要 `pdca_app` / `pdca_auth` 两个角色，也不使用 RLS。
+- 自动迁移需要该账号有在目标库创建 schema/表的权限（通常使用库属主账号）。如果运行账号只有 DML 权限，请先用有权限的账号执行 `npm run db:migrate`。
+- 迁移使用数据库 advisory lock，多个实例同时启动时只有一个实例执行迁移。
+- 项目隔离由应用层的 `projectId` 查询保证，不依赖数据库角色或策略。
 
-## 5. 数据库准备
+## 3. 环境变量
 
-### 5.1 使用已有远程库
+参考仓库根目录的 `.env.example`。本地可复制为 `.env`（共享默认）或 `.env.local`（本机覆盖，优先）；
+进程环境变量（Docker Compose、systemd、托管平台注入）优先级最高。生产环境建议直接注入环境变量，不依赖文件。
 
-确认目标库已存在，且三个角色可用。然后在应用机上执行迁移（见第 6 节）。若角色还没建，在数据库主机上执行 5.2 的建角色语句。
+| 变量 | 说明 |
+|---|---|
+| `DATABASE_URL` | 可选。设置后使用外部 PostgreSQL；不设置则使用内置 PGlite |
+| `PDCA_DATA_DIR` | 可选。内置数据库数据目录，默认 `data/pglite` |
+| `BETTER_AUTH_SECRET` | 生产环境必须设置，至少 32 字节随机串 |
+| `BETTER_AUTH_URL` | 对外访问地址，例如 `https://pdca.example.com` |
+| `EXTRA_TRUSTED_ORIGINS` | 可选，逗号分隔的额外可信来源 |
+| `HOST` / `PORT` | 可选，默认 `127.0.0.1` / `3000` |
+| `TZ` | 业务时区，默认 `Asia/Shanghai` |
+| `GITHUB_CLIENT_ID` / `GITHUB_CLIENT_SECRET` | 可选 GitHub OAuth |
 
-### 5.2 数据库在本机
+GitHub OAuth 回调地址：`<BETTER_AUTH_URL>/api/auth/callback/github`。
 
-安装 PostgreSQL 18（使用 PGDG 源）：
+## 4. 前端与反向代理
 
-```bash
-sudo apt install -y postgresql-common
-sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh
-sudo apt install -y postgresql-18
-```
-
-然后建角色与库：
-
-```bash
-sudo -u postgres psql <<'SQL'
-create role pdca login superuser password '<owner密码>';
-create role pdca_app login nosuperuser nobypassrls password '<app密码>';
-create role pdca_auth login nosuperuser bypassrls password '<auth密码>';
-create database pdca owner pdca;
-create database pdca_test owner pdca;
-SQL
-```
-
-把 `.env.local` 里的主机改为 `127.0.0.1`。防火墙不要放行 5432。
-
-## 6. 数据库迁移
-
-```bash
-cd /opt/pdca
-sudo -u pdca -H bash -lc 'cd /opt/pdca && npm run db:migrate'
-```
-
-- 第一条创建 `app` / `auth` 两个 schema、项目与业务表、RLS 策略，并给应用角色授权。
-- 首个用户由 Casdoor 首次登录自动创建，应用不再预置本地管理员或密码。
-
-## 7. 登录来源配置
-
-Casdoor 侧新建应用，回调地址填 `https://<DOMAIN>/api/auth/callback/casdoor`，授权范围选 `openid profile email`。然后在 `.env.local` 配置：
-
-```dotenv
-CASDOOR_URL=https://casdoor.example.com
-CASDOOR_CLIENT_ID=<client id>
-CASDOOR_CLIENT_SECRET=<client secret>
-```
-
-Casdoor 账号首次登录会按邮箱匹配本地用户；新用户自动创建一个私有项目。应用不再提供本地账号、本地密码或管理员预置入口。
-
-角色映射：在 Casdoor 建 `pdca_admin` 角色并分配给管理员；应用的 Token 配置使用 `JWT-Custom`，在 Token attributes 增加 `roles → Existing Field → Roles → Array`。后端默认把命中 `pdca_admin` 的账号映射为 `admin`，其余为 `user`；一个用户同时有普通和管理员角色时取管理员。角色名不同可用 `CASDOOR_ADMIN_ROLE` 覆盖。
-
-平台管理员只访问 `/admin` 的运维元数据（用户/项目列表、成员数、归档/恢复、转让 owner），不读取事项与执行记录；`admin_audit` 记录支持操作。项目业务权限仍由项目 owner 管理，平台角色不会自动获得项目访问权。
-
-Better Auth 会自动信任 `BETTER_AUTH_URL` 的 origin，同时代码已内置信任本地开发地址（`127.0.0.1` 与 `localhost` 的 5173 / 3000 端口）。因此只要第 4 节的 `BETTER_AUTH_URL` 与浏览器地址完全一致（协议 + 主机 + 端口，结尾不加 `/`），登录就能通过，无需改代码。
-
-站点有多个访问地址（例如 IP 与域名并用）时，不必改代码，在 `.env.local` 追加 `EXTRA_TRUSTED_ORIGINS`（逗号分隔）即可：
-
-```dotenv
-EXTRA_TRUSTED_ORIGINS=http://<SERVER_IP>,https://<DOMAIN>
-```
-
-然后重启：
-
-```bash
-sudo systemctl restart pdca
-```
-
-## 8. systemd 托管
-
-创建 `/etc/systemd/system/pdca.service`：
-
-```ini
-[Unit]
-Description=PDCA task board
-After=network-online.target
-Wants=network-online.target
-
-[Service]
-Type=simple
-User=pdca
-Group=pdca
-WorkingDirectory=/opt/pdca
-EnvironmentFile=/opt/pdca/.env.local
-Environment=NODE_ENV=production
-Environment=TZ=Asia/Shanghai
-ExecStart=/usr/bin/node /opt/pdca/apps/server/dist/index.js
-Restart=always
-RestartSec=3
-NoNewPrivileges=true
-PrivateTmp=true
-ProtectSystem=full
-ProtectHome=true
-
-[Install]
-WantedBy=multi-user.target
-```
-
-启动：
-
-```bash
-sudo systemctl daemon-reload
-sudo systemctl enable --now pdca
-sudo systemctl status pdca
-curl http://127.0.0.1:3000/api/health
-```
-
-看到 `{"status":"ok"}` 再继续。若失败：
-
-```bash
-sudo journalctl -u pdca -n 100 --no-pager
-```
-
-## 9. nginx 反向代理
-
-创建 `/etc/nginx/conf.d/pdca.conf`：
+前端是 Vite 构建的静态站点（`apps/web/dist`），API 默认由 `apps/server` 在 3000 端口提供。生产推荐由同一个域名下的 nginx / Caddy 托管前端并反向代理 `/api`：
 
 ```nginx
 server {
-    listen 80;
-    server_name <DOMAIN> <SERVER_IP>;
+  listen 443 ssl;
+  server_name pdca.example.com;
 
-    server_tokens off;
-    add_header X-Content-Type-Options "nosniff" always;
-    add_header X-Frame-Options "DENY" always;
-    add_header Referrer-Policy "strict-origin-when-cross-origin" always;
-    add_header Permissions-Policy "camera=(), microphone=(), geolocation=()" always;
+  root /srv/pdca/apps/web/dist;
+  location / { try_files $uri $uri/ /index.html; }
 
-    root /opt/pdca/apps/web/dist;
-    index index.html;
-    charset utf-8;
-
-    location / {
-        try_files $uri $uri/ /index.html;
-    }
-
-    location /api/ {
-        proxy_pass http://127.0.0.1:3000;
-        proxy_http_version 1.1;
-        proxy_set_header Host $host;
-        proxy_set_header X-Real-IP $remote_addr;
-        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
-        proxy_set_header X-Forwarded-Proto $scheme;
-        proxy_read_timeout 60s;
-    }
-
-    location = /index.html {
-        add_header Cache-Control "no-store";
-    }
-
-    location ~* \.(js|css|png|svg|woff2)$ {
-        expires 7d;
-        add_header Cache-Control "public";
-    }
+  location /api/ {
+    proxy_pass http://127.0.0.1:3000;
+    proxy_set_header Host $host;
+    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+    proxy_set_header X-Forwarded-Proto $scheme;
+  }
 }
 ```
 
-检查并重载：
+- 必须使用 HTTPS，并把 `BETTER_AUTH_URL` 设为公网地址。
+- 前端与 API 需要同源（应用没有配置跨域 CORS，Cookie 也按同源使用）。
+- 应用默认只监听 `127.0.0.1`；直接对外暴露时可以设置 `HOST=0.0.0.0`，但更推荐放在反向代理后面。
+- 代理层应负责访问控制、HTTPS 和限流。
+
+## 5. 备份与升级
+
+- **外部 PostgreSQL**：使用 `pg_dump`（或托管服务快照）备份；升级前先备份并执行 `npm run build` / 重启完成迁移。
+- **内置 PGlite**：停止应用后备份整个 `data/pglite` 目录即可（不要在运行中直接复制）。只有单实例可以访问该目录，不要放在网络文件系统上。
+- 本版本没有旧版数据迁移脚本。切换到外部 PostgreSQL 时请从空库开始（如需搬运，请使用应用的导出接口或自建导入脚本）。
+
+## 6. 账号与邀请
+
+- Better Auth 本地邮箱密码（至少 10 个字符）+ 可选 GitHub OAuth。
+- 首位注册用户自动成为平台管理员。
+- 项目所有者添加成员时生成一次性邀请链接（7 天有效）。被邀请人登录/注册后打开 `/join?token=...` 接受；邮箱仅作为显示标签，不用于自动授权。
+- 当前没有邮箱验证、找回密码和邮件发送服务。如果对公网开放注册，请先在代理层限制访问控制，或只启用 GitHub OAuth。
+
+## 7. 验证
 
 ```bash
-sudo nginx -t
-sudo systemctl reload nginx
-sudo chmod o+x /opt/pdca /opt/pdca/apps /opt/pdca/apps/web
-sudo chmod -R o+rX /opt/pdca/apps/web/dist
+npm run verify        # typecheck + 纯领域测试覆盖率 + build + guard
+npm run test:e2e      # Playwright，默认使用独立 PGlite 目录 data/e2e-pglite，无需外部数据库
 ```
 
-## 10. HTTPS
+E2E 默认使用本机 Chrome（CI 使用 Playwright Chromium）。如果本机没有 Chrome，请在 CI 环境运行或安装对应浏览器。
 
-```bash
-sudo apt install -y certbot python3-certbot-nginx
-sudo certbot --nginx -d <DOMAIN>
-```
+## 8. 运行限制
 
-证书自动续期由 certbot 的 timer 负责。完成后：
-
-1. `.env.local` 的 `BETTER_AUTH_URL` 改为 `https://<DOMAIN>`。
-2. `sudo systemctl restart pdca`。
-3. 确认 `X-Forwarded-Proto` 已透传，否则 Cookie 可能不带 `secure`。
-4. 若 certbot 未自动加 HSTS，在 HTTPS server 块补：
-
-```nginx
-add_header Strict-Transport-Security "max-age=31536000; includeSubDomains" always;
-```
-
-## 11. 验收清单
-
-1. `curl https://<DOMAIN>/api/health` 返回 200。
-2. 浏览器打开站点，出现登录页。
-3. 用 Casdoor 账号登录成功，刷新后仍保持登录。
-4. 创建一条事项，出现在今日总览或全部事项页。
-5. 开始执行、写一条执行记录。
-6. 提交未达成检查只需填写实际结果；提交后事项保持执行中，可选经验/下一步沉淀为改进项。
-7. 提交达成检查，必须填实际结果，成功后事项变已完成。
-8. 用另一个账号登录，看不到未共享项目的业务数据；共享项目需由 owner 按邮箱邀请。
-9. 重启机器后，`systemctl status pdca` 仍为 running。
-
-## 12. 日常升级
-
-```bash
-cd /opt/pdca
-# 升级前确认外部 Flink / DataX 备份或快照已完成
-
-sudo systemctl stop pdca
-sudo -u pdca -H bash -lc 'cd /opt/pdca && git pull'
-sudo -u pdca -H bash -lc 'cd /opt/pdca && npm ci'
-sudo -u pdca -H bash -lc 'cd /opt/pdca && npm run build'
-sudo -u pdca -H bash -lc 'cd /opt/pdca && npm run db:migrate'
-sudo systemctl start pdca
-curl http://127.0.0.1:3000/api/health
-```
-
-回滚：
-
-```bash
-cd /opt/pdca
-sudo -u pdca -H bash -lc 'cd /opt/pdca && git checkout <上一个版本> && npm ci && npm run build'
-sudo systemctl restart pdca
-# 数据库结构变更需用外部备份快照恢复
-```
-
-## 13. 故障排查
-
-1. 502 Bad Gateway：`systemctl status pdca`，再看 `journalctl -u pdca -n 100`。
-2. 登录报 origin / 403：实际访问地址未被信任。确认 `BETTER_AUTH_URL` 与浏览器地址一致，或在 `.env.local` 用 `EXTRA_TRUSTED_ORIGINS` 补充该地址（见第 7 节）。
-3. 登录 500：`AUTH_DATABASE_URL` 缺失，或 `pdca_auth` 没有 BYPASSRLS。
-4. 有数据但页面为空：`APP_DATABASE_URL` 误用了 owner 或认证角色，检查用户名。
-5. 端口被占用：`ss -ltnp | grep 3000`，结束旧进程后 `systemctl restart pdca`。
-6. 时间显示不对：连接串缺少 `options=-c timezone=Asia/Shanghai`。
-7. 日志报 `Rate limiting could not determine a client IP`：代码已信任回环代理并从 `X-Forwarded-For` 解析真实 IP（`advanced.ipAddress`），先确认 nginx 转发了 `X-Forwarded-For` / `X-Real-IP`（见第 9 节）；前面还有公司网关时，限流按最近一层不可信出口 IP 计桶，属预期。
-
-## 14. 监控与心跳（Uptime Kuma）
-
-优先用 Kuma 的 HTTP(s) 监控主动抓取，而不是让服务推送：
-
-1. 监控类型选 `HTTP(s)`，地址填 `https://<DOMAIN>/api/health`。
-2. 间隔 60s、超时 10s、重试 1 次；接受状态码 200。
-3. 可加关键字 `"status":"ok"`，防止反代返回 200 的维护页被误判为正常。
-
-理由：`/api/health` 每次都执行 `select current_database()`，能同时覆盖进程退出、端口不通、数据库不可用；配置全在 Kuma 侧，调整频率不用发版。
-
-只有 Kuma 抓不到该地址（服务只能出网、跨网段、无对外入口）时才用 Push：
-
-1. Kuma 新建 `Push` 监控，间隔 60s、宽限 60s，复制推送地址。
-2. 在 `.env.local` 增加：
-
-```bash
-KUMA_PUSH_URL=https://kuma.example.com/api/push/xxxxxxxx
-KUMA_PUSH_INTERVAL_MS=30000
-```
-
-3. `sudo systemctl restart pdca`，日志出现「已启用 Kuma 推送心跳」即生效。
-
-推送前会先对数据库做一次探活；数据库不可用时不推送，让 Kuma 按超时判定 DOWN，避免上报虚假的 UP。推送间隔应小于 Kuma 的监控间隔（默认 30s 对 60s）。
-
-## 15. 已知限制
-
-- 后端监听地址硬编码为 `127.0.0.1`，反向代理必须同机。
-- 单进程运行，不支持多实例水平扩展；单项目小团队使用足够。
-- 后端不提供静态文件服务，必须由 nginx 托管 `apps/web/dist`。
-- `BETTER_AUTH_URL` 必须与访问地址一致；多地址场景才需要扩展 `trustedOrigins`，见第 7 节。
-- 数据库备份与同步由外部 Flink / DataX 负责，应用本身不提供备份任务。
+- 应用只支持单进程内共享一个连接池。**不要在多个实例之间共享 PGlite 数据目录**；需要水平扩展时使用外部 PostgreSQL。
+- 内置 PGlite 模式没有真正的数据库角色隔离；请把数据目录权限限制给运行应用的系统用户。
+- 业务隔离依赖应用层查询：新增接口必须调用带 `projectId` 的服务函数，并补充跨项目测试。

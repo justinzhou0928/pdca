@@ -1,37 +1,12 @@
-import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { defineConfig } from "@playwright/test";
 
 /**
- * e2e 跑在 PG 测试库（pdca_test）上：
- * - 服务端注入 APP_DATABASE_URL = APP_DATABASE_URL_TEST；
- * - Casdoor 用进程内 mock IdP 自动授权，登录链路仍走真实的 OAuth 回调；
- * - 用例通过 /login 页面登录，数据按 e2e 用户项目隔离累积，可重复运行。
+ * E2E 默认使用独立的 PGlite 数据目录（data/e2e-pglite），无需安装 PostgreSQL。
+ * 每次运行开始前会清空该目录；登录使用 Better Auth 本地邮箱密码，每个用例注册独立账号。
  */
-const envFile = path.resolve(".env.local");
-const env: Record<string, string> = {};
-if (existsSync(envFile)) {
-  for (const line of readFileSync(envFile, "utf8").split(/\r?\n/)) {
-    const match = /^\s*([A-Z_][A-Z0-9_]*)\s*=\s*(.*)$/.exec(line);
-    if (match) {
-      const [, key, value] = match;
-      if (key !== undefined && value !== undefined) env[key] = value.trim();
-    }
-  }
-}
+const e2eDataDir = path.resolve("data", "e2e-pglite");
 
-for (const [key, value] of Object.entries(env)) {
-  if (process.env[key] === undefined) process.env[key] = value;
-}
-
-const appTestUrl = env.APP_DATABASE_URL_TEST ?? process.env.APP_DATABASE_URL_TEST;
-if (!appTestUrl) {
-  throw new Error("e2e 需要 APP_DATABASE_URL_TEST（.env.local 或环境变量，指向 pdca_test）");
-}
-const authTestUrl = env.AUTH_DATABASE_URL_TEST ?? process.env.AUTH_DATABASE_URL_TEST;
-if (!authTestUrl) {
-  throw new Error("e2e 需要 AUTH_DATABASE_URL_TEST（.env.local 或环境变量，指向 pdca_auth）");
-}
 export default defineConfig({
   testDir: "./e2e",
   fullyParallel: false,
@@ -53,11 +28,14 @@ export default defineConfig({
       reuseExistingServer: false,
       timeout: 60_000,
       env: {
-        APP_DATABASE_URL: appTestUrl,
-        AUTH_DATABASE_URL: authTestUrl,
-        BETTER_AUTH_SECRET: env.BETTER_AUTH_SECRET ?? process.env.BETTER_AUTH_SECRET ?? "",
+        // 强制使用内置 PGlite，即使外部环境里配置了 DATABASE_URL。
+        DATABASE_URL: "",
+        PDCA_DATA_DIR: e2eDataDir,
+        PDCA_E2E_RESET: "1",
+        BETTER_AUTH_SECRET: "pdca-e2e-secret-0123456789abcdef",
         BETTER_AUTH_URL: "http://127.0.0.1:3000",
         PORT: "3000",
+        TZ: "Asia/Shanghai",
       },
     },
     {
