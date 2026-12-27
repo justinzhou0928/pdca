@@ -1,0 +1,121 @@
+/* Mockup-only additions; base design tokens come from apps/web/src/styles.css. */
+
+.mock-stat-row { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+
+.mock-bell { position: relative; width: 34px; height: 34px; display: grid; place-items: center; border: 1px solid var(--line); border-radius: 10px; background: #fff; color: var(--muted); }
+.mock-bell .icon { width: 17px; height: 17px; }
+.mock-bell-count { position: absolute; top: -6px; right: -6px; min-width: 17px; height: 17px; padding: 0 4px; border-radius: 9px; background: var(--red); color: #fff; font-size: 9px; font-weight: 700; display: grid; place-items: center; border: 2px solid #fbfcfe; }
+
+.calendar-card { margin-bottom: 17px; overflow: hidden; }
+.calendar-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; padding: 17px 20px 11px; }
+.calendar-head h2 { display: flex; align-items: baseline; flex-wrap: wrap; gap: 8px; margin: 5px 0 4px; font-size: 17px; line-height: 1.3; letter-spacing: -0.02em; font-weight: 700; }
+.calendar-range { color: var(--muted); font-size: 11.5px; font-weight: 500; letter-spacing: 0; }
+.calendar-head p { margin: 0; color: var(--faint); font-size: 10.5px; }
+.calendar-tools { display: flex; align-items: center; gap: 9px; flex-wrap: wrap; justify-content: flex-end; padding-top: 3px; }
+.segmented { display: inline-flex; gap: 2px; padding: 3px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface-soft); }
+.segmented button { height: 27px; padding: 0 12px; border: 0; border-radius: 7px; background: transparent; color: var(--muted); font-size: 11px; font-weight: 600; cursor: pointer; }
+.segmented button.is-active { background: #fff; color: var(--primary-ink); box-shadow: 0 1px 4px rgba(25, 35, 60, .09); }
+.calendar-nav { display: inline-flex; align-items: center; gap: 4px; }
+.calendar-nav button { height: 33px; min-width: 30px; padding: 0 8px; border: 1px solid var(--line); border-radius: 9px; background: #fff; color: var(--muted); font-size: 14px; cursor: pointer; }
+.calendar-nav button.today-btn { padding: 0 11px; color: var(--ink-soft); font-size: 11px; font-weight: 600; }
+.calendar-filterbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; padding: 0 20px 12px; border-bottom: 1px solid var(--line-soft); }
+.filter-chips { display: flex; gap: 6px; }
+.filter-chip { display: inline-flex; align-items: center; gap: 5px; height: 27px; padding: 0 10px; border: 1px solid var(--line); border-radius: 999px; background: #fff; color: var(--muted); font-size: 10.5px; font-weight: 600; cursor: pointer; }
+.filter-chip b { color: var(--faint); font-size: 9.5px; font-weight: 600; }
+.filter-chip.is-active { border-color: #dfe3ff; background: var(--primary-soft); color: var(--primary-ink); }
+.filter-chip.is-active b { color: var(--primary-ink); }
+.calendar-legend { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; color: var(--faint); font-size: 10px; }
+.calendar-legend span { display: inline-flex; align-items: center; gap: 4px; }
+.dot { width: 7px; height: 7px; border-radius: 2px; display: inline-block; }
+.dot--task { background: #6a9be8; }
+.dot--recurring { background: #7a78e8; }
+.dot--checkin { background: #e2a247; }
+.dot--success { background: #4aa886; }
+.dot--overdue { background: #d47065; }
+
+.week-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); }
+.day-col { min-height: 176px; padding: 10px 9px 10px; border-right: 1px solid var(--line-soft); }
+.day-col:last-child { border-right: 0; }
+.day-col.is-today { background: linear-gradient(180deg, #f6f7ff 0%, #fcfcff 100%); box-shadow: inset 0 2px 0 var(--primary); }
+.day-col.is-weekend:not(.is-today) { background: #fcfcfe; }
+.day-head { display: flex; align-items: baseline; gap: 6px; margin-bottom: 8px; min-height: 20px; }
+.day-name { color: var(--faint); font-size: 10px; }
+.day-date { color: var(--ink-soft); font-size: 15px; font-weight: 680; letter-spacing: -.02em; }
+.day-col.is-today .day-date { color: var(--primary-ink); }
+.today-chip { margin-left: auto; padding: 1px 6px; border-radius: 999px; background: var(--primary-soft); color: var(--primary-ink); font-size: 9px; font-weight: 650; }
+.day-events { display: flex; flex-direction: column; gap: 5px; }
+.cal-event { display: flex; flex-direction: column; gap: 2px; padding: 6px 7px; border: 1px solid transparent; border-radius: 8px; line-height: 1.35; }
+.cal-event__time { display: flex; align-items: center; gap: 4px; font-size: 9px; font-weight: 650; color: var(--muted); }
+.cal-event strong { color: var(--ink-soft); font-size: 10.5px; font-weight: 650; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cal-event small { display: flex; align-items: center; gap: 4px; color: var(--faint); font-size: 9px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cal-event .icon { width: 10px; height: 10px; flex-shrink: 0; }
+.cal-event--task { border-color: #dce9ff; background: #f2f7ff; }
+.cal-event--task .cal-event__time { color: #3b70bd; }
+.cal-event--recurring { border-color: #e0dcff; background: #f5f3ff; }
+.cal-event--recurring .cal-event__time, .cal-event--recurring strong { color: var(--primary-ink); }
+.cal-event--checkin { border-color: #ffe5bd; background: #fff7ea; }
+.cal-event--checkin .cal-event__time { color: #a9640d; }
+.cal-event--done { border-color: #d9efe5; background: #f1faf6; }
+.cal-event--done strong { color: #567b6d; }
+.cal-event--done .cal-event__time { color: #4c8b76; }
+.cal-event--overdue { border-color: #f5cdc9; background: #fdf0ee; }
+.cal-event--overdue .cal-event__time, .cal-event--overdue strong { color: #a94035; }
+.day-more { padding-left: 2px; color: var(--faint); font-size: 9.5px; }
+.calendar-foot { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 9px 20px; border-top: 1px solid var(--line-soft); background: #fcfcff; color: var(--faint); font-size: 10px; }
+.calendar-foot span { display: inline-flex; align-items: center; gap: 6px; }
+.calendar-foot .icon { width: 12px; height: 12px; }
+.calendar-foot a { color: var(--primary-ink); font-weight: 600; }
+
+.reminders-card { padding: 16px 17px 11px; }
+.reminders-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; margin-bottom: 7px; }
+.reminders-head h3 { display: flex; align-items: center; gap: 6px; margin: 0; font-size: 13px; font-weight: 680; }
+.reminders-head p { margin: 4px 0 0; color: var(--faint); font-size: 10px; }
+.reminder-count { display: inline-grid; place-items: center; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 6px; background: var(--primary-soft); color: var(--primary-ink); font-size: 10px; font-weight: 700; }
+.link-button { padding: 0; border: 0; background: transparent; color: var(--primary-ink); font-size: 10px; font-weight: 600; cursor: pointer; }
+.reminder-list { display: flex; flex-direction: column; }
+.reminder-item { display: flex; gap: 8px; padding: 10px 0 9px; border-top: 1px solid var(--line-soft); }
+.reminder-item:first-child { border-top: 0; }
+.reminder-dot { flex-shrink: 0; width: 7px; height: 7px; margin-top: 5px; border-radius: 50%; background: var(--primary); }
+.reminder-item--overdue .reminder-dot { background: var(--red); }
+.reminder-item--amber .reminder-dot { background: #d89a3e; }
+.reminder-main { flex: 1; min-width: 0; }
+.reminder-main strong { display: block; color: var(--ink-soft); font-size: 11.5px; font-weight: 650; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.reminder-main small { display: block; margin-top: 2px; color: var(--faint); font-size: 9.5px; line-height: 1.5; }
+.reminder-actions { display: flex; gap: 10px; margin-top: 4px; }
+.reminder-actions .btn { min-height: 20px; padding: 0; font-size: 9.5px; }
+.reminder-tag { align-self: flex-start; flex-shrink: 0; margin-top: 1px; padding: 1px 6px; border-radius: 999px; background: var(--red-soft); color: #a94035; font-size: 9px; font-weight: 650; }
+.reminder-tag--soon { background: var(--primary-soft); color: var(--primary-ink); }
+.reminder-tag--later { background: var(--amber-soft); color: #99600e; }
+.reminders-foot { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding-top: 9px; margin-top: 1px; border-top: 1px solid var(--line-soft); }
+.reminders-foot .side-link { margin-top: 0; font-size: 10px; }
+.mock-repeat-badge { display: inline-flex; align-items: center; gap: 3px; padding: 1px 6px; border-radius: 999px; background: var(--primary-soft); color: var(--primary-ink); font-size: 9px; font-weight: 650; }
+.mock-repeat-badge .icon { width: 10px; height: 10px; }
+.cal-progress { height: 3px; margin-top: 4px; border-radius: 999px; background: #f1dfc3; overflow: hidden; }
+.cal-progress span { display: block; height: 100%; width: 45%; border-radius: inherit; background: #d89a3e; }
+
+/* Recurring-task dialog mockup */
+.mock-dialog-stage { min-height: 100vh; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 34px; background: radial-gradient(circle at 18% 12%, #eef0ff 0%, transparent 34%), radial-gradient(circle at 88% 84%, #e9f7f2 0%, transparent 32%), var(--bg); }
+.mock-dialog-stage .modal-card { width: min(680px, 100%); box-shadow: 0 32px 90px rgba(12, 20, 40, .2); }
+.mock-dialog-stage .modal-body { padding-bottom: 12px; }
+.mock-section { padding-bottom: 14px; margin-bottom: 14px; border-bottom: 1px solid var(--line-soft); }
+.mock-section:last-child { padding-bottom: 0; margin-bottom: 0; border-bottom: 0; }
+.mock-section__title { display: flex; align-items: center; gap: 7px; margin-bottom: 10px; color: var(--ink-soft); font-size: 12px; font-weight: 700; }
+.mock-section__title small { color: var(--faint); font-size: 10px; font-weight: 400; }
+.mock-radio-row { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 11px; }
+.mock-radio { display: inline-flex; align-items: center; gap: 5px; height: 29px; padding: 0 10px; border: 1px solid var(--line); border-radius: 8px; background: #fff; color: var(--muted); font-size: 11px; font-weight: 600; }
+.mock-radio.is-active { border-color: #cdd3ff; background: var(--primary-soft); color: var(--primary-ink); }
+.mock-inline-fields { display: flex; flex-wrap: wrap; align-items: center; gap: 7px; margin-bottom: 9px; color: var(--muted); font-size: 11.5px; }
+.mock-inline-fields .form-select, .mock-inline-fields .form-input { width: auto; height: 31px; padding: 4px 9px; }
+.mock-inline-fields .form-input--tiny { width: 52px; text-align: center; }
+.weekday-picker { display: flex; gap: 4px; margin-bottom: 10px; }
+.weekday-picker span { width: 27px; height: 27px; display: grid; place-items: center; border: 1px solid var(--line); border-radius: 8px; background: #fff; color: var(--faint); font-size: 10px; }
+.weekday-picker span.is-active { border-color: #cdd3ff; background: var(--primary-soft); color: var(--primary-ink); font-weight: 700; }
+.mock-preview { display: flex; align-items: center; gap: 8px; padding: 9px 11px; border: 1px solid #e6e9fb; border-radius: 10px; background: #fafbff; color: var(--muted); font-size: 10.5px; line-height: 1.55; }
+.mock-preview .icon { width: 14px; height: 14px; color: var(--primary); flex-shrink: 0; }
+.mock-reminder-chips { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.mock-reminder-chip { display: inline-flex; align-items: center; gap: 6px; min-height: 29px; padding: 0 9px; border: 1px solid #dde2ff; border-radius: 8px; background: var(--primary-soft); color: var(--primary-ink); font-size: 10.5px; font-weight: 600; }
+.mock-reminder-chip span[aria-hidden] { color: #8c90c9; font-weight: 400; }
+.mock-reminder-add { min-height: 29px; padding: 0 10px; border: 1px dashed #cfd5e6; border-radius: 8px; background: #fff; color: var(--muted); font-size: 10.5px; font-weight: 600; }
+.mock-interface-note { display: flex; align-items: flex-start; gap: 7px; margin-top: 9px; padding: 8px 10px; border-radius: 9px; background: #f6f8fc; color: var(--faint); font-size: 10px; line-height: 1.55; }
+.mock-interface-note .icon { width: 13px; height: 13px; margin-top: 1px; color: var(--primary); flex-shrink: 0; }
+.mock-dialog-caption { margin: 12px 0 0; text-align: center; color: var(--faint); font-size: 10.5px; }

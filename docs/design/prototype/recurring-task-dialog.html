@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>PDCA 工作台 · 新建定期任务效果图</title>
+    <link rel="stylesheet" href="../../../apps/web/src/styles.css" />
+    <link rel="stylesheet" href="./mockup-calendar.css" />
+  </head>
+  <body>
+    <svg class="icon-sprite" aria-hidden="true">
+      <symbol id="i-x" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></symbol>
+      <symbol id="i-repeat" viewBox="0 0 24 24"><path d="m17 2 4 4-4 4"/><path d="M3 11v-1a4 4 0 0 1 4-4h14"/><path d="m7 22-4-4 4-4"/><path d="M21 13v1a4 4 0 0 1-4 4H3"/></symbol>
+      <symbol id="i-bell" viewBox="0 0 24 24"><path d="M18 8a6 6 0 0 0-12 0c0 6-2.5 6.5-2.5 8.5h17C20.5 14.5 18 14 18 8Z"/><path d="M10 20a2.2 2.2 0 0 0 4 0"/></symbol>
+    </svg>
+
+    <div class="mock-dialog-stage">
+      <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="recurring-dialog-title">
+        <div class="modal-header">
+          <div>
+            <h2 id="recurring-dialog-title">新建定期任务</h2>
+            <p>设置一次，到期自动出现在日历与今日页。</p>
+          </div>
+          <button class="modal-close" type="button" aria-label="关闭"><svg class="icon"><use href="#i-x"></use></svg></button>
+        </div>
+
+        <div class="modal-body">
+          <label class="form-field">
+            <span class="form-label">任务标题</span>
+            <input class="form-input" value="提交周报" />
+          </label>
+          <label class="form-field">
+            <span class="form-label">描述 <small>可选</small></span>
+            <textarea class="form-textarea" rows="2">整理本周进展、风险与下周计划，发送给团队。</textarea>
+          </label>
+
+          <div class="form-row">
+            <label class="form-field">
+              <span class="form-label">负责人</span>
+              <select class="form-select"><option>郑豪</option></select>
+            </label>
+            <label class="form-field">
+              <span class="form-label">所属目标</span>
+              <select class="form-select"><option>客户交付改进</option><option>独立任务</option></select>
+            </label>
+          </div>
+
+          <div class="form-row">
+            <label class="form-field">
+              <span class="form-label">截止日期</span>
+              <input class="form-input" type="date" value="2026-12-25" />
+            </label>
+            <label class="form-field">
+              <span class="form-label">截止时间</span>
+              <input class="form-input" type="time" value="17:00" />
+            </label>
+          </div>
+
+          <div class="mock-section">
+            <div class="mock-section__title">重复 <small>按周循环</small></div>
+            <div class="mock-radio-row">
+              <span class="mock-radio">不重复</span>
+              <span class="mock-radio">每天</span>
+              <span class="mock-radio is-active">每周</span>
+              <span class="mock-radio">每月</span>
+              <span class="mock-radio">每年</span>
+              <span class="mock-radio">自定义</span>
+            </div>
+            <div class="mock-inline-fields">
+              每 <input class="form-input form-input--tiny" value="1" aria-label="间隔周数" /> 周
+            </div>
+            <div class="weekday-picker" aria-label="每周重复日">
+              <span>一</span><span>二</span><span>三</span><span>四</span><span class="is-active">五</span><span>六</span><span>日</span>
+            </div>
+            <div class="mock-inline-fields">
+              结束
+              <select class="form-select" aria-label="结束条件">
+                <option>永不结束</option>
+                <option>于日期</option>
+                <option>共 N 次</option>
+              </select>
+            </div>
+            <div class="mock-preview">
+              <svg class="icon"><use href="#i-repeat"></use></svg>
+              下一次：12月25日（周五）17:00，之后每周五自动生成任务
+            </div>
+          </div>
+
+          <div class="mock-section">
+            <div class="mock-section__title">提醒 <small>提前多久提醒我</small></div>
+            <div class="mock-reminder-chips">
+              <span class="mock-reminder-chip">提前 1 天 <span aria-hidden="true">×</span></span>
+              <span class="mock-reminder-chip">提前 1 小时 <span aria-hidden="true">×</span></span>
+              <button class="mock-reminder-add" type="button">+ 添加提醒</button>
+            </div>
+            <div class="mock-interface-note">
+              <svg class="icon"><use href="#i-bell"></use></svg>
+              提醒会显示在今日页的「提醒」面板和顶部铃铛中，不会发送邮件、短信或系统推送。
+            </div>
+          </div>
+        </div>
+
+        <div class="modal-footer">
+          <button class="btn btn--ghost" type="button">取消</button>
+          <button class="btn btn--primary" type="button">创建定期任务</button>
+        </div>
+      </div>
+      <p class="mock-dialog-caption">效果图 · 第一阶段仅界面内提醒</p>
+    </div>
+  </body>
+</html>

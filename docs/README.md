@@ -21,6 +21,8 @@
 
 - [页面原型](design/prototype/index.html)：视觉与信息结构参考
 - [页面截图](design/screenshots/)：当前界面截图
+- [今日页日历效果图](design/prototype/calendar-today.html) / [截图](design/screenshots/calendar-today-mockup.png)：日历、定期任务、界面内提醒
+- [新建定期任务弹窗效果图](design/prototype/recurring-task-dialog.html) / [截图](design/screenshots/recurring-task-dialog-mockup.png)：重复规则与提醒设置
 
 ## 当前版本边界
 

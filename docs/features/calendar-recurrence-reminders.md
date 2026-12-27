@@ -1,6 +1,9 @@
 # 日历、定期任务与提醒 — 需求整理与方案调研
 
-> 状态：待确认（调研完成，尚未实现）。日期：2026-12-27。
+> 状态：第一阶段方案已确认（提醒仅界面内显示），尚未实现。日期：2026-12-27。
+>
+> 效果图：[今日页日历](../design/prototype/calendar-today.html)（[截图](../design/screenshots/calendar-today-mockup.png)）、
+> [新建定期任务](../design/prototype/recurring-task-dialog.html)（[截图](../design/screenshots/recurring-task-dialog-mockup.png)）。
 
 ## 1. 用户想解决什么
 
@@ -222,7 +225,7 @@ Outlook Calendar 的组合方式与我们要做的方向一致：
 
 | 决策点 | 推荐默认 | 可选 |
 |---|---|---|
-| 提醒渠道 | P0 应用内；P1 邮件（SMTP） | Web Push / ICS 订阅 / 暂不做外部渠道 |
+| 提醒渠道 | **已确认：第一阶段仅界面内显示**；外部渠道（邮件 / Web Push / ICS）后续再做 | 现在同时做邮件 / Web Push / ICS / 暂不做外部渠道 |
 | 定期任务节奏 | 每天/每周/每月/每年 + 自定义间隔、结束日期/次数 | 仅预设，或还要“每 N 个工作日”等复杂规则 |
 | 截止时间类型 | 支持全天和具体时刻 | 只支持全天（当前 dueAt 为当天结束） |
 | 单次 vs 系列编辑 | P0 先支持系列编辑 + 单次完成/跳过；P1 支持单次改期 | P0 就要“仅此次/整个系列”完整对话框 |
