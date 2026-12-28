@@ -10,6 +10,7 @@ import { formatDate } from "../../lib/format";
 import { useProject } from "../../lib/project";
 import { useToast } from "../../lib/toast";
 import { Avatar, ErrorPanel, Icon, Loading, ProgressBar, StatusPill } from "../../lib/ui";
+import { PageHero } from "../../components/PageHero";
 import { TaskTree } from "../work/TaskTree";
 import { ObjectiveDialog } from "./ObjectiveDialog";
 import { CheckInDrawer } from "./CheckInDrawer";
@@ -108,8 +109,10 @@ export function ObjectiveDetailPage() {
         <span>·</span><span>{currentProject?.name}</span>
       </div>
 
-      <div className="detail-heading">
-        <div>
+      <PageHero
+        icon="target"
+        variant="detail"
+        beforeTitle={
           <div className="detail-tags">
             <StatusPill status={objective.status} />
             <span className="plain-tag">
@@ -117,27 +120,29 @@ export function ObjectiveDetailPage() {
               {closed ? `已于 ${formatDate(objective.closedAt)} 关闭` : `下次检查 ${formatDate(objective.nextCheckAt)}`}
             </span>
           </div>
-          <h1>{objective.title}</h1>
-          {objective.description && <p>{objective.description}</p>}
-        </div>
-        <div className="detail-actions">
-          {!closed && can("objective:update") && (
-            <button className="btn btn--ghost" type="button" onClick={() => setEditOpen(true)}>
-              编辑目标
-            </button>
-          )}
-          {!closed && can("objective:checkin") && (
-            <button className="btn btn--primary" type="button" onClick={() => setCheckInOpen(true)}>
-              <Icon name="plus" /> 写检查
-            </button>
-          )}
-          {closed && can("objective:reopen") && (
-            <button className="btn" type="button" disabled={reopen.isPending} onClick={() => reopen.mutate()}>
-              {reopen.isPending ? "重开中…" : "重开目标"}
-            </button>
-          )}
-        </div>
-      </div>
+        }
+        title={objective.title}
+        subtitle={objective.description ?? undefined}
+        actions={
+          <>
+            {!closed && can("objective:update") && (
+              <button className="btn btn--ghost" type="button" onClick={() => setEditOpen(true)}>
+                编辑目标
+              </button>
+            )}
+            {!closed && can("objective:checkin") && (
+              <button className="btn btn--primary" type="button" onClick={() => setCheckInOpen(true)}>
+                <Icon name="plus" /> 写检查
+              </button>
+            )}
+            {closed && can("objective:reopen") && (
+              <button className="btn" type="button" disabled={reopen.isPending} onClick={() => reopen.mutate()}>
+                {reopen.isPending ? "重开中…" : "重开目标"}
+              </button>
+            )}
+          </>
+        }
+      />
 
       <section className="card criteria-card">
         <div className="criteria-main">

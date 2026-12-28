@@ -82,14 +82,41 @@ export function LoginPage() {
 
   return (
     <div className="login-screen">
-      <div className="login-card">
-        <div className="login-brand">
-          <span className="brand-mark"><Icon name="target" /></span>
-          <div>
-            <h1>PDCA 工作台</h1>
-            <p>先对齐结果，再推进任务与检查</p>
+      <div className="login-shell">
+        <aside className="login-showcase">
+          <div className="login-showcase__brand">
+            <span className="brand-mark"><Icon name="target" /></span>
+            <div>
+              <strong>PDCA</strong>
+              <small>项目工作台</small>
+            </div>
           </div>
-        </div>
+          <div className="login-showcase__body">
+            <div className="login-showcase__eyebrow">PLAN · DO · CHECK · ACT</div>
+            <h2>让每一个目标，<br />都有清晰的下一步。</h2>
+            <p>先对齐结果，把工作拆成任务，用检查推动下一步。一个安静、专注的 PDCA 工作台。</p>
+            <ul className="login-showcase__list">
+              <li><span className="login-showcase__tick"><Icon name="check" /></span>目标、任务、检查与复盘，闭环在同一个地方</li>
+              <li><span className="login-showcase__tick"><Icon name="check" /></span>日历、定期任务与提醒，让节奏看得见</li>
+              <li><span className="login-showcase__tick"><Icon name="check" /></span>自托管，项目与数据始终由你掌控</li>
+            </ul>
+          </div>
+          <div className="login-showcase__foot">专注结果，让每一步都有依据。</div>
+        </aside>
+
+        <div className="login-card">
+          <div className="login-welcome">
+            <div className="login-welcome__badge">
+              <span className="brand-mark"><Icon name="target" /></span>
+              <span className="eyebrow">PDCA 工作台</span>
+            </div>
+            <h1>{mode === "signin" ? "欢迎回来" : "创建你的账号"}</h1>
+            <p>
+              {mode === "signin"
+                ? "登录后继续推进今天最重要的事。"
+                : "只需一分钟，开始你的第一个 PDCA 循环。"}
+            </p>
+          </div>
 
         <div className="login-tabs" role="tablist" aria-label="登录或注册">
           <button
@@ -183,6 +210,7 @@ export function LoginPage() {
             ? "首次登录后会自动创建一个私有项目。当前未启用邮件找回密码，请妥善保存密码。"
             : "首位注册用户会成为平台管理员；后续注册用户可被邀请到项目。注册即表示你同意只访问自己有权访问的数据。"}
         </p>
+      </div>
       </div>
     </div>
   );

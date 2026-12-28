@@ -7,6 +7,7 @@ import { ApiError, calendarApi, objectivesApi, remindersApi, workItemsApi } from
 import { useProject } from "../../lib/project";
 import { useToast } from "../../lib/toast";
 import { ErrorPanel, Icon } from "../../lib/ui";
+import { PageHero } from "../../components/PageHero";
 import { DayRail } from "../calendar/DayRail";
 import { CalendarView, localDateKey, type CalendarRange, type CalendarViewMode } from "../calendar/CalendarView";
 import { CheckInDrawer } from "../objectives/CheckInDrawer";
@@ -154,36 +155,42 @@ export function TodayPage() {
 
   return (
     <div className="page today-page">
-      <div className="today-bar">
-        <div className="today-bar__main">
-          <h1 className="today-bar__title">
-            <span className="today-bar__date">今日 · {dayjs().format("M月D日 dddd")}</span>
-            <span className="today-bar__motto">今天，把重要的事往前推一步</span>
-          </h1>
+      <PageHero
+        icon="sun"
+        variant="today"
+        eyebrow={`今日 · ${dayjs().format("M月D日 dddd")}`}
+        title={
+          <>
+            今天，把<span className="page-hero__accent">重要的事</span>往前推一步
+          </>
+        }
+        meta={
           <div className="today-summary" aria-label="当前视图概览">
             <span className="today-summary__chip">
               <i className="cal-dot cal-dot--checkin" />
-              待检查 {checkinCount}
+              待检查 <b>{checkinCount}</b>
             </span>
             <span className="today-summary__chip">
               <i className="cal-dot cal-dot--overdue" />
-              已逾期 {overdue.length}
+              已逾期 <b>{overdue.length}</b>
             </span>
             <span className="today-summary__chip">
               <Icon name="bell" />
-              提醒 {dueCount}
+              提醒 <b>{dueCount}</b>
             </span>
           </div>
-        </div>
-        <div className="heading-actions">
-          <Link className="btn" to="/objectives">
-            <Icon name="target" /> 新建目标
-          </Link>
-          <button className="btn btn--primary" type="button" onClick={() => setCreating(true)}>
-            <Icon name="plus" /> 新建任务
-          </button>
-        </div>
-      </div>
+        }
+        actions={
+          <>
+            <Link className="btn" to="/objectives">
+              <Icon name="target" /> 新建目标
+            </Link>
+            <button className="btn btn--primary" type="button" onClick={() => setCreating(true)}>
+              <Icon name="plus" /> 新建任务
+            </button>
+          </>
+        }
+      />
 
       <div className="today-cockpit">
         <CalendarView

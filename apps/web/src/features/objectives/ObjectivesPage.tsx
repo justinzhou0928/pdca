@@ -6,6 +6,7 @@ import { objectivesApi } from "../../api/client";
 import { useProject } from "../../lib/project";
 import { useToast } from "../../lib/toast";
 import { ErrorPanel, Icon, Loading } from "../../lib/ui";
+import { PageHero } from "../../components/PageHero";
 import { ObjectiveCard } from "./ObjectiveCard";
 import { ObjectiveDialog } from "./ObjectiveDialog";
 
@@ -71,20 +72,19 @@ export function ObjectivesPage() {
 
   return (
     <div className="page">
-      <div className="page-heading">
-        <div>
-          <div className="eyebrow">目标 · Objectives</div>
-          <h1>我们要达成什么</h1>
-          <p className="page-subtitle">先对齐结果，再把工作拆成任务；用检查决定下一步，而不是把进度留给猜测。</p>
-        </div>
-        <div className="heading-actions">
-          {can("objective:create") && (
+      <PageHero
+        icon="target"
+        eyebrow="目标 · Objectives"
+        title="我们要达成什么"
+        subtitle="先对齐结果，再把工作拆成任务；用检查决定下一步，而不是把进度留给猜测。"
+        actions={
+          can("objective:create") ? (
             <button className="btn btn--primary" type="button" onClick={() => setCreating(true)}>
               <Icon name="plus" /> 新建目标
             </button>
-          )}
-        </div>
-      </div>
+          ) : undefined
+        }
+      />
 
       <div className="filter-bar">
         {LENSES.map((option) => (

@@ -23,9 +23,14 @@
 - [页面截图](design/screenshots/)：当前界面截图
 - [今日页日历效果图](design/prototype/calendar-today.html) / [截图](design/screenshots/calendar-today-mockup.png)：日历、定期任务、界面内提醒
 - [新建定期任务弹窗效果图](design/prototype/recurring-task-dialog.html) / [截图](design/screenshots/recurring-task-dialog-mockup.png)：重复规则与提醒设置
-- [今日页实现截图](design/screenshots/calendar-today-live.png)：一屏月历 + 当天安排栏 + 界面内提醒（第一阶段）
+- [今日页实现截图](design/screenshots/calendar-today-live.png)：品牌化 Hero、一屏月历 + 当天安排栏 + 界面内提醒
 - [年视图实现截图](design/screenshots/calendar-year-live.png)：12 个月份卡片、事件色条与跨年浏览
 - [新建任务弹窗实现截图](design/screenshots/new-task-dialog-live.png)：统一任务弹窗中的重复与提醒设置
+- [目标页实现截图](design/screenshots/objectives-live.png) / [目标详情](design/screenshots/objective-detail-live.png)：目标卡片、关键结果与任务拆解
+- [任务页实现截图](design/screenshots/tasks-live.png) / [周检查](design/screenshots/weekly-live.png)：行动项清单与周检查工作台
+- [登录页实现截图](design/screenshots/login-live.png) / [平台管理](design/screenshots/admin-live.png)：品牌分栏登录与平台概览
+
+视觉语言：靛蓝 → 紫品牌渐变、柔和画布光晕、玻璃质感壳层与统一的 PageHero 页头；装饰克制，优先保证信息层级与可读性。
 
 ## 当前版本边界
 

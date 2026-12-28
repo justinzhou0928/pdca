@@ -8,6 +8,7 @@ import { formatDate, WORK_STATUS } from "../../lib/format";
 import { useProject } from "../../lib/project";
 import { useToast } from "../../lib/toast";
 import { Avatar, ErrorPanel, Icon, Loading, WorkStatusSelect } from "../../lib/ui";
+import { PageHero } from "../../components/PageHero";
 import { WorkItemDialog } from "./WorkItemDialog";
 
 type Filter = "all" | WorkItemStatus;
@@ -81,18 +82,17 @@ export function WorkItemsPage() {
 
   return (
     <div className="page">
-      <div className="page-heading">
-        <div>
-          <div className="eyebrow">任务 · Work items</div>
-          <h1>所有行动项</h1>
-          <p className="page-subtitle">任务可以在目标下拆成子任务，也可以独立存在。状态、负责人和截止日期都在这里。</p>
-        </div>
-        <div className="heading-actions">
+      <PageHero
+        icon="tasks"
+        eyebrow="任务 · Work items"
+        title="所有行动项"
+        subtitle="任务可以在目标下拆成子任务，也可以独立存在。状态、负责人和截止日期都在这里。"
+        actions={
           <button className="btn btn--primary" type="button" onClick={() => setCreating(true)}>
             <Icon name="plus" /> 新建任务
           </button>
-        </div>
-      </div>
+        }
+      />
 
       <div className="filter-bar">
         {FILTERS.map((item) => (

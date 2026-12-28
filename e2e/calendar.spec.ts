@@ -47,12 +47,14 @@ async function createReminderTask(page: Page, title: string, time: string): Prom
 test("今日页一屏日历：统一新建弹窗创建定期任务并处理界面内提醒", async ({ page }) => {
   await register(page);
   const today = await todayInput(page);
+  await expect(page.locator(".page-hero--today")).toBeVisible();
+  await expect(page.locator(".page-hero--today .page-hero__kicker")).toContainText("今日 ·");
   const pageTitle = page.getByRole("heading", { level: 1 });
-  await expect(pageTitle).toContainText("今日 ·");
   await expect(pageTitle).toContainText("今天，把重要的事往前推一步");
   await expect(page.locator(".cal-rail")).toBeVisible();
   await expect(page.getByRole("button", { name: "新建定期任务" })).toHaveCount(0);
-  await expect(page.locator(".today-bar__motto")).toHaveText("今天，把重要的事往前推一步");
+  await expect(page.locator(".page-hero--today .today-summary__chip")).toHaveCount(3);
+  await expect(page.locator(".page-hero--today .page-hero__actions")).toContainText("新建任务");
   await expect(page.locator(".today-subline")).toHaveCount(0);
 
   // One entry: the dialog holds recurrence and reminder sections.

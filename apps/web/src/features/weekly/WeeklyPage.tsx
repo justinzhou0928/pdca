@@ -8,6 +8,7 @@ import { dashboardApi } from "../../api/client";
 import { formatDate, formatDateTime, formatShortDate } from "../../lib/format";
 import { useProject } from "../../lib/project";
 import { Avatar, CheckStatusPill, ErrorPanel, Icon, Loading, StatusPill } from "../../lib/ui";
+import { PageHero } from "../../components/PageHero";
 import { CheckInDrawer } from "../objectives/CheckInDrawer";
 
 dayjs.extend(isoWeek);
@@ -44,24 +45,23 @@ export function WeeklyPage() {
 
   return (
     <div className="page">
-      <div className="page-heading">
-        <div>
-          <div className="eyebrow">周检查 · Weekly Check-in</div>
-          <h1>看看哪里需要你决定下一步</h1>
-          <p className="page-subtitle">
-            {periodStart.format("MM月DD日")} — {dayjs(data.period.to).format("MM月DD日")} · 不统计“做了多少”，先对照结果，然后决定继续、调整还是收口。
-          </p>
-        </div>
-        <div className="heading-actions">
-          <button className="btn" type="button" onClick={() => setWeek(toWeekParam(previousWeek.valueOf()))}>
-            <Icon name="calendar" /> 上一周
-          </button>
-          <button className="btn" type="button" disabled={!week} onClick={() => setWeek(undefined)}>本周</button>
-          <button className="btn" type="button" disabled={!canGoNext} onClick={() => setWeek(toWeekParam(nextWeek.valueOf()))}>
-            下一周 <Icon name="arrow-right" />
-          </button>
-        </div>
-      </div>
+      <PageHero
+        icon="calendar"
+        eyebrow="周检查 · Weekly Check-in"
+        title="看看哪里需要你决定下一步"
+        subtitle={`${periodStart.format("MM月DD日")} — ${dayjs(data.period.to).format("MM月DD日")} · 不统计“做了多少”，先对照结果，然后决定继续、调整还是收口。`}
+        actions={
+          <>
+            <button className="btn" type="button" onClick={() => setWeek(toWeekParam(previousWeek.valueOf()))}>
+              <Icon name="calendar" /> 上一周
+            </button>
+            <button className="btn" type="button" disabled={!week} onClick={() => setWeek(undefined)}>本周</button>
+            <button className="btn" type="button" disabled={!canGoNext} onClick={() => setWeek(toWeekParam(nextWeek.valueOf()))}>
+              下一周 <Icon name="arrow-right" />
+            </button>
+          </>
+        }
+      />
 
       <div className="stat-row">
         <div className="card stat-card">

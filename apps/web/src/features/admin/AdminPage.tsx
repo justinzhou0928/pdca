@@ -5,6 +5,7 @@ import { ApiError, adminApi } from "../../api/client";
 import { formatDateTime } from "../../lib/format";
 import { useToast } from "../../lib/toast";
 import { ErrorPanel, Icon, Loading, Modal } from "../../lib/ui";
+import { PageHero } from "../../components/PageHero";
 
 type Tab = "projects" | "users" | "audit";
 
@@ -84,13 +85,12 @@ export function AdminPage() {
 
   return (
     <div className="page">
-      <div className="page-heading">
-        <div>
-          <div className="eyebrow">平台管理 · Platform</div>
-          <h1>平台管理</h1>
-          <p className="page-subtitle">查看用户与项目元数据，归档恢复项目、转让所有者，并留下操作审计。不读取业务正文。</p>
-        </div>
-      </div>
+      <PageHero
+        icon="settings"
+        eyebrow="平台管理 · Platform"
+        title="平台管理"
+        subtitle="查看用户与项目元数据，归档恢复项目、转让所有者，并留下操作审计。不读取业务正文。"
+      />
 
       <div className="stat-row" style={{ gridTemplateColumns: "repeat(4, minmax(0, 1fr))" }}>
         <div className="card stat-card"><span className="stat-card__icon tone-indigo"><Icon name="users" /></span><div className="stat-card__copy"><span>用户</span><strong>{stats.users}</strong></div></div>
