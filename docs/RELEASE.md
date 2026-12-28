@@ -51,6 +51,16 @@ Release（v* tag）
 
 ## 3. 发布产物
 
+### 平台支持矩阵
+
+| 平台 | 官方交付 | 架构 | 明确不在交付范围 |
+|---|---|---|---|
+| Windows 10/11 桌面 | 签名后的 NSIS 安装包与便携 ZIP；运行时 SBOM、SHA-256、来源证明 | x64 | Windows ARM64/x86、自动更新、macOS/Linux 桌面壳 |
+| Linux 服务器 | GHCR 多架构 OCI 镜像（不可变 digest + SBOM/provenance/cosign）；支持从源码按锁定工具链构建 | amd64、arm64 | 离线 OCI tar、Linux 原生二进制/安装包 |
+| macOS | 不在官方发布范围 | — | 桌面壳、预构建产物 |
+
+Linux 采用原子化容器交付而非离线 tar 是明确的范围决策：容器镜像包含固定工具链、生产依赖与前端构建产物，镜像 digest 由发布流程输出；需要离线传输时可自行用标准工具执行 `docker pull`/`docker save`。若未来需要离线 OCI tar 或 Linux 原生归档，必须作为新交付物补齐签名、SBOM、校验和与升级/回滚验证后再纳入发布。
+
 ### Windows
 
 - `PDCA-<version>-setup.exe`：签名后的 NSIS 当前用户安装包。

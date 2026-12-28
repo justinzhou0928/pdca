@@ -68,7 +68,7 @@
 | ENG-05 | ~ | Actions 全部固定 40 位 SHA（validate:config 通过）；发布含 SBOM、SHA-256、provenance、cosign。未实际执行：无签名证书不触发新 tag。 |
 | ENG-06 | ~ | 发布使用 `environment: release`，文档给出签名门禁、不可变 tag、回滚 runbook；剩余：GitHub 环境 required reviewers 配置与真实回滚演练需仓库管理员完成。 |
 | ENG-07 | ~ | CI 运行 build 后 E2E；发布工作流含容器启动/健康/安装/管理员/readyz smoke。剩余：Windows 安装包在全新机器上的静默安装/升级/卸载 smoke 未自动化。 |
-| ENG-08 | ~ | GHCR 推送 linux/amd64+linux/arm64 不可变 digest，并做 cosign 签名/SBOM；剩余：离线镜像 tar 与 Linux 原生归档不在交付物内。 |
+| ENG-08 | x | 发布工作流覆盖 linux/amd64+linux/arm64 不可变 digest、SBOM/provenance、cosign 签名与容器 smoke；[发布文档](../RELEASE.md) 新增平台支持矩阵，按验收允许的“明确声明仅容器交付”将离线 OCI tar 与 Linux 原生归档列为明确非范围（可从源码/标准 `docker save` 获得离线形态）。实际发布执行仍受 DESK-08/ENG-05 的签名外部条件约束。 |
 | ENG-09 | x | Pino 结构化日志、requestId、Prometheus 指标、`/api/livez`、`/api/readyz`、`/metrics` 保护；`observability.integration.test.ts` 通过。 |
 | ENG-10 | ~ | 已加 Biome 2.6.12 lint/format 并纳入 `npm run verify` 与 CI（0 诊断）；官方 actionlint v1.7.12（按上游 SHA-256 校验）覆盖工作流并纳入 verify；npm audit、Dependabot、Action SHA、配置校验、CodeQL 作业已加。剩余：仓库未启用 code scanning/GHAS，CodeQL 作业按 `ENABLE_CODEQL=true` 显式跳过；启用后复跑确认。 |
 | ENG-11 | x | 新增 LICENSE（默认专有/保留权利）、SECURITY、CONTRIBUTING、CHANGELOG、CODEOWNERS、.editorconfig、PR 模板；纳入文档索引。 |
@@ -78,7 +78,7 @@
 | ENG-15 | ~ | 迁移集成测试覆盖 fresh PGlite、重复启动、检查幂等、周期生成、所有权转移；新增 PGlite 停服复制恢复往返回归（`backup-restore.integration.test.ts`）和迁移契约测试。剩余：PostgreSQL dump/restore 往返回归未自动化，失败回滚演练仅有事务级测试。 |
 | ENG-16 | x | 同 DESK-04：runtime lock、build stamp、Node 精确版本与哈希校验，旧 dist 检测失败。 |
 | ENG-17 | x | 同 ENG-09/DESK-06：结构化日志、指标与两类桌面日志轮转均已落地并测试。 |
-| ENG-18 | ~ | 同 ENG-08：提供多架构 GHCR 镜像；未提供离线镜像 tar 或 Linux 原生归档。 |
+| ENG-18 | x | 同 ENG-08：多架构 GHCR 镜像已纳入发布设计；Linux 原生/离线归档为明确声明的非交付范围，不再作为未完成缺陷。 |
 
 ## P0 — 暴露到网络前必须关闭
 
@@ -137,7 +137,7 @@
 - [~] **ENG-05 无签名/SBOM/来源证明，Actions 未按 SHA 固定**（复审：成立）。处理：Actions 固定 commit SHA；增加 SBOM、校验和、OIDC provenance/attestation；签名凭据存在时签名，否则正式发布作业明确失败；镜像 digest 与签名。验收：Workflow 输出 SBOM/provenance；Actions SHA 检查通过；无签名凭据不会生成“正式版”。
 - [~] **ENG-06 无发布审批/晋升/回滚闭环、坏版本可移动 latest**（复审：成立）。处理：受保护 environment；构建不可变；tag/latest 仅从已验证产物晋升；禁止重跑覆盖已发布资产；回滚 runbook 和数据库前向兼容原则；失败发布标记/撤回。验收：存在人工审批门和可执行回滚步骤；文档与 workflow 一致。
 - [~] **ENG-07 CI 只构建不运行最终 Docker/安装包**（复审：成立）。处理：CI 构建生产 dist 后运行 E2E；容器构建后启动、健康、非 root、重启持久化 smoke；Windows 安装包/便携包在干净环境静默安装、启动、卸载 smoke；并生成报告。验收：CI 作业包含运行验证而不是只 build/push。
-- [~] **ENG-08 缺少 Linux 原生/离线/ARM 产物**（复审：成立，发布覆盖缺口）。处理：发布 OCI 多架构 amd64/arm64 digest 与离线镜像 tar；至少明确支持矩阵；按能力增加 Linux 服务归档。验收：Linux 用户不依赖未知手机构建的镜像；Release 有校验产物或明确声明仅容器交付。 
+- [x] **ENG-08 缺少 Linux 原生/离线/ARM 产物**（复审：成立，发布覆盖缺口）。处理：发布 OCI 多架构 amd64/arm64 digest 与离线镜像 tar；至少明确支持矩阵；按能力增加 Linux 服务归档。验收：Linux 用户不依赖未知手机构建的镜像；Release 有校验产物或明确声明仅容器交付。 
 - [x] **ENG-09 可观测性不足（无结构日志/指标、健康混用、桌面日志无限）**（复审：成立）。处理：服务端结构化 JSON 日志、请求 ID、延迟/状态/错误指标；`/livez` 与 `/readyz` 分离；连接池/队列/迁移就绪信息；可选 OpenTelemetry；桌面日志轮转。使用 Pino 等成熟库，不自造日志框架。验收：正常/失败请求均有可解析日志；指标可抓取；DB down readiness 失败而 liveness 不误杀。
 - [~] **ENG-10 缺 lint/format/SAST/SCA/依赖更新机器人**（复审：成立）。处理：引入成熟 ESLint/Prettier 或 Biome、npm audit/OSV、CodeQL、actionlint、依赖更新（Dependabot/Renovate）；配置最小噪声并阻止高危。验收：CI 有 lint/SCA/SAST 作业；现有代码基线通过。
 - [x] **ENG-11 缺 LICENSE/CHANGELOG/CONTRIBUTING/SECURITY/CODEOWNERS/.editorconfig 等治理文件**（复审：成立）。处理：补充适用许可证/安全报告/贡献/变更日志/归属和编辑器配置；将架构决策和本登记表纳入文档索引。验收：新贡献者可按文档开发；安全披露路径存在。
@@ -147,7 +147,7 @@
 - [~] **ENG-15 迁移/升级/备份恢复无自动化**（复审：成立）。处理：CI 覆盖空库初始化、重复启动、从当前版本升级、失败回滚、旧库拒绝、双连接并发迁移、PGlite 备份复制恢复、PostgreSQL dump/restore 往返与完整性断言。验收：CI 迁移/恢复套件通过；文档命令有测试支撑。
 - [x] **ENG-16 桌面 runtime/构建不可复现、旧 dist** — 见 DESK-04；`process.execPath` 和 semver 现场解析在 DESK-04 关闭。
 - [x] **ENG-17 可观测性/日志轮转** — 见 ENG-09/DESK-06。
-- [~] **ENG-18 仅 Windows GHCR 镜像无附件** — 见 ENG-08。
+- [x] **ENG-18 仅 Windows GHCR 镜像无附件** — 见 ENG-08。
 
 ## 二次复核后不列为缺陷的架构决策
 

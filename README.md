@@ -85,6 +85,8 @@ docker compose logs -f pdca         # 全新实例首次启动时读取本次安
 
 外部 PostgreSQL 的编排、反向代理、HTTPS、systemd、备份与升级见 [部署说明](docs/DEPLOY.md)。
 
+官方发布平台与架构：Windows 10/11 x64 桌面安装包；Linux amd64/arm64 以 GHCR 多架构容器镜像交付（不提供 Linux 原生二进制或离线 tar，也没有 macOS 桌面包）。详见 [发布与 CI/CD](docs/RELEASE.md#平台支持矩阵)。
+
 ### Windows 离线桌面版
 
 面向 Windows 10/11 x64，安装后自动使用本机账号并进入工作台，不需要联网访问业务服务。安装包配置为通过 Tauri 引导器安装/修复 **WebView2**，因此首次安装此组件时可能需要联网；已安装 WebView2 的机器不需要。
