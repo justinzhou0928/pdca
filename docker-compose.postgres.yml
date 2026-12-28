@@ -17,6 +17,7 @@ services:
       BETTER_AUTH_SECRET: ${BETTER_AUTH_SECRET:?set BETTER_AUTH_SECRET in .env}
       EXTRA_TRUSTED_ORIGINS: ${EXTRA_TRUSTED_ORIGINS:-}
       TZ: ${TZ:-Asia/Shanghai}
+      PDCA_SETUP: ${PDCA_SETUP:-auto}
       DATABASE_URL: postgresql://pdca:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}@db:5432/pdca
     healthcheck:
       test:

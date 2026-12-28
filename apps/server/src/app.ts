@@ -60,6 +60,8 @@ export function createApp(deps: AppDeps): Hono<AppEnv> {
 
   // Public capability discovery for the login page. Booleans only; no provider secrets.
   api.get("/auth-methods", (c) => c.json(authMethods));
+  // Tells the SPA that first-run database setup is already complete.
+  api.get("/setup/status", (c) => c.json({ setupRequired: false }));
 
   api.use("*", async (c, next) => {
     const user = await getSession(c.req.raw.headers);

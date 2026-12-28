@@ -8,7 +8,7 @@
 |---|---|
 | [架构说明](ARCHITECTURE.md) | 产品边界、领域模型、模块划分、权限与隔离、API、前端页面 |
 | [数据库说明](DATABASE.md) | 默认 PGlite / 外部 PostgreSQL、运行模式、迁移、备份、项目隔离约定 |
-| [部署说明](DEPLOY.md) | 本地启动、生产构建、环境变量、反向代理、HTTPS、备份与限制 |
+| [部署说明](DEPLOY.md) | 本地启动、生产构建、首次安装向导、环境变量、反向代理、HTTPS、备份与限制 |
 | [离线桌面版](DESKTOP.md) | Windows Electron 壳、免安装单文件、自动本地登录、数据目录、备份恢复 |
 | [发布与 CI/CD](RELEASE.md) | 推送 tag 自动测试、构建 Windows 免安装版与 GHCR 镜像、GitHub Release |
 | [.env.example](../.env.example) | 环境变量模板 |
@@ -31,6 +31,7 @@
 - [目标页实现截图](design/screenshots/objectives-live.png) / [目标详情](design/screenshots/objective-detail-live.png)：目标卡片、关键结果与任务拆解
 - [任务页实现截图](design/screenshots/tasks-live.png) / [周检查](design/screenshots/weekly-live.png)：行动项清单与周检查工作台
 - [登录页实现截图](design/screenshots/login-live.png) / [平台管理](design/screenshots/admin-live.png)：品牌分栏登录与平台概览
+- [首次运行安装向导截图](design/screenshots/setup-wizard-live.png)：Linux 服务器首次启动时选择内置 PGlite 或外部 PostgreSQL
 
 视觉语言：靛蓝 → 紫品牌渐变、柔和画布光晕、玻璃质感壳层与统一的 PageHero 页头；装饰克制，优先保证信息层级与可读性。
 

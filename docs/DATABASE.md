@@ -6,8 +6,8 @@
 
 | 模式 | 触发条件 | 数据位置 | 适用场景 |
 |---|---|---|---|
-| 内置 PGlite（默认） | 不设置 `DATABASE_URL` | `data/pglite`（可用 `PDCA_DATA_DIR` 修改） | 本地开发、单人、小团队、演示、单机内部部署 |
-| 外部 PostgreSQL | 设置 `DATABASE_URL` | 外部数据库实例 | 更高并发、多实例、高可用、托管数据库 |
+| 内置 PGlite（默认） | 不设置 `DATABASE_URL`；全新实例可由安装向导选择 | `data/pglite`（可用 `PDCA_DATA_DIR` 修改） | 本地开发、单人、小团队、演示、单机内部部署 |
+| 外部 PostgreSQL | 设置 `DATABASE_URL`，或在安装向导中填写连接串 | 外部数据库实例 | 更高并发、多实例、高可用、托管数据库 |
 
 两种模式共用同一套 PostgreSQL 方言的 Drizzle schema、SQL 和迁移。
 
@@ -15,6 +15,15 @@
 - 外部模式：`pg` + `drizzle-orm/node-postgres`，连接池上限 10。
 - PGlite 只有一个连接，应用在嵌入模式下通过 HTTP 层的请求队列串行执行，避免请求间事务交错；外部模式使用常规连接池和独立事务。
 - 数据库连接、事务和原始 SQL 访问都收口在 [apps/server/src/infra/db.ts](../apps/server/src/infra/db.ts)。
+
+### 首次运行安装向导
+
+全新 Linux 生产实例（`NODE_ENV=production`）在没有 `DATABASE_URL`、没有已保存的 `pdca.config.json`、且 PGlite 数据目录尚未初始化时，会先启动网页安装向导，由管理员在浏览器里选择内置 PGlite 或填入 PostgreSQL 连接串。Gitea 的官方安装文档也采用同样的网页安装方式（见第 8 节参考资料）。
+
+- 选择结果保存在 `PDCA_DATA_DIR` 父目录的 `pdca.config.json`（Docker 为 `/data/pdca.config.json`）。该文件包含数据库选择；PostgreSQL 模式下包含连接串和密码，权限应按敏感配置管理。
+- 优先级：环境变量 `DATABASE_URL` > `pdca.config.json` > 已有 PGlite 数据 > 安装向导 > 默认 PGlite。已有数据或已有 `DATABASE_URL` 的老部署不会重新进入向导。
+- `PDCA_SETUP=off` 可跳过向导直接使用 PGlite；`on` 可强制全新实例显示向导（用于测试）。安装向导的判定与运维说明见 [DEPLOY.md](DEPLOY.md) 第 3.3 节。
+- 向导只用于全新安装，不负责把已有 PGlite 数据自动迁移到 PostgreSQL。
 
 ### 环境变量
 
@@ -34,6 +43,7 @@
 |---|---|
 | `DATABASE_URL` | 外部 PostgreSQL 连接串；留空/不设置时使用 PGlite |
 | `PDCA_DATA_DIR` | PGlite 数据目录；默认仓库根目录下的 `data/pglite` |
+| `PDCA_SETUP` | `auto`（默认）/ `on` / `off`；全新 Linux 生产实例的首次安装向导开关 |
 | `BETTER_AUTH_SECRET` | Better Auth 签名密钥；生产必须设置 |
 | `BETTER_AUTH_URL` | 应用对外地址，默认 `http://127.0.0.1:3000` |
 
@@ -90,7 +100,7 @@
 
 ### 内置 PGlite
 
-- 停止应用后，备份整个 `PDCA_DATA_DIR`（默认 `data/pglite`）即可。
+- 停止应用后，备份整个 `PDCA_DATA_DIR`（默认 `data/pglite`）。如果通过安装向导保存过 `pdca.config.json`（默认在其父目录，Docker 为 `/data/pdca.config.json`），也要与数据一起备份；恢复时一起放回，否则数据库选择可能丢失。
 - 不要把数据目录放在网络文件系统上，也不要让多个实例共享同一目录。
 - 恢复时先停止应用，替换数据目录后启动；应用会自动检查并执行尚未应用的迁移。
 
@@ -125,6 +135,8 @@
 
 - [PGlite 文档](https://pglite.dev/docs/about) / [从 PGlite 迁移到服务端 PostgreSQL](https://pglite.dev/docs/moving-to-cloud-postgres)
 - [Gitea 数据库准备](https://docs.gitea.com/installation/database-prep/)
+- [Gitea 从二进制安装](https://docs.gitea.com/installation/install-from-binary/)（说明首次启动使用 Web 安装程序，可预写 `app.ini` 跳过）
+- [Gitea Docker 安装](https://docs.gitea.com/installation/install-with-docker/)（说明在浏览器完成安装向导）
 - [Vaultwarden 环境配置](https://github.com/dani-garcia/vaultwarden/blob/main/.env.template)
 - [Paperless-ngx 数据库配置](https://docs.paperless-ngx.com/configuration/#database)
 - [Plane 自托管架构](https://developers.plane.so/self-hosting/methods/docker-compose)

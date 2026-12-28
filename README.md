@@ -17,6 +17,7 @@
 - **管理与导出**：项目所有者管理成员和邀请；当前项目可在「项目设置 → 数据」导出为 JSON。
 - **默认零配置数据库**：内置 PGlite，不需要安装 PostgreSQL；也支持连接外部 PostgreSQL。
 - **部署形态**：开发环境由 Vite + API 两个进程组成；生产可由单个 Node 进程同时托管 API 与前端，支持 Docker Compose（默认 PGlite，或可选 PostgreSQL）。
+- **Linux 首次安装向导**：全新生产实例首次启动时在浏览器中询问使用内置 PGlite 还是外部 PostgreSQL；已有数据、`DATABASE_URL` 或配置文件时自动跳过。
 - **Windows 离线桌面版**：Electron 窗口内嵌同一套服务与本地 PGlite，自动本机登录；提供免安装单文件，普通用户双击即可运行，不联网即可使用。
 - **自动化发布**：推送 `v*` tag 后，GitHub Actions 运行测试，构建 Windows 免安装版并推送 GHCR 镜像，成功后创建 GitHub Release。
 
@@ -49,7 +50,9 @@ cp deploy/docker.env.example .env   # 至少设置 BETTER_AUTH_SECRET 与 BETTER
 docker compose up -d --build
 ```
 
-默认访问 http://localhost:3000，数据保存在命名卷 `pdca-data`。使用外部 PostgreSQL 时，在 `.env` 中补充 URL 安全的 `POSTGRES_PASSWORD`，改用 `docker compose -f docker-compose.postgres.yml up -d --build`。HTTPS、备份、升级与 systemd 部署见 [DEPLOY.md](docs/DEPLOY.md)。
+首次启动后打开 http://localhost:3000，在安装向导中选择内置 PGlite（默认）或 PostgreSQL；完成后创建第一个账号。数据保存在命名卷 `pdca-data`，数据库选择保存在同一卷的 `/data/pdca.config.json`。不想经过向导时，可在 `.env` 设置 `PDCA_SETUP=off` 直接使用内置数据库。
+
+使用外部 PostgreSQL 时，在 `.env` 中补充 URL 安全的 `POSTGRES_PASSWORD`，改用 `docker compose -f docker-compose.postgres.yml up -d --build`；该编排直接注入 `DATABASE_URL`，不会显示向导。HTTPS、备份、升级与 systemd 部署见 [DEPLOY.md](docs/DEPLOY.md)。
 
 ### Windows 离线桌面版（免安装）
 
@@ -77,8 +80,9 @@ npm run dist:win
 
 | 变量 | 说明 |
 |---|---|
-| `DATABASE_URL` | 可选。设置后连接外部 PostgreSQL；不设置则使用内置 PGlite |
+| `DATABASE_URL` | 可选。设置后连接外部 PostgreSQL（优先于向导保存的配置）；不设置则使用向导选择或内置 PGlite |
 | `PDCA_DATA_DIR` | 可选。内置数据库数据目录，默认 `data/pglite` |
+| `PDCA_SETUP` | 可选，`auto`（默认）/ `on` / `off`。控制全新 Linux 生产实例的首次运行安装向导；`off` 跳过并直接使用 PGlite |
 | `BETTER_AUTH_SECRET` | 生产环境必须设置，至少 32 字节随机串 |
 | `BETTER_AUTH_URL` | 对外访问地址，如 `https://pdca.example.com` |
 | `EXTRA_TRUSTED_ORIGINS` | 可选，逗号分隔的额外可信来源 |
