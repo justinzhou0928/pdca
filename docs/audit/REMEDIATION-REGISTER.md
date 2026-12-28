@@ -173,9 +173,9 @@
   - run [52305083289](https://github.com/justinzhou0928/pdca/actions/runs/52305083289)（`072f369`）：dependency audit success；CodeQL failure：`Code scanning is not enabled for this repository`；verify 在真实 PostgreSQL 17.12 上失败于 `db.integration.test.ts` 的断言，因为测试错误地假设外部 PostgreSQL 也被 `pool.exclusive` 串行化。
   - run [52318828902](https://github.com/justinzhou0928/pdca/actions/runs/52318828902)（`1ca736d`）：CodeQL 已改为显式跳过；verify 的 20 个测试文件全部通过，但进程因预期回滚被 Vitest 记为未处理拒绝而 exit 1。
   - 本地提交 `ed49c73` 在第二事务创建时立即挂载拒绝处理；本地 PGlite 单测通过。按用户要求“次日统一推送”，该提交及之后的本地改动尚未推送，因此远端 CI 尚未得到绿色运行；推送后必须确认 verify（含真实 PostgreSQL 与 E2E）通过。
-- 截至 2026-12-28 收尾，本地 `main` 已包含自 `ed49c73` 起的本地修复、测试与文档提交（其后还有交接说明），工作区干净；次日推送全部提交后需重新观察 GitHub Actions（真实 PostgreSQL、E2E、Biome 门禁）。
+- 截至 2026-12-29 收尾，本地 `main` 已包含自 `ed49c73` 起的本地修复、测试与文档提交，工作区干净；推送全部提交后需重新观察 GitHub Actions（真实 PostgreSQL、E2E、Biome、actionlint、env 校验、备份恢复步骤）。
 - GitHub 仓库配置只读查询（2026-12-28）：`environments total=0`、`actions variables total=0`、`actions secrets total=0`。因此 `release` 环境审批保护、`ENABLE_CODEQL` 变量与 Windows 签名 secrets 均尚未配置，属于外部待办；不应把签名发布或 CodeQL 记为已验证。
-- 尚未能在本机执行的环境项：Docker 容器 smoke、CodeQL（需仓库启用代码扫描，私有仓库通常需要 GitHub Advanced Security）、Windows 干净机器安装/升级/卸载完整矩阵、带受信任证书的签名发布、PostgreSQL dump/restore 往返。这些项在登记表中保持 `[~]`，不作为已通过证据。
+- 尚未能在本机执行的环境项：Docker 容器 smoke、CodeQL（需仓库启用代码扫描，私有仓库通常需要 GitHub Advanced Security）、Windows 干净机器安装/升级/卸载完整矩阵、带受信任证书的签名发布。PostgreSQL 备份恢复往返已用本地 PostgreSQL 17.6 实测；CI 服务容器内的同一脚本仍待推送后运行。
 - 2026-12-29 真实 PostgreSQL 本地实测（官方 Windows 便携版 PostgreSQL 17.6，位于忽略目录 `.tools`，测试库可丢弃）：
   - `PDCA_TEST_DATABASE_URL=... npm run test:coverage -w @pdca/server`：22 个测试文件 / 70 条通过，1 个文件 / 1 条跳过（`backup-restore.integration.test.ts` 为 PGlite 专属）；覆盖率 Statements 79.09%、Branches 64.96%、Functions 78.63%、Lines 84.3%。此前外部 PostgreSQL 下失败的两个测试均属测试自身的错误假设：`db.integration.test.ts` 的串行断言与预期回滚未处理拒绝；本次还修复了 `desktop-session.integration.test.ts` 依赖“库里没有其他测试留下的管理员”的状态依赖（beforeEach `db.reset()`）。
   - `PDCA_PG_BIN=... PDCA_TEST_DATABASE_URL=... npm run test:backup-restore`：通过。流程为 `pg_dump --format=custom` → 新建临时库 → `pg_restore` → 验证标记行、`app.projects` 与 `app.schema_migrations` 计数（projects=1, migrations=4）→ 删除探针行/临时库；CI 用 `PDCA_PG_CONTAINER` 在 `postgres:17.12-alpine` 容器内执行相同脚本（已加入 `ci.yml` 的 `verify` 作业，待推送后实际运行）。
