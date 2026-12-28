@@ -37,7 +37,7 @@
 | DATA-07 | x | 导出含 `schemaVersion`、成员、系列、提醒；不导出邀请令牌哈希；`export.integration.test.ts` 通过。 |
 | DATA-08 | x | 目标锁 + 组级 advisory lock 串行创建/重排；重排集成测试通过。 |
 | DATA-09 | x | 更新任务同时记录状态与字段变化；Activity 契约测试通过（FE-15 归并于此）。 |
-| DATA-10 | ~ | 已给检查历史(200)、活动/评论(各500)、到期提醒(500)、目标(500)、管理员用户/项目(各1000)与审计(100)加硬上限，避免整表载入。剩余：未提供分页游标/UI 翻页，超限行为的专门查询形状测试未补。 |
+| DATA-10 | x | 已给检查历史(200)、活动/评论(各500)、到期提醒(500)、目标(500)、管理员用户/项目(各1000)与审计(100)加硬上限；新增 `read-limits.integration.test.ts` 验证时间线/评论/检查/目标超限时返回受控上限且保留最新数据。采用硬上限而非分页游标，超限历史不提供翻页。 |
 | DATA-11 | x | `0002_integrity_remediation.sql` 修正活动 objective 外键、提醒唯一索引等；新增 `migration-contract.integration.test.ts` 在 fresh DB 校验外键/唯一索引/游标列与所有权转移表，已通过。 |
 | DESK-01 | x | 移除 `/login` 判断，由受保护 POST bootstrap 与守卫脚本处理 401 恢复；真实 WebView 清 Cookie 后自动恢复通过。 |
 | DESK-02 | x | 启动失败显示中文覆盖提示（DOM 构建、无原始 JSON）；Rust 导航/握手单元测试与真实窗口验证。 |
@@ -103,7 +103,7 @@
 - [x] **DATA-07 导出不完整**（复审：成立）。处理：按项目表清单导出 recurring series、reminders、members、成员角色；加 schemaVersion；明确不导出邀请 token 等凭据；补恢复/完整性测试。验收：导出后系列、提醒、成员可恢复；无悬空外键。
 - [x] **DATA-08 独立任务重排竞态与无唯一约束**（复审：成立）。处理：同组变更统一组级锁（目标锁/事务级 advisory lock）；重排和创建/移动在同一锁协议下；必要时增加组内 position 唯一约束及迁移去重。验收：外部 PostgreSQL 并发重排最终顺序是某一次请求的完整结果；无重复 position。
 - [x] **DATA-09 状态与其他字段同改时审计丢失**（复审：成立）。处理：Activity 记录 changedFields 或同时写状态与字段事件；旧值/新值完整。验收：同 PATCH 改状态和到期时间可同时追溯。
-- [~] **DATA-10 读取路径无上限/N+1/全量内存**（复审：成立，长期数据下）。处理：为 Activity、检查、提醒、管理员列表加分页/硬上限；最新检查用窗口/DISTINCT ON；相关计数改聚合；日历实例批量写入；前端按分页加载或默认上限。验收：大历史下响应受控；查询形状测试。
+- [x] **DATA-10 读取路径无上限/N+1/全量内存**（复审：成立，长期数据下）。处理：为 Activity、检查、提醒、管理员列表加分页/硬上限；最新检查用窗口/DISTINCT ON；相关计数改聚合；日历实例批量写入；前端按分页加载或默认上限。验收：大历史下响应受控；查询形状测试。
 - [x] **DATA-11 Drizzle schema 与 SQL 迁移漂移**（复审：成立）。处理：以迁移为物理事实源，统一外键/CHECK/索引声明或建立可执行契约；新增迁移修正活动 objective 外键定义差异并记录。验收：schema/迁移契约测试与 fresh DB 测试。
 - [x] **DESK-01 Cookie 过期自动登录恢复永不触发**（复审：成立，Tauri WebView 实测）。处理：去掉 `/login` 路径判断；由受保护桌面 bootstrap 流程处理初始登录和 401 恢复；失败显示可重试的原生/本地错误页。验收：真实 WebView 清 Cookie 后自动恢复，WebView 测试覆盖。
 - [x] **DESK-02 桌面 bootstrap 失败只显示原始 JSON**（复审：成立）。处理：窗口 bootstrap 校验失败时显示明确中文诊断、日志路径、重试和退出；健康检查之外校验 bootstrap 可用性。验收：模拟 502/无网络不泄漏原始 JSON 到界面。
@@ -161,13 +161,14 @@
 - 整改前基线（2026-12-28）：`npm run verify` 通过；29 个服务端单测、构建、护栏通过；E2E 与发布验证在后续记录。
 - 本表每关闭一项必须填入测试命令、测试名称或 CI 作业名；无证据不得勾选。
 - 2026-12-28 最终本地门禁（Biome 格式化与新增测试后）：
-  - `npm run verify`：exit 0。服务端 22 个测试文件 / 70 条通过；覆盖率 Statements 78.51%、Branches 65.36%、Functions 76.52%、Lines 83.69%；前端 14 个测试文件 / 37 条通过；typecheck、`validate:version`（0.3.0，10 个来源）、Biome lint/format（168 个源码文件，0 诊断）、build + 构建戳、`validate:config`（2 workflow、2 Compose、Action SHA/工具链）、`guard`（重复率 0.39%，文件 ≤400 行）全部通过。
+  - `npm run verify`（最终）：exit 0。服务端 23 个测试文件 / 71 条通过；覆盖率 Statements 79.2%、Branches 65.61%、Functions 77.93%、Lines 84.42%；前端 14 个测试文件 / 37 条通过；typecheck、`validate:version`（0.3.0，10 个来源）、Biome lint/format（169 个源码文件，0 诊断）、build + 构建戳、`validate:config`（2 workflow、2 Compose、Action SHA/工具链）、`guard`（重复率 0.39%，文件 ≤400 行）全部通过。
   - `npm run test:e2e`：6 条浏览器流程通过（安装/管理员创建、邀请、任务、检查关闭重开、日历周期与提醒、桌面隐藏退出）。
   - `npm audit` 与 `npm audit --omit=dev`：0 漏洞（已升级并修正依赖分类）。
-  - 新增 `migration-contract.integration.test.ts`（活动外键、唯一索引、游标列、所有权转移表）与 `backup-restore.integration.test.ts`（PGlite 停服复制 → 重启迁移 → 项目/成员一致；外部 PostgreSQL 模式跳过），均已通过。
+  - 新增 `migration-contract.integration.test.ts`（活动外键、唯一索引、游标列、所有权转移表）、`backup-restore.integration.test.ts`（PGlite 停服复制 → 重启迁移 → 项目/成员一致；外部 PostgreSQL 模式跳过）与 `read-limits.integration.test.ts`（时间线/评论 500、检查 200、目标 500 条上限），均已通过。
   - Rust 外壳单元测试：24 条通过（在 `.tools/desktop-build` 隔离镜像使用离线 Cargo 缓存；握手/HMAC、导航、配置原子写/恢复、日志轮转含 server.log 原始行）。
   - 桌面运行时：`desktop/runtime-lock.json` 由 `npm ci --omit=dev` 安装 63 个生产包；`runtime-manifest.json` 记录 Node 22.24.0（`exactMatch:true`）与 SHA-256；`desktop/scripts/smoke-runtime.mjs` 通过（PORT=0 握手、health proof、错误 token 404、POST bootstrap、两次会话、CSP、stdin 退出）。
   - 真实 Tauri 0.3.0 release（镜像构建）：WebView 连接真实窗口，自动登录 `local@pdca.local`，清 Cookie 后 reload 恢复 `/today`，`bootstrapTokenInUrl:false`，项目切换器可见。静默安装 0.3.0 到隔离目录成功；安装后的 `PDCA.exe`（不设置 `PDCA_DESKTOP_RUNTIME_DIR`，使用内置运行时 Node 22.24.0）再次通过同一 WebView 验证；本机静默卸载器未正常退出，已手动删除安装目录、快捷方式和卸载注册表项。干净机器安装/升级/卸载矩阵仍需补验（ENG-07 保持 `[~]`）。
+  - 说明：在新增纯测试文件后再次重建的安装包仅改变了运行时清单的源码哈希，应用代码与上述已验证版本一致；此时宿主桌面会话拒绝创建窗口（`无法创建应用窗口：拒绝访问 (os error 5)`），未取得该清单哈希下的新 WebView 结果。需要在可用的交互式桌面会话（或干净 Windows 虚拟机）补一次最终清单复验。
 - GitHub Actions 实际运行记录（`main`，私有仓库，未启用 code scanning）：
   - run [52305083289](https://github.com/justinzhou0928/pdca/actions/runs/52305083289)（`072f369`）：dependency audit success；CodeQL failure：`Code scanning is not enabled for this repository`；verify 在真实 PostgreSQL 17.12 上失败于 `db.integration.test.ts` 的断言，因为测试错误地假设外部 PostgreSQL 也被 `pool.exclusive` 串行化。
   - run [52318828902](https://github.com/justinzhou0928/pdca/actions/runs/52318828902)（`1ca736d`）：CodeQL 已改为显式跳过；verify 的 20 个测试文件全部通过，但进程因预期回滚被 Vitest 记为未处理拒绝而 exit 1。
