@@ -17,6 +17,7 @@
   "build": {
     "appId": "com.pdca.workbench",
     "productName": "PDCA 工作台",
+    "executableName": "PDCA",
     "directories": {
       "output": "release"
     },

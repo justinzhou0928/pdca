@@ -16,7 +16,7 @@
 PDCA-<版本>-portable.exe（免安装自解压启动器，不请求管理员权限）
    │  解包到当前用户的 %TEMP%\<构建标识>\，退出后清理
    ▼
-PDCA 工作台.exe（Electron 主进程 desktop/main.cjs，普通用户权限运行）
+PDCA.exe（Electron 主进程 desktop/main.cjs，普通用户权限运行）
    │  1. 选择本机回环地址上的空闲端口
    │  2. 用 ELECTRON_RUN_AS_NODE=1 启动内置服务
    ▼
@@ -118,7 +118,7 @@ npm run dist:win
 该命令会重新运行 `prepare:runtime`，再由 electron-builder 的 `portable` 目标生成：
 
 - `release/PDCA-0.1.0-portable.exe`：交给用户的免安装单文件，普通用户双击即可运行；不需要安装、卸载或管理员权限。
-- `release/win-unpacked/`：electron-builder 生成的未压缩目录，用于调试或免解包直接运行 `PDCA 工作台.exe`。
+- `release/win-unpacked/`：electron-builder 生成的未压缩目录，用于调试或免解包直接运行 `PDCA.exe`。
 
 首次打包需要下载 Electron 与便携包工具链（NSIS 压缩器）；网络受限时可使用镜像：
 
