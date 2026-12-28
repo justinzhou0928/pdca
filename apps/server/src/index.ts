@@ -26,7 +26,14 @@ try {
 }
 
 const { createApp } = await import("./app.js");
-const app = createApp({ pool });
+const { resolveWebDir } = await import("./infra/web-static.js");
+const webDir = resolveWebDir();
+if (webDir) {
+  console.log(`[pdca] Web 静态文件：${webDir}`);
+} else {
+  console.log("[pdca] 未找到构建后的 Web 静态文件，仅提供 API；可运行 npm run build 生成。");
+}
+const app = createApp({ pool, webDir });
 
 // PGlite has a single connection, so transaction boundaries must not interleave across requests.
 let requestChain = Promise.resolve();
@@ -66,6 +73,13 @@ async function shutdown(signal: string): Promise<void> {
 
 process.on("SIGTERM", () => void shutdown("SIGTERM"));
 process.on("SIGINT", () => void shutdown("SIGINT"));
+if (process.env.PDCA_DESKTOP === "1" && typeof process.send === "function") {
+  process.on("message", (message: unknown) => {
+    if (message && typeof message === "object" && (message as { type?: string }).type === "shutdown") {
+      void shutdown("desktop");
+    }
+  });
+}
 
 server.on("error", (error: Error) => {
   const code = (error as NodeJS.ErrnoException).code;

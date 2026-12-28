@@ -7,6 +7,7 @@
 - Node.js 22+
 - npm（使用仓库根目录的 npm workspaces）
 - 没有 PostgreSQL 也可以运行（默认内置 PGlite）
+- 可选：Docker 与 Docker Compose（用于 Linux 服务器部署，见第 3.2 节）
 - 浏览器端使用现代浏览器；本地 E2E 需要本机 Chrome（CI 环境使用 Playwright Chromium）
 
 ## 2. 本地运行
@@ -35,10 +36,12 @@ npm start
 ```
 
 - 生产入口：`apps/server/dist/index.js`（由 `npm start` 启动），先构建 `packages/shared`、`apps/server`、`apps/web`。
-- API 与内置数据库运行在同一个 Node 进程内；默认监听 `127.0.0.1:3000`，可通过 `HOST` / `PORT` 修改。
-- 前端是静态文件 `apps/web/dist`，**不**由 API 服务托管；生产环境需由同一个域名的 Web 服务器托管前端并反向代理 `/api`（见下一节）。
+- API、内置数据库与前端静态文件运行在同一个 Node 进程内；默认监听 `127.0.0.1:3000`，可通过 `HOST` / `PORT` 修改。
+- 前端构建产物位于 `apps/web/dist`，由 API 进程直接托管（自动识别并支持 SPA 路由回退）；也可用 `PDCA_WEB_DIR` 指向其他静态目录。不再需要单独用 nginx 托管前端。
 - 启动时自动执行未应用的数据库迁移；需要预迁移或排查时可手动运行 `npm run db:migrate`。
 - 进程收到 `SIGINT` / `SIGTERM` 后会优雅停止 HTTP 服务并关闭数据库连接。
+
+### 3.1 直接部署（systemd）
 
 一个 systemd 示例：
 
@@ -64,6 +67,43 @@ WantedBy=multi-user.target
 ```
 
 （以实际 Node/npm 路径和目录为准。）
+
+### 3.2 Docker Compose（推荐用于 Linux 服务器）
+
+仓库提供单进程镜像：同一个 Node 进程同时提供 API 与构建后的前端。
+
+```bash
+# 1) 准备环境变量
+cp deploy/docker.env.example .env
+# 编辑 .env：至少修改 BETTER_AUTH_SECRET；把 BETTER_AUTH_URL 改成你的访问地址
+
+# 2) 构建并启动（默认使用内置 PGlite，数据保存在命名卷 pdca-data）
+docker compose up -d --build
+
+# 3) 查看状态与日志
+docker compose ps
+docker compose logs -f pdca
+```
+
+- 默认只把端口映射到本机 `127.0.0.1:3000`；对外提供 HTTPS 请配置反向代理（见第 6 节和 `deploy/Caddyfile.example`）。需要调整宿主机端口时在 `.env` 中设置 `PDCA_PORT`。
+- 容器内以非 root 用户运行；PGlite 数据目录为 `/data/pglite`，映射到命名卷 `/data`。
+- 升级：`git pull && docker compose up -d --build`。启动时自动执行迁移。
+- 备份（先停服，保证 PGlite 文件一致）：
+  ```bash
+  docker compose stop pdca
+  mkdir -p backups
+  docker compose cp pdca:/data/pglite ./backups/pglite-$(date +%F)
+  docker compose start pdca
+  ```
+  恢复时反向操作：停服后把备份目录复制回容器的 `/data/pglite`，再启动。
+- **外部 PostgreSQL**（团队、并发更高）：
+  ```bash
+  # 在 .env 中再设置 URL 安全的 POSTGRES_PASSWORD
+  docker compose -f docker-compose.postgres.yml up -d --build
+  docker compose -f docker-compose.postgres.yml exec -T db pg_dump -U pdca pdca > pdca-$(date +%F).sql
+  ```
+  该文件会同时启动 `postgres:16-alpine` 和 PDCA；应用通过内部网络 `db:5432` 连接，数据保存在命名卷 `pdca-pgdata`。首次启动时应用自动建表与迁移。PGlite 与 PostgreSQL 之间没有内置全量迁移工具，切换前请先自行迁移数据。
+- Dockerfile、Compose 文件和示例环境变量都在仓库根目录与 `deploy/` 中；镜像不包含反向代理，TLS 终止由 Caddy / nginx / Traefik 等提供。
 
 ## 4. 数据库部署
 
@@ -117,6 +157,7 @@ npm run db:migrate
 | `BETTER_AUTH_URL` | 生产建议 | 对外访问地址，如 `https://pdca.example.com` |
 | `EXTRA_TRUSTED_ORIGINS` | 否 | 逗号分隔的额外可信来源 |
 | `HOST` / `PORT` | 否 | 监听地址/端口，默认 `127.0.0.1` / `3000` |
+| `PDCA_WEB_DIR` | 否 | 前端构建产物目录；默认自动定位 `apps/web/dist` |
 | `TZ` | 否 | 业务时区，默认 `Asia/Shanghai` |
 | `GITHUB_CLIENT_ID` / `GITHUB_CLIENT_SECRET` | 否 | 配置后启用 GitHub OAuth |
 | `NODE_ENV` | 否 | 生产环境设为 `production` |
@@ -125,18 +166,25 @@ GitHub OAuth 回调地址：`<BETTER_AUTH_URL>/api/auth/callback/github`。
 
 ## 6. 前端与反向代理
 
-生产环境让前端与 API 位于同一域名下（应用没有配置跨域 CORS；Better Auth Cookie 也按同源工作）。nginx 示例：
+应用自身已托管前端与 API，二者同源，没有 CORS 配置；推荐由反向代理终止 TLS 并把所有路径转发到应用端口。Caddy 示例见 `deploy/Caddyfile.example`：
+
+```caddyfile
+pdca.example.com {
+  encode zstd gzip
+  reverse_proxy 127.0.0.1:3000
+}
+```
+
+nginx 等价示例：
 
 ```nginx
 server {
     listen 443 ssl;
     server_name pdca.example.com;
 
-    root /srv/pdca/apps/web/dist;
-    location / { try_files $uri $uri/ /index.html; }
-
-    location /api/ {
+    location / {
         proxy_pass http://127.0.0.1:3000;
+        proxy_http_version 1.1;
         proxy_set_header Host $host;
         proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
         proxy_set_header X-Forwarded-Proto $scheme;
@@ -144,6 +192,8 @@ server {
 }
 ```
 
+- 应用的 `/assets/*` 带有一年的不可变缓存头；`index.html` 与未知页面路由不缓存。
+- 高流量部署可以额外让 nginx/Caddy 缓存或直接托管静态资源；但 API、`/api/auth` 与页面路由仍应由应用处理，保持同一域名即可。
 - 生产必须使用 HTTPS，并把 `BETTER_AUTH_URL` 设为对外地址。
 - 应用默认只监听 `127.0.0.1`；需要直接暴露时可设 `HOST=0.0.0.0`，但推荐放在反向代理后面。
 - 健康检查：`GET /api/health` 返回 `{ status: "ok", time, database }`，可用于负载均衡或进程监控。
@@ -162,6 +212,7 @@ server {
 
 - **外部 PostgreSQL**：用 `pg_dump` / `pg_restore` 或托管服务快照备份；升级前先备份。
 - **内置 PGlite**：停止应用后备份整个 `PDCA_DATA_DIR`；恢复时同样先停服再替换目录。
+- Docker Compose 的备份命令见第 3.2 节；使用外部 PostgreSQL 时优先使用 `pg_dump`。
 - 升级流程：备份 → 更新代码 → `npm ci` → `npm run build` → 重启；启动时自动执行新增迁移。
 - 应用没有内置数据导入工具；从 PGlite 切到外部 PostgreSQL 前请先规划数据迁移。
 
@@ -174,9 +225,9 @@ npm run test:e2e    # Playwright；默认使用独立 PGlite 目录 data/e2e-pgl
 
 E2E 默认使用本机 Chrome；CI 环境使用 Playwright Chromium。测试数据目录 `data/e2e-pglite` 与正式数据目录分离，每次 E2E 运行开始前会重置。
 
-## 10. 已知识别与限制
+## 10. 已知限制与风险
 
 - 应用是单进程单体；PGlite 数据目录不能被多个实例共享。
 - 没有数据库 RLS 或独立数据库角色；项目隔离依赖应用层服务函数中的 `projectId` 条件。新增接口必须遵守 [架构说明](ARCHITECTURE.md) 与 [数据库说明](DATABASE.md) 的约束。
 - 没有实时通知、邮件发送、找回密码、评论编辑/删除、任务删除接口。
-- 没有内置反向代理、进程守护或容器镜像，请由部署环境提供。
+- 仓库提供 Dockerfile 与 Compose 文件，但不包含带 TLS 的反向代理；请由部署环境提供 HTTPS 终止（Caddy / nginx / Traefik 等）与进程守护。

@@ -16,6 +16,8 @@
 - **视图**：今日（日历）、目标、目标详情、任务、周检查、平台管理。
 - **管理与导出**：项目所有者管理成员和邀请；当前项目可在「项目设置 → 数据」导出为 JSON。
 - **默认零配置数据库**：内置 PGlite，不需要安装 PostgreSQL；也支持连接外部 PostgreSQL。
+- **部署形态**：开发环境由 Vite + API 两个进程组成；生产可由单个 Node 进程同时托管 API 与前端，支持 Docker Compose（默认 PGlite，或可选 PostgreSQL）。
+- **Windows 离线桌面版**：Electron 窗口内嵌同一套服务与本地 PGlite，自动本机登录；提供 NSIS 安装包，不联网即可使用。
 
 ## 技术栈
 
@@ -39,6 +41,27 @@ npm run dev
 - 不需要 `.env`；需要时复制 [.env.example](.env.example) 为 `.env` 或 `.env.local`。
 - 没有默认账号或密码。
 
+### Docker Compose（Linux 服务器）
+
+```bash
+cp deploy/docker.env.example .env   # 至少设置 BETTER_AUTH_SECRET 与 BETTER_AUTH_URL
+docker compose up -d --build
+```
+
+默认访问 http://localhost:3000，数据保存在命名卷 `pdca-data`。使用外部 PostgreSQL 时，在 `.env` 中补充 URL 安全的 `POSTGRES_PASSWORD`，改用 `docker compose -f docker-compose.postgres.yml up -d --build`。HTTPS、备份、升级与 systemd 部署见 [DEPLOY.md](docs/DEPLOY.md)。
+
+### Windows 离线桌面版
+
+```powershell
+npm install
+npm run build
+cd desktop
+npm install
+npm run dist:win
+```
+
+安装包输出到 `desktop/release/PDCA-0.1.0-Setup.exe`。桌面版使用本地 PGlite，自动登录本机账号，数据与备份说明见 [DESKTOP.md](docs/DESKTOP.md)。
+
 ## 环境变量
 
 加载优先级：
@@ -57,6 +80,7 @@ npm run dev
 | `BETTER_AUTH_URL` | 对外访问地址，如 `https://pdca.example.com` |
 | `EXTRA_TRUSTED_ORIGINS` | 可选，逗号分隔的额外可信来源 |
 | `HOST` / `PORT` | 可选，默认 `127.0.0.1` / `3000` |
+| `PDCA_WEB_DIR` | 可选。构建后的前端目录；默认自动定位 `apps/web/dist` |
 | `TZ` | 业务时区，默认 `Asia/Shanghai` |
 | `GITHUB_CLIENT_ID` / `GITHUB_CLIENT_SECRET` | 可选 GitHub OAuth |
 
@@ -113,6 +137,10 @@ apps/web/src/    React 前端（features / components / lib / api）
 packages/shared/ 跨端类型、权限矩阵、指标与时间工具
 e2e/             Playwright 用例
 docs/            文档（入口见 docs/README.md）
+deploy/          Docker 环境变量与 Caddy 示例
+Dockerfile       单进程 Web 服务器镜像
+docker-compose*.yml  Linux 自托管部署编排
+desktop/         Windows 离线桌面版（Electron 壳、运行时整理脚本、图标）
 data/            默认运行时数据目录（gitignore）
 ```
 
@@ -122,6 +150,7 @@ data/            默认运行时数据目录（gitignore）
 - [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)：产品边界、领域模型、权限、API、前端结构
 - [docs/DATABASE.md](docs/DATABASE.md)：数据库方案、迁移、备份与隔离约定
 - [docs/DEPLOY.md](docs/DEPLOY.md)：本地运行、生产部署、反向代理、环境变量
+- [docs/DESKTOP.md](docs/DESKTOP.md)：Windows 离线桌面版、数据目录、备份恢复与安装包
 - [docs/features/calendar-recurrence-reminders.md](docs/features/calendar-recurrence-reminders.md)：日历、定期任务与提醒的需求、实现范围与分期规划
 - [docs/design/prototype/index.html](docs/design/prototype/index.html)：视觉与页面原型
 - [docs/design/screenshots](docs/design/screenshots)：页面截图

@@ -1,0 +1,6 @@
+# 放到 Caddy 的配置目录，替换域名为你的真实域名后重启 Caddy。
+# 应用自身已经托管前端静态文件，因此这里只需要一个反向代理。
+pdca.example.com {
+  encode zstd gzip
+  reverse_proxy 127.0.0.1:3000
+}

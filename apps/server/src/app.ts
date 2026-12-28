@@ -16,10 +16,13 @@ import { insightsRoutes } from "./modules/insights/routes.js";
 import { exportAll } from "./modules/insights/export-service.js";
 import { platformRoutes } from "./modules/platform/routes.js";
 import { calendarRoutes, reminderRoutes } from "./modules/calendar/routes.js";
+import { mountWebAssets } from "./infra/web-static.js";
 
 export interface AppDeps {
   pool: PgPool;
   getSessionUser?: (headers: Headers) => Promise<SessionUser | null>;
+  /** Built web directory; when set, the API process also serves the SPA. */
+  webDir?: string | null;
 }
 
 export function createApp(deps: AppDeps): Hono<AppEnv> {
@@ -99,5 +102,6 @@ export function createApp(deps: AppDeps): Hono<AppEnv> {
   });
 
   app.route("/api", api);
+  if (deps.webDir) mountWebAssets(app, deps.webDir);
   return app;
 }

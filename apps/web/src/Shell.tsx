@@ -20,6 +20,9 @@ type ProjectDialogState =
   | { kind: "settings"; project: ProjectSummary }
   | null;
 
+/** The offline desktop shell signs in with a machine-generated local account, so it has no logout action. */
+const IS_DESKTOP_APP = typeof navigator !== "undefined" && /Electron/i.test(navigator.userAgent);
+
 export function Shell() {
   const { user, signOutOf } = useAuth();
   const project = useProject();
@@ -144,9 +147,11 @@ export function Shell() {
               <strong>{user?.name ?? "未登录"}</strong>
               <small>{current ? ROLE_LABELS[current.role] : "—"}</small>
             </span>
-            <button className="link-button profile-logout" type="button" onClick={() => void signOutOf()}>
-              退出
-            </button>
+            {!IS_DESKTOP_APP && (
+              <button className="link-button profile-logout" type="button" onClick={() => void signOutOf()}>
+                退出
+              </button>
+            )}
           </div>
         </div>
       </aside>

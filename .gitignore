@@ -20,6 +20,10 @@ screenshots/
 .cowork-temp/
 .agent/shots*/
 .agent/audit*.json
+desktop/node_modules/
+desktop/runtime/
+desktop/release/
+desktop/out/
 test-results/
 playwright-report/
 blob-report/

@@ -1,0 +1,34 @@
+services:
+  pdca:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: pdca:latest
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:${PDCA_PORT:-3000}:3000"
+    environment:
+      HOST: 0.0.0.0
+      PORT: 3000
+      BETTER_AUTH_URL: ${BETTER_AUTH_URL:-http://localhost:3000}
+      BETTER_AUTH_SECRET: ${BETTER_AUTH_SECRET:?set BETTER_AUTH_SECRET in .env}
+      EXTRA_TRUSTED_ORIGINS: ${EXTRA_TRUSTED_ORIGINS:-}
+      TZ: ${TZ:-Asia/Shanghai}
+      PDCA_DATA_DIR: /data/pglite
+    volumes:
+      - pdca-data:/data
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "node",
+          "-e",
+          "fetch('http://127.0.0.1:3000/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))",
+        ]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+
+volumes:
+  pdca-data:
