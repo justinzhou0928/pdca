@@ -182,7 +182,7 @@ npm run dist:win
 
 ## 8. 已执行的验证
 
-- `npm run verify`（2026-12-28 最终）：类型检查、Biome lint/format（169 个源码文件，0 诊断）、服务端 23 个文件 / 71 条测试与覆盖率（Statements 79.2%、Branches 65.61%、Functions 77.93%、Lines 84.42%）、前端 14 个文件 / 37 条测试、构建与构建戳、版本/配置校验、护栏全部通过（重复率 0.39%）。
+- `npm run verify`（2026-12-28 最终）：类型检查、Biome lint/format（170 个源码文件，0 诊断）、服务端 23 个文件 / 71 条测试与覆盖率（Statements 79.2%、Branches 65.61%、Functions 77.93%、Lines 84.42%）、前端 14 个文件 / 37 条测试、构建与构建戳、版本/配置校验（含环境变量交叉校验与官方 actionlint v1.7.12）、护栏全部通过（重复率 0.39%）。
 - `npm run test:e2e`：Playwright 6 条浏览器流程全部通过（安装/管理员、邀请、任务、检查关闭重开、日历周期与提醒、桌面运行模式隐藏退出入口）。
 - 运行时冒烟：`desktop/scripts/smoke-runtime.mjs` 通过（PORT=0 握手、健康 challenge 的 HMAC proof、错误令牌拒绝、POST bootstrap 两次可用、Web 资源与 CSP、stdin 优雅退出）；运行时由 Node 22.24.0 精确生成，`runtime-manifest.json` 记录 Node 版本与 SHA-256 并由冒烟测试校验。
 - Rust 外壳：24 条单元测试通过（握手解析/HMAC、导航同源、配置原子写与损坏恢复、桌面日志与 `server.log` 轮转、守卫脚本转义）。

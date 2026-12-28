@@ -212,6 +212,10 @@ npm run db:migrate
 | `LOG_LEVEL` | 否 | 结构化日志级别，默认 `info`，测试为 `silent` |
 | `GITHUB_CLIENT_ID` / `GITHUB_CLIENT_SECRET` | 否 | 配置后启用 GitHub OAuth |
 | `NODE_ENV` | 生产建议 | Docker 已设为 `production`；安全默认值不依赖它，缺少高熵密钥仍会失败 |
+| `PDCA_PORT` | 否 | 仅 Docker Compose：映射到宿主机的端口，默认只绑定 `127.0.0.1:3000` |
+| `POSTGRES_PASSWORD` / `POSTGRES_USER` / `POSTGRES_DB` | PostgreSQL Compose | 仅 `docker-compose.postgres.yml` 使用；`POSTGRES_PASSWORD` 必须是 URL 安全字符 |
+
+上表是环境变量的权威来源：`npm run validate:config` 会交叉检查 `.env.example`、`deploy/docker.env.example`、两份 Compose 文件和 `apps/server/src` 中的运行变量；新增或删除变量时必须同步更新此表与模板。
 
 GitHub OAuth 回调地址：`<BETTER_AUTH_URL>/api/auth/callback/github`。
 

@@ -70,10 +70,10 @@
 | ENG-07 | ~ | CI 运行 build 后 E2E；发布工作流含容器启动/健康/安装/管理员/readyz smoke。剩余：Windows 安装包在全新机器上的静默安装/升级/卸载 smoke 未自动化。 |
 | ENG-08 | ~ | GHCR 推送 linux/amd64+linux/arm64 不可变 digest，并做 cosign 签名/SBOM；剩余：离线镜像 tar 与 Linux 原生归档不在交付物内。 |
 | ENG-09 | x | Pino 结构化日志、requestId、Prometheus 指标、`/api/livez`、`/api/readyz`、`/metrics` 保护；`observability.integration.test.ts` 通过。 |
-| ENG-10 | ~ | 已加 Biome 2.6.12 lint/format 并纳入 `npm run verify` 与 CI，0 诊断；npm audit、Dependabot、Action SHA、配置校验、CodeQL 作业已加。剩余：仓库未启用 code scanning/GHAS，CodeQL 作业按 `ENABLE_CODEQL=true` 显式跳过；未加 actionlint。 |
+| ENG-10 | ~ | 已加 Biome 2.6.12 lint/format 并纳入 `npm run verify` 与 CI（0 诊断）；官方 actionlint v1.7.12（按上游 SHA-256 校验）覆盖工作流并纳入 verify；npm audit、Dependabot、Action SHA、配置校验、CodeQL 作业已加。剩余：仓库未启用 code scanning/GHAS，CodeQL 作业按 `ENABLE_CODEQL=true` 显式跳过；启用后复跑确认。 |
 | ENG-11 | x | 新增 LICENSE（默认专有/保留权利）、SECURITY、CONTRIBUTING、CHANGELOG、CODEOWNERS、.editorconfig、PR 模板；纳入文档索引。 |
 | ENG-12 | x | Compose 只读根文件系统、tmpfs、cap_drop、no-new-privileges、资源与日志限制；发布工作流以加固参数运行容器 smoke（未在本机运行，本地无 Docker）。 |
-| ENG-13 | ~ | 环境变量模板/Compose/部署与数据库文档已同步更新，validate:config 校验工作流/Compose/动作/工具链；剩余：env 变量表尚无自动生成或一致性检查，多处表格仍需人工同步。 |
+| ENG-13 | x | 环境变量以 `docs/DEPLOY.md` 的表格为权威；`validate:config` 新增校验：两份 env 模板不得有未登记或重复变量、Compose 环境键与 `${VAR}` 引用必须已登记、服务端源码的 `process.env`/`env.*` 运行变量必须已登记（桌面/测试内部变量有显式白名单）。当前覆盖 23 个变量。 |
 | ENG-14 | x | `npm audit` 全部与生产依赖均为 0 漏洞；生产运行时禁止测试/构建/前端依赖，容器 smoke 检查 vitest 未进入镜像。 |
 | ENG-15 | ~ | 迁移集成测试覆盖 fresh PGlite、重复启动、检查幂等、周期生成、所有权转移；新增 PGlite 停服复制恢复往返回归（`backup-restore.integration.test.ts`）和迁移契约测试。剩余：PostgreSQL dump/restore 往返回归未自动化，失败回滚演练仅有事务级测试。 |
 | ENG-16 | x | 同 DESK-04：runtime lock、build stamp、Node 精确版本与哈希校验，旧 dist 检测失败。 |
@@ -142,7 +142,7 @@
 - [~] **ENG-10 缺 lint/format/SAST/SCA/依赖更新机器人**（复审：成立）。处理：引入成熟 ESLint/Prettier 或 Biome、npm audit/OSV、CodeQL、actionlint、依赖更新（Dependabot/Renovate）；配置最小噪声并阻止高危。验收：CI 有 lint/SCA/SAST 作业；现有代码基线通过。
 - [x] **ENG-11 缺 LICENSE/CHANGELOG/CONTRIBUTING/SECURITY/CODEOWNERS/.editorconfig 等治理文件**（复审：成立）。处理：补充适用许可证/安全报告/贡献/变更日志/归属和编辑器配置；将架构决策和本登记表纳入文档索引。验收：新贡献者可按文档开发；安全披露路径存在。
 - [x] **ENG-12 Compose 容器缺纵深加固**（复审：成立）。处理：只读根文件系统与必要 tmpfs、cap_drop、no-new-privileges、资源/进程限制、日志轮转；镜像版本/digest 明确。验收：Compose 配置校验通过，smoke 在加固配置下运行。
-- [~] **ENG-13 配置/文档重复漂移**（复审：成立）。处理：Compose 共享片段；env 模板/环境变量表单一权威来源；文档生成或明确引用；备份/恢复集中 runbook；加一致性检查。验收：模板与配置一致，不再多处复制变量表。
+- [x] **ENG-13 配置/文档重复漂移**（复审：成立）。处理：Compose 共享片段；env 模板/环境变量表单一权威来源；文档生成或明确引用；备份/恢复集中 runbook；加一致性检查。验收：模板与配置一致，不再多处复制变量表。
 - [x] **ENG-14 依赖公告与生产依赖分类（zod/hono/@hono/node-server/Vitest/Vite）**（复审：成立）。处理：升级可修复版本；纠正 lockfile 的 dev/optional 分类；核查 `npm ci --omit=dev` 不安装测试工具；容器扫描。验收：`npm audit --omit=dev` 无 high/critical（或记录不可达并有依据）；生产依赖树不含 Vitest/Vite。
 - [~] **ENG-15 迁移/升级/备份恢复无自动化**（复审：成立）。处理：CI 覆盖空库初始化、重复启动、从当前版本升级、失败回滚、旧库拒绝、双连接并发迁移、PGlite 备份复制恢复、PostgreSQL dump/restore 往返与完整性断言。验收：CI 迁移/恢复套件通过；文档命令有测试支撑。
 - [x] **ENG-16 桌面 runtime/构建不可复现、旧 dist** — 见 DESK-04；`process.execPath` 和 semver 现场解析在 DESK-04 关闭。
@@ -161,14 +161,14 @@
 - 整改前基线（2026-12-28）：`npm run verify` 通过；29 个服务端单测、构建、护栏通过；E2E 与发布验证在后续记录。
 - 本表每关闭一项必须填入测试命令、测试名称或 CI 作业名；无证据不得勾选。
 - 2026-12-28 最终本地门禁（Biome 格式化与新增测试后）：
-  - `npm run verify`（最终）：exit 0。服务端 23 个测试文件 / 71 条通过；覆盖率 Statements 79.2%、Branches 65.61%、Functions 77.93%、Lines 84.42%；前端 14 个测试文件 / 37 条通过；typecheck、`validate:version`（0.3.0，10 个来源）、Biome lint/format（169 个源码文件，0 诊断）、build + 构建戳、`validate:config`（2 workflow、2 Compose、Action SHA/工具链）、`guard`（重复率 0.39%，文件 ≤400 行）全部通过。
+  - `npm run verify`（最终）：exit 0。服务端 23 个测试文件 / 71 条通过；覆盖率 Statements 79.2%、Branches 65.61%、Functions 77.93%、Lines 84.42%；前端 14 个测试文件 / 37 条通过；typecheck、`validate:version`（0.3.0，10 个来源）、Biome lint/format（170 个源码文件，0 诊断）、build + 构建戳、`validate:config`（2 workflow、2 Compose、Action SHA/工具链、23 个环境变量交叉校验）、官方 actionlint v1.7.12（按上游 SHA-256 校验）、`guard`（重复率 0.39%，文件 ≤400 行）全部通过。
   - `npm run test:e2e`：6 条浏览器流程通过（安装/管理员创建、邀请、任务、检查关闭重开、日历周期与提醒、桌面隐藏退出）。
   - `npm audit` 与 `npm audit --omit=dev`：0 漏洞（已升级并修正依赖分类）。
   - 新增 `migration-contract.integration.test.ts`（活动外键、唯一索引、游标列、所有权转移表）、`backup-restore.integration.test.ts`（PGlite 停服复制 → 重启迁移 → 项目/成员一致；外部 PostgreSQL 模式跳过）与 `read-limits.integration.test.ts`（时间线/评论 500、检查 200、目标 500 条上限），均已通过。
   - Rust 外壳单元测试：24 条通过（在 `.tools/desktop-build` 隔离镜像使用离线 Cargo 缓存；握手/HMAC、导航、配置原子写/恢复、日志轮转含 server.log 原始行）。
   - 桌面运行时：`desktop/runtime-lock.json` 由 `npm ci --omit=dev` 安装 63 个生产包；`runtime-manifest.json` 记录 Node 22.24.0（`exactMatch:true`）与 SHA-256；`desktop/scripts/smoke-runtime.mjs` 通过（PORT=0 握手、health proof、错误 token 404、POST bootstrap、两次会话、CSP、stdin 退出）。
   - 真实 Tauri 0.3.0 release（镜像构建）：WebView 连接真实窗口，自动登录 `local@pdca.local`，清 Cookie 后 reload 恢复 `/today`，`bootstrapTokenInUrl:false`，项目切换器可见。静默安装 0.3.0 到隔离目录成功；安装后的 `PDCA.exe`（不设置 `PDCA_DESKTOP_RUNTIME_DIR`，使用内置运行时 Node 22.24.0）再次通过同一 WebView 验证；本机静默卸载器未正常退出，已手动删除安装目录、快捷方式和卸载注册表项。干净机器安装/升级/卸载矩阵仍需补验（ENG-07 保持 `[~]`）。
-  - 说明：在新增纯测试文件后再次重建的安装包仅改变了运行时清单的源码哈希，应用代码与上述已验证版本一致；此时宿主桌面会话拒绝创建窗口（`无法创建应用窗口：拒绝访问 (os error 5)`），未取得该清单哈希下的新 WebView 结果。需要在可用的交互式桌面会话（或干净 Windows 虚拟机）补一次最终清单复验。
+  - 说明：在新增测试、Biome/actionlint/env 门禁脚本后再次重建的安装包，应用代码与上述已验证版本一致（运行时清单源码哈希变化）；此时宿主桌面会话拒绝创建窗口（`无法创建应用窗口：拒绝访问 (os error 5)`），未取得该清单哈希下的新 WebView 结果。后续重建运行时与冒烟测试仍通过。需要在可用的交互式桌面会话（或干净 Windows 虚拟机）补一次最终清单复验。
 - GitHub Actions 实际运行记录（`main`，私有仓库，未启用 code scanning）：
   - run [52305083289](https://github.com/justinzhou0928/pdca/actions/runs/52305083289)（`072f369`）：dependency audit success；CodeQL failure：`Code scanning is not enabled for this repository`；verify 在真实 PostgreSQL 17.12 上失败于 `db.integration.test.ts` 的断言，因为测试错误地假设外部 PostgreSQL 也被 `pool.exclusive` 串行化。
   - run [52318828902](https://github.com/justinzhou0928/pdca/actions/runs/52318828902)（`1ca736d`）：CodeQL 已改为显式跳过；verify 的 20 个测试文件全部通过，但进程因预期回滚被 Vitest 记为未处理拒绝而 exit 1。

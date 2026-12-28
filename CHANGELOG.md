@@ -26,6 +26,7 @@
 - 前端 Vitest/jsdom 测试与 Rust 外壳单元测试（握手、导航、配置、日志轮转）。
 - 安全策略、贡献指南、专有许可证、CODEOWNERS、编辑器配置与 Dependabot 配置。
 - Biome（固定版本）作为 lint/format 门禁，接入 `npm run verify` 与 CI；修复期间发现的 a11y、隐式 any、可选链和 React 依赖问题。
+- 官方 actionlint v1.7.12 工作流静态检查（下载二进制按上游 SHA-256 校验）纳入 `npm run verify`；`validate:config` 交叉校验 env 模板、Compose、服务端运行变量与部署文档环境变量表。
 - 迁移契约测试（外键、唯一索引、游标列、所有权转移表）与 PGlite 停服复制恢复往返测试。
 
 ### Changed
