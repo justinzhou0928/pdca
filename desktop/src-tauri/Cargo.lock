@@ -2280,6 +2280,7 @@ dependencies = [
 name = "pdca-desktop"
 version = "0.1.0"
 dependencies = [
+ "dunce",
  "rand",
  "serde",
  "serde_json",

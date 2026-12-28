@@ -117,6 +117,6 @@ docker compose build pdca
 
 ## 6. 当前验证范围
 
-- Windows 安装包与便携包已在本地由 Tauri CLI 成功生成；便携包已做真实窗口、自动登录、任务持久化与优雅退出验证（见 [DESKTOP.md](DESKTOP.md) 第 8 节）。
-- 本次修改尚未在 GitHub Actions 上实际触发运行；首次推送 tag 后需要在 Actions 页面确认 Windows 打包、`container` 与 `github-release` 作业结果。Windows 作业使用 `dtolnay/rust-toolchain@stable` 与 MSVC 生成环境；首次构建需从 GitHub 下载 NSIS 工具链。
-- 安装包已生成但未在本机执行安装；本机也没有 Docker，容器作业仍未在本地复现。
+- 发布工作流已在 `v0.2.0` 实际运行成功：`test`、`windows-portable`、`container`、`github-release` 全部通过，Windows 安装包/便携包与 SHA-256 文件均发布到 GitHub Release，容器镜像已推送到 GHCR。
+- `v0.2.0` 的 Windows 产物在 GitHub Actions 的 Node 22 运行时下存在扩展路径前缀兼容问题，无法启动；该 Release 已被标记为预发布并注明原因。修复已合并到主线并随下一补丁版本发布。
+- 修复后的外壳已使用 Node 22.24.0 在本地验证真实 Tauri 窗口；Windows 安装包已完成静默安装、启动和卸载测试。

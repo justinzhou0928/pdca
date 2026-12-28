@@ -102,14 +102,16 @@ fn save_config(path: &Path, config: &DesktopConfig) -> Result<(), String> {
 
 pub fn resolve_runtime_dir(app: &AppHandle) -> Result<PathBuf, String> {
     if let Some(path) = env::var_os("PDCA_DESKTOP_RUNTIME_DIR").filter(|value| !value.is_empty()) {
-        return Ok(PathBuf::from(path));
+        return Ok(dunce::simplified(&PathBuf::from(path)).to_path_buf());
     }
 
-    let resource_runtime = app
+    let resource_dir = app
         .path()
         .resource_dir()
-        .map_err(|error| format!("无法定位应用资源目录：{error}"))?
-        .join("runtime");
+        .map_err(|error| format!("无法定位应用资源目录：{error}"))?;
+    // Tauri can return a Windows verbatim path (\\?\E:\...). Node 22 rejects that form
+    // when resolving the server entry point, while Node 26 happens to tolerate it.
+    let resource_runtime = dunce::simplified(&resource_dir).join("runtime");
     if resource_runtime.join("node.exe").is_file() {
         return Ok(resource_runtime);
     }
@@ -186,5 +188,14 @@ mod tests {
         assert!(load_or_create_config(&path).is_err());
         assert!(!path.exists());
         fs::remove_dir_all(directory).unwrap();
+    }
+
+    #[test]
+    fn simplifies_windows_verbatim_resource_paths() {
+        let verbatim = std::path::PathBuf::from(r"\\?\E:\pdca\runtime");
+        assert_eq!(
+            dunce::simplified(&verbatim),
+            std::path::Path::new(r"E:\pdca\runtime")
+        );
     }
 }
