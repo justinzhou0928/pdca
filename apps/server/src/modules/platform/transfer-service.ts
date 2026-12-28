@@ -182,10 +182,7 @@ export async function acceptProjectTransfer(
         .select()
         .from(projectMembers)
         .where(
-          and(
-            eq(projectMembers.projectId, project.id),
-            eq(projectMembers.userId, targetUser.id),
-          ),
+          and(eq(projectMembers.projectId, project.id), eq(projectMembers.userId, targetUser.id)),
         )
         .limit(1)
         .for("update")
@@ -209,7 +206,7 @@ export async function acceptProjectTransfer(
           .limit(1)
           .for("update")
       )[0];
-      if (emailMembership && emailMembership.userId && emailMembership.userId !== targetUser.id) {
+      if (emailMembership?.userId && emailMembership.userId !== targetUser.id) {
         throw new AppError("CONFLICT", "目标邮箱已绑定其他项目成员，请先处理成员关系", 409);
       }
       if (emailMembership) {

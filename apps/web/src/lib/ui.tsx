@@ -19,7 +19,13 @@ function toneFor(seed: string): string {
   return AVATAR_TONES[Math.abs(hash) % AVATAR_TONES.length]!;
 }
 
-export function Avatar({ actor, size = "" }: { actor: Actor | null | undefined; size?: "" | "sm" }) {
+export function Avatar({
+  actor,
+  size = "",
+}: {
+  actor: Actor | null | undefined;
+  size?: "" | "sm";
+}) {
   const name = actor?.name?.trim() || "未分配";
   const tone = toneFor(actor?.id ?? name);
   return (
@@ -80,7 +86,10 @@ export function ProgressBar({
 }) {
   return (
     <div className={`progress-track ${className}`}>
-      <span className={`progress-fill ${tone}`} style={{ width: `${Math.max(0, Math.min(100, value))}%` }} />
+      <span
+        className={`progress-fill ${tone}`}
+        style={{ width: `${Math.max(0, Math.min(100, value))}%` }}
+      />
     </div>
   );
 }
@@ -159,6 +168,7 @@ export function Modal({
       }}
     >
       <Dialog.Portal>
+        {/* biome-ignore lint/a11y/noStaticElementInteractions: backdrop click-outside is paired with Radix focus/Escape handling */}
         <div
           className="modal-overlay"
           onMouseDown={(event) => {
@@ -223,6 +233,7 @@ export function Drawer({
       }}
     >
       <Dialog.Portal>
+        {/* biome-ignore lint/a11y/noStaticElementInteractions: backdrop click-outside is paired with Radix focus/Escape handling */}
         <div
           className={overlayClassName}
           onMouseDown={(event) => {

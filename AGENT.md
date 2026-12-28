@@ -49,6 +49,8 @@ npm run dev
 npm run typecheck
 npm run test:coverage
 npm run test:web
+npm run lint
+npm run format:check
 npm run build
 npm run validate:config
 npm run validate:version

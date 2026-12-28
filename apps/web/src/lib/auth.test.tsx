@@ -39,8 +39,12 @@ function Probe() {
       <span data-testid="user">{current?.email ?? "无"}</span>
       <span data-testid="error">{error ?? ""}</span>
       <span data-testid="signout-message">{signOutMessage}</span>
-      <button type="button" onClick={() => void refresh()}>刷新</button>
-      <button type="button" onClick={() => void refresh({ force: true })}>强制刷新</button>
+      <button type="button" onClick={() => void refresh()}>
+        刷新
+      </button>
+      <button type="button" onClick={() => void refresh({ force: true })}>
+        强制刷新
+      </button>
       <button
         type="button"
         onClick={() => void signOutOf().then((message) => setSignOutMessage(message ?? "已退出"))}
@@ -144,7 +148,9 @@ describe("AuthProvider 会话状态机", () => {
     await waitFor(() => expect(screen.getByTestId("status")).toHaveTextContent("authenticated"));
     queryClient.setQueryData(["keep"], "cached");
     await userEvent.click(screen.getByRole("button", { name: "退出" }));
-    await waitFor(() => expect(screen.getByTestId("signout-message")).toHaveTextContent("退出登录失败"));
+    await waitFor(() =>
+      expect(screen.getByTestId("signout-message")).toHaveTextContent("退出登录失败"),
+    );
     expect(screen.getByTestId("status")).toHaveTextContent("authenticated");
     expect(screen.getByTestId("user")).toHaveTextContent(user.email);
     expect(queryClient.getQueryData(["keep"])).toBe("cached");

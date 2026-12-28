@@ -22,10 +22,7 @@ describe("API 客户端显式项目上下文", () => {
   });
 
   it("并发请求各自携带调用方的 X-Project-Id", async () => {
-    await Promise.all([
-      objectivesApi.list("project-a"),
-      objectivesApi.list("project-b"),
-    ]);
+    await Promise.all([objectivesApi.list("project-a"), objectivesApi.list("project-b")]);
     const headers = fetchMock.mock.calls.map(([, init]) =>
       new Headers((init as RequestInit).headers).get("X-Project-Id"),
     );

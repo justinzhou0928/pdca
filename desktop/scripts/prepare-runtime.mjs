@@ -44,7 +44,9 @@ function sha256File(file) {
 }
 
 function sortedObject(value) {
-  return Object.fromEntries(Object.entries(value).sort(([left], [right]) => left.localeCompare(right)));
+  return Object.fromEntries(
+    Object.entries(value).sort(([left], [right]) => left.localeCompare(right)),
+  );
 }
 
 const pinnedNode = readFileSync(join(repoRoot, ".node-version"), "utf8").trim();
@@ -92,7 +94,8 @@ writeFileSync(join(runtimeDir, "package.json"), `${JSON.stringify(runtimeManifes
 const npm = process.platform === "win32" ? "npm.cmd" : "npm";
 function runNpm(args) {
   const command = process.platform === "win32" ? "cmd.exe" : npm;
-  const commandArgs = process.platform === "win32" ? ["/d", "/s", "/c", `${npm} ${args.join(" ")}`] : args;
+  const commandArgs =
+    process.platform === "win32" ? ["/d", "/s", "/c", `${npm} ${args.join(" ")}`] : args;
   execFileSync(command, commandArgs, { cwd: runtimeDir, stdio: "inherit" });
 }
 
@@ -104,7 +107,9 @@ if (updateLock) {
 }
 
 if (!existsSync(lockPath)) {
-  fail("缺少 desktop/runtime-lock.json；请运行 node desktop/scripts/prepare-runtime.mjs --update-lock 生成并提交");
+  fail(
+    "缺少 desktop/runtime-lock.json；请运行 node desktop/scripts/prepare-runtime.mjs --update-lock 生成并提交",
+  );
 }
 let lock;
 try {
@@ -164,7 +169,8 @@ function removeRuntimeOnlyFiles(dir) {
   for (const entry of readdirSync(dir, { withFileTypes: true })) {
     const path = join(dir, entry.name);
     if (entry.isDirectory()) removeRuntimeOnlyFiles(path);
-    else if (entry.name.endsWith(".map") || entry.name.endsWith(".d.ts")) rmSync(path, { force: true });
+    else if (entry.name.endsWith(".map") || entry.name.endsWith(".d.ts"))
+      rmSync(path, { force: true });
   }
 }
 
@@ -172,7 +178,17 @@ removeRuntimeOnlyFiles(join(runtimeDir, "apps"));
 removeRuntimeOnlyFiles(join(runtimeDir, "packages"));
 removeRuntimeOnlyFiles(join(runtimeDir, "node_modules"));
 
-const forbidden = ["vitest", "vite", "vite-node", "esbuild", "rollup", "react", "react-dom", "@tanstack", "@fullcalendar"];
+const forbidden = [
+  "vitest",
+  "vite",
+  "vite-node",
+  "esbuild",
+  "rollup",
+  "react",
+  "react-dom",
+  "@tanstack",
+  "@fullcalendar",
+];
 const unexpected = forbidden.filter((name) => existsSync(join(runtimeDir, "node_modules", name)));
 if (unexpected.length > 0) {
   fail(`运行时不包含测试、构建或前端依赖，但发现：${unexpected.join(", ")}`);

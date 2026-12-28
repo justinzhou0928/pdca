@@ -10,26 +10,39 @@ export const recurrenceInputSchema = z
     monthDay: z
       .number()
       .int()
-      .refine((value) => (value >= 1 && value <= 31) || (value <= -1 && value >= -31), "每月日期不合法")
+      .refine(
+        (value) => (value >= 1 && value <= 31) || (value <= -1 && value >= -31),
+        "每月日期不合法",
+      )
       .optional(),
     count: z.number().int().min(1).max(500).optional(),
     until: z.number().int().positive().optional(),
   })
   .superRefine((value, ctx) => {
     if (value.freq === "WEEKLY" && !value.weekdays?.length) {
-      ctx.addIssue({ code: z.ZodIssueCode.custom, message: "每周重复需要至少选择一天", path: ["weekdays"] });
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: "每周重复需要至少选择一天",
+        path: ["weekdays"],
+      });
     }
     if (value.freq === "MONTHLY" && value.monthDay == null) {
-      ctx.addIssue({ code: z.ZodIssueCode.custom, message: "每月重复需要选择日期", path: ["monthDay"] });
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: "每月重复需要选择日期",
+        path: ["monthDay"],
+      });
     }
     if (value.count != null && value.until != null) {
-      ctx.addIssue({ code: z.ZodIssueCode.custom, message: "结束条件不能同时设置次数和日期", path: ["count"] });
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: "结束条件不能同时设置次数和日期",
+        path: ["count"],
+      });
     }
   });
 
-export const reminderOffsetsSchema = z
-  .array(z.number().int().min(0).max(43_200))
-  .max(10);
+export const reminderOffsetsSchema = z.array(z.number().int().min(0).max(43_200)).max(10);
 
 export const calendarQuerySchema = z
   .object({

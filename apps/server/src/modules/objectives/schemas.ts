@@ -48,7 +48,9 @@ export const updateObjectiveSchema = z
 export const listObjectivesQuerySchema = z.object({
   q: emptyToUndefined(z.string().trim().min(1).max(100).optional()),
   status: emptyToUndefined(
-    z.enum(["active", "closed", "on_track", "caution", "off_track", "achieved", "cancelled"]).optional(),
+    z
+      .enum(["active", "closed", "on_track", "caution", "off_track", "achieved", "cancelled"])
+      .optional(),
   ),
 });
 

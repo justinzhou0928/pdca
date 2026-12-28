@@ -1,8 +1,4 @@
-import type {
-  ObjectiveMetric,
-  ObjectiveProgress,
-  WorkCounts,
-} from "./types.js";
+import type { ObjectiveMetric, ObjectiveProgress, WorkCounts } from "./types.js";
 
 const clamp = (value: number, min: number, max: number): number =>
   Math.min(max, Math.max(min, value));
@@ -37,7 +33,11 @@ export function objectiveProgress(
 /** Validate the metric direction before accepting it. Error text is intentionally user-facing. */
 export function validateMetricDefinition(metric: ObjectiveMetric): string | null {
   if (!metric.name.trim()) return "指标名称不能为空";
-  if (!Number.isFinite(metric.baseline) || !Number.isFinite(metric.target) || !Number.isFinite(metric.current)) {
+  if (
+    !Number.isFinite(metric.baseline) ||
+    !Number.isFinite(metric.target) ||
+    !Number.isFinite(metric.current)
+  ) {
     return "指标值必须是数字";
   }
   if (metric.direction === "lower_is_better" && metric.target >= metric.baseline) {

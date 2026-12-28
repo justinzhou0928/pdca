@@ -87,7 +87,7 @@ export function WorkItemDialog({
     const reminderOffsetsMinutes = dueDate ? reminders : [];
     const chosenObjectiveId = existing
       ? existing.objectiveId
-      : objectiveId ?? (objectiveChoice ? Number(objectiveChoice) : null);
+      : (objectiveId ?? (objectiveChoice ? Number(objectiveChoice) : null));
     if (!projectId) return setError("请选择项目");
     setBusy(true);
     try {
@@ -113,7 +113,9 @@ export function WorkItemDialog({
           reminderOffsetsMinutes,
           recurrence: recurrenceInput,
         });
-        toast.showToast(recurrenceInput ? "定期任务已创建" : parentTitle ? "子任务已添加" : "任务已添加");
+        toast.showToast(
+          recurrenceInput ? "定期任务已创建" : parentTitle ? "子任务已添加" : "任务已添加",
+        );
       } else {
         await workItemsApi.create(projectId, {
           title: title.trim(),
@@ -263,7 +265,7 @@ export function WorkItemDialog({
           <div className="form-field">
             <span className="form-label">截止时间</span>
             <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-              <div className="cal-seg cal-seg--small" role="group" aria-label="截止时间类型">
+              <fieldset className="cal-seg cal-seg--small" aria-label="截止时间类型">
                 <button
                   type="button"
                   aria-pressed={allDay}
@@ -280,7 +282,7 @@ export function WorkItemDialog({
                 >
                   具体时间
                 </button>
-              </div>
+              </fieldset>
               {!allDay && (
                 <input
                   className="form-input"

@@ -31,23 +31,19 @@ function toZoned(date: Date, timezone: string): Temporal.ZonedDateTime {
 
 /** Build the stored RRULE line (without DTSTART) using an explicit IANA timezone. */
 export function buildRRuleText(input: RecurrenceInput, dtstart: Date, timezone: string): string {
-  let rule;
+  let rule: RRuleTemporal<ReturnType<typeof toZoned>>;
   try {
     rule = new RRuleTemporal({
       freq: input.freq,
       dtstart: toZoned(dtstart, timezone),
       tzid: timezone,
       interval: input.interval ?? 1,
-      ...(input.freq === "WEEKLY" && input.weekdays?.length
-        ? { byDay: [...input.weekdays] }
-        : {}),
+      ...(input.freq === "WEEKLY" && input.weekdays?.length ? { byDay: [...input.weekdays] } : {}),
       ...(input.freq === "MONTHLY" && input.monthDay != null
         ? { byMonthDay: [input.monthDay] }
         : {}),
       ...(input.count != null ? { count: input.count } : {}),
-      ...(input.until != null
-        ? { until: toZoned(new Date(input.until), timezone) }
-        : {}),
+      ...(input.until != null ? { until: toZoned(new Date(input.until), timezone) } : {}),
       temporal: Temporal,
     });
   } catch (error) {
@@ -97,8 +93,7 @@ async function materializeOccurrences(
   excludeAtOrBefore?: Date,
 ): Promise<WorkItemRow[]> {
   const occurrences = occurrencesBetween(series, from, to).filter(
-    (occurrence) =>
-      !excludeAtOrBefore || occurrence.getTime() > excludeAtOrBefore.getTime(),
+    (occurrence) => !excludeAtOrBefore || occurrence.getTime() > excludeAtOrBefore.getTime(),
   );
   if (occurrences.length === 0) return [];
 
@@ -225,7 +220,7 @@ export async function materializeRecurringTasks(
           .limit(1)
           .for("update")
       )[0];
-      if (!series || !series.active) continue;
+      if (!series?.active) continue;
       if (series.materializedUntil.getTime() >= threshold.getTime()) continue;
       const windowStart = new Date(
         Math.max(
@@ -293,10 +288,7 @@ export async function createRecurringTask(
   const rrule = buildRRuleText(recurrence, dtstart, timezone);
   const now = new Date();
   const horizon = new Date(
-    Math.max(
-      now.getTime() + SERIES_HORIZON_DAYS * DAY_MS,
-      dtstart.getTime(),
-    ),
+    Math.max(now.getTime() + SERIES_HORIZON_DAYS * DAY_MS, dtstart.getTime()),
   );
   const ownerId = input.ownerId ?? ctx.userId;
   const series = (
@@ -324,10 +316,7 @@ export async function createRecurringTask(
   if (!series) throw notFound("定期任务创建失败");
 
   const windowStart = new Date(
-    Math.max(
-      dtstart.getTime(),
-      now.getTime() - SERIES_BACKFILL_DAYS * DAY_MS,
-    ),
+    Math.max(dtstart.getTime(), now.getTime() - SERIES_BACKFILL_DAYS * DAY_MS),
   );
   let rows = await materializeOccurrences(db, series, windowStart, horizon, now);
   if (rows.length === 0) {
@@ -335,10 +324,7 @@ export async function createRecurringTask(
       .select()
       .from(workItems)
       .where(
-        and(
-          eq(workItems.projectId, ctx.projectId),
-          eq(workItems.recurrenceSeriesId, series.id),
-        ),
+        and(eq(workItems.projectId, ctx.projectId), eq(workItems.recurrenceSeriesId, series.id)),
       )
       .orderBy(asc(workItems.occurrenceAt))
       .limit(1);

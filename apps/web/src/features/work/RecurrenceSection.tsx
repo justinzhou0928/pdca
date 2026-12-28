@@ -143,7 +143,11 @@ export function RecurrenceSection({
         <strong>重复</strong>
         <span className="muted">可选 · 按规则自动生成任务</span>
       </div>
-      <div className="cal-seg cal-seg--small" role="group" aria-label="重复频率" style={{ flexWrap: "wrap" }}>
+      <fieldset
+        className="cal-seg cal-seg--small"
+        aria-label="重复频率"
+        style={{ flexWrap: "wrap" }}
+      >
         {FREQ_OPTIONS.map((option) => (
           <button
             key={option.value}
@@ -155,7 +159,7 @@ export function RecurrenceSection({
             {option.label}
           </button>
         ))}
-      </div>
+      </fieldset>
 
       {draft.freq !== "NONE" && (
         <>
@@ -190,7 +194,7 @@ export function RecurrenceSection({
           </div>
 
           {draft.freq === "WEEKLY" && (
-            <div className="weekday-picker" role="group" aria-label="每周重复日">
+            <fieldset className="weekday-picker" aria-label="每周重复日">
               {WEEKDAY_ORDER.map((day) => (
                 <button
                   key={day.code}
@@ -202,12 +206,12 @@ export function RecurrenceSection({
                   {day.label}
                 </button>
               ))}
-            </div>
+            </fieldset>
           )}
 
           <div className="repeat-inline">
             <span>结束</span>
-            <div className="cal-seg cal-seg--small" role="group" aria-label="重复结束条件">
+            <fieldset className="cal-seg cal-seg--small" aria-label="重复结束条件">
               {END_OPTIONS.map((option) => (
                 <button
                   key={option.value}
@@ -219,7 +223,7 @@ export function RecurrenceSection({
                   {option.label}
                 </button>
               ))}
-            </div>
+            </fieldset>
             {draft.endMode === "until" && (
               <input
                 className="form-input"
@@ -247,7 +251,8 @@ export function RecurrenceSection({
 
           <div className="cal-note">
             <Icon name="repeat" />
-            第一次按截止日期生成；之后自动生成未来约 3 个月的实例，每个实例都可以独立完成、取消或改期。
+            第一次按截止日期生成；之后自动生成未来约 3
+            个月的实例，每个实例都可以独立完成、取消或改期。
           </div>
         </>
       )}

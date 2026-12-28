@@ -1,12 +1,7 @@
 import dayjs from "dayjs";
 import isoWeek from "dayjs/plugin/isoWeek.js";
 import { and, eq, gte, lte } from "drizzle-orm";
-import {
-  isoWeekStart,
-  WEEK_MS,
-  type TodayDashboard,
-  type WeeklyDashboard,
-} from "@pdca/shared";
+import { isoWeekStart, WEEK_MS, type TodayDashboard, type WeeklyDashboard } from "@pdca/shared";
 import type { PgDb } from "../../infra/db.js";
 import { badRequest } from "../../infra/errors.js";
 import { loadActors, actorOf } from "../../infra/actors.js";
@@ -24,7 +19,9 @@ function resolveWeekStart(input: string | undefined, now: number): dayjs.Dayjs {
   const year = Number(match[1]);
   const week = Number(match[2]);
   if (week < 1 || week > 53) throw badRequest("week 序号超出范围");
-  const start = dayjs(`${year}-01-04`).startOf("isoWeek").add(week - 1, "week");
+  const start = dayjs(`${year}-01-04`)
+    .startOf("isoWeek")
+    .add(week - 1, "week");
   if (start.isoWeekYear() !== year || start.isoWeek() !== week) {
     throw badRequest("该年份不存在这个 ISO 周");
   }
@@ -41,7 +38,11 @@ export async function getTodayDashboard(
   const horizon = now + WEEK_MS;
 
   const workItems = allWorkItems
-    .filter((item) => item.status === "doing" || (item.status === "todo" && item.dueAt !== null && item.dueAt <= horizon))
+    .filter(
+      (item) =>
+        item.status === "doing" ||
+        (item.status === "todo" && item.dueAt !== null && item.dueAt <= horizon),
+    )
     .sort((a, b) => {
       const aDue = a.dueAt ?? Number.MAX_SAFE_INTEGER;
       const bDue = b.dueAt ?? Number.MAX_SAFE_INTEGER;
@@ -95,7 +96,10 @@ export async function getWeeklyDashboard(
       ),
     )
     .orderBy(checkIns.createdAt, checkIns.id);
-  const actors = await loadActors(db, checkInRows.map((row) => row.createdBy));
+  const actors = await loadActors(
+    db,
+    checkInRows.map((row) => row.createdBy),
+  );
   const completedCheckIns = checkInRows.flatMap((row) => {
     const objective = objectiveById.get(row.objectiveId);
     if (!objective) return [];

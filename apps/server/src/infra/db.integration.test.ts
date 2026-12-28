@@ -15,9 +15,7 @@ describe("database exclusive leasess", () => {
   });
 
   afterAll(async () => {
-    await db.pool.exclusive(() =>
-      db.pool.query("drop table if exists app.integration_lock_probe"),
-    );
+    await db.pool.exclusive(() => db.pool.query("drop table if exists app.integration_lock_probe"));
     await db.cleanup();
   });
 
@@ -48,7 +46,9 @@ describe("database exclusive leasess", () => {
       .exclusive(async () => {
         secondEntered = true;
         await db.pool.transaction(async (tx) => {
-          await tx.execute(sql`insert into app.integration_lock_probe (value) values ('rolled-back')`);
+          await tx.execute(
+            sql`insert into app.integration_lock_probe (value) values ('rolled-back')`,
+          );
           throw new Error("simulated rollback");
         });
       })
@@ -68,7 +68,9 @@ describe("database exclusive leasess", () => {
     expect((secondResult as Error).message).toContain("simulated rollback");
 
     const rows = await db.pool.exclusive(() =>
-      db.pool.query<{ value: string }>("select value from app.integration_lock_probe order by value"),
+      db.pool.query<{ value: string }>(
+        "select value from app.integration_lock_probe order by value",
+      ),
     );
     expect(rows.rows.map((row) => row.value)).toEqual(["committed"]);
   });

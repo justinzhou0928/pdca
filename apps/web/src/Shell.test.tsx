@@ -28,7 +28,9 @@ vi.mock("./lib/project", () => ({
   }),
 }));
 vi.mock("./features/today/TodayPage", () => ({ TodayPage: () => <div>今日页</div> }));
-vi.mock("./features/objectives/ObjectivesPage", () => ({ ObjectivesPage: () => <div>目标页</div> }));
+vi.mock("./features/objectives/ObjectivesPage", () => ({
+  ObjectivesPage: () => <div>目标页</div>,
+}));
 vi.mock("./features/objectives/ObjectiveDetailPage", () => ({
   ObjectiveDetailPage: () => <div>目标详情</div>,
 }));

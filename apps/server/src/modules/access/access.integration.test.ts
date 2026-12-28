@@ -30,7 +30,12 @@ function appFor(user: SessionUser): Hono<AppEnv> {
   });
 }
 
-function jsonRequest(path: string, method: string, body: unknown, extra: Record<string, string> = {}) {
+function jsonRequest(
+  path: string,
+  method: string,
+  body: unknown,
+  extra: Record<string, string> = {},
+) {
   return new Request(`http://127.0.0.1:3000${path}`, {
     method,
     headers: { "content-type": "application/json", ...extra },

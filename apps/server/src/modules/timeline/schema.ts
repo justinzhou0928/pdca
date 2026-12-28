@@ -24,7 +24,9 @@ export const comments = pgSchema("app").table(
     createdAt: timestamp("created_at", { withTimezone: true }).notNull(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull(),
   },
-  (table) => [index("comments_objective_created_idx").on(table.projectId, table.objectiveId, table.createdAt)],
+  (table) => [
+    index("comments_objective_created_idx").on(table.projectId, table.objectiveId, table.createdAt),
+  ],
 );
 
 export const activities = pgSchema("app").table(
@@ -40,7 +42,11 @@ export const activities = pgSchema("app").table(
     createdAt: timestamp("created_at", { withTimezone: true }).notNull(),
   },
   (table) => [
-    index("activities_objective_created_idx").on(table.projectId, table.objectiveId, table.createdAt),
+    index("activities_objective_created_idx").on(
+      table.projectId,
+      table.objectiveId,
+      table.createdAt,
+    ),
     index("activities_created_idx").on(table.projectId, table.createdAt),
   ],
 );

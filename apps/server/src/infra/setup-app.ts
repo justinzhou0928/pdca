@@ -65,7 +65,11 @@ function tokenMatches(expected: string, supplied: string): boolean {
 }
 
 function databaseErrorMessage(error: unknown): string {
-  const record = error as { code?: string; message?: string; cause?: { code?: string; message?: string } };
+  const record = error as {
+    code?: string;
+    message?: string;
+    cause?: { code?: string; message?: string };
+  };
   const code = record.code ?? record.cause?.code;
   switch (code) {
     case "ECONNREFUSED":
@@ -138,7 +142,10 @@ export function createSetupApp(deps: SetupAppDeps): Hono<AppEnv> {
     const body: unknown = await c.req.json().catch(() => null);
     const parsed = selectionSchema.safeParse(body);
     if (!parsed.success) {
-      return c.json(errorBody("VALIDATION_ERROR", parsed.error.issues[0]?.message ?? "数据库设置无效"), 400);
+      return c.json(
+        errorBody("VALIDATION_ERROR", parsed.error.issues[0]?.message ?? "数据库设置无效"),
+        400,
+      );
     }
     if (parsed.data.type === "postgresql") {
       try {
@@ -196,16 +203,15 @@ export function createSetupApp(deps: SetupAppDeps): Hono<AppEnv> {
     c.json({ status: "setup_required", time: Date.now(), database: null, setupRequired: true }),
   );
   app.all("/api/*", (c) =>
-    c.json(
-      errorBody("SETUP_REQUIRED", "系统尚未完成初始化，请先完成浏览器中的安装向导"),
-      503,
-    ),
+    c.json(errorBody("SETUP_REQUIRED", "系统尚未完成初始化，请先完成浏览器中的安装向导"), 503),
   );
   if (deps.webDir) {
     mountWebAssets(app, deps.webDir);
   } else {
     app.get("/", (c) =>
-      c.text("PDCA 尚未完成初始化。请先构建前端（npm run build），再在浏览器中打开本地址完成安装。"),
+      c.text(
+        "PDCA 尚未完成初始化。请先构建前端（npm run build），再在浏览器中打开本地址完成安装。",
+      ),
     );
   }
   return app;

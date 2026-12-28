@@ -44,7 +44,7 @@ export async function listProjects(pool: PgPool, user: SessionUser): Promise<Pro
     id: row.id,
     name: row.name,
     visibility: row.visibility,
-    role: row.owner_id === user.id ? "owner" : row.role ?? "viewer",
+    role: row.owner_id === user.id ? "owner" : (row.role ?? "viewer"),
     ownerId: row.owner_id,
     memberCount: Number(row.member_count),
     createdAt: row.created_at.getTime(),
@@ -270,7 +270,8 @@ export async function acceptInvite(
         .limit(1)
         .for("update")
     )[0];
-    if (!project || project.visibility !== "shared" || project.archivedAt) {
+    if (!project) throw notFound("邀请链接无效或已过期");
+    if (project.visibility !== "shared" || project.archivedAt) {
       throw notFound("邀请链接无效或已过期");
     }
 

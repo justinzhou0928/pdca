@@ -49,21 +49,37 @@ export function TransferPage() {
   return (
     <div className="page">
       <div className="card empty-panel transfer-card">
-        <div className="transfer-card__icon"><Icon name="target" /></div>
+        <div className="transfer-card__icon">
+          <Icon name="target" />
+        </div>
         <div className="eyebrow">项目所有权转移 · OWNERSHIP</div>
-        <h1>{projectName === "待转移项目" ? "确认项目所有权转移" : `确认接管项目「${projectName}」`}</h1>
+        <h1>
+          {projectName === "待转移项目" ? "确认项目所有权转移" : `确认接管项目「${projectName}」`}
+        </h1>
         <p>管理员邀请将项目所有权转移给你当前登录的账号。只有目标账号本人确认后才会生效。</p>
         <div className="transfer-summary">
-          <div><span>项目</span><strong>{projectName}</strong></div>
-          <div><span>目标账号</span><strong>{targetAccount}</strong></div>
+          <div>
+            <span>项目</span>
+            <strong>{projectName}</strong>
+          </div>
+          <div>
+            <span>目标账号</span>
+            <strong>{targetAccount}</strong>
+          </div>
           <div>
             <span>确认有效期</span>
             <strong>{expiresAt ? formatDateTime(expiresAt) : "以服务端校验为准"}</strong>
           </div>
         </div>
-        {displayError && <div className="alert" role="alert">{displayError}</div>}
+        {displayError && (
+          <div className="alert" role="alert">
+            {displayError}
+          </div>
+        )}
         <div className="transfer-actions">
-          <Link className="btn btn--ghost" to="/today">暂不确认，返回工作台</Link>
+          <Link className="btn btn--ghost" to="/today">
+            暂不确认，返回工作台
+          </Link>
           <button
             className="btn btn--primary"
             type="button"

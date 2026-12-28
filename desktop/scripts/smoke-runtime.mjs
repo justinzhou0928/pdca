@@ -8,17 +8,27 @@ import { fileURLToPath } from "node:url";
 const desktopDir = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const runtimeDir = join(desktopDir, "runtime");
 const nodeExe = join(runtimeDir, "node.exe");
-if (!existsSync(nodeExe)) throw new Error("runtime/node.exe is missing; run npm run prepare:runtime");
-if (!existsSync(join(runtimeDir, "apps/server/dist/index.js"))) throw new Error("server build is missing");
+if (!existsSync(nodeExe))
+  throw new Error("runtime/node.exe is missing; run npm run prepare:runtime");
+if (!existsSync(join(runtimeDir, "apps/server/dist/index.js")))
+  throw new Error("server build is missing");
 const manifestPath = join(runtimeDir, "runtime-manifest.json");
-if (!existsSync(manifestPath)) throw new Error("runtime/runtime-manifest.json is missing; run npm run prepare:runtime");
+if (!existsSync(manifestPath))
+  throw new Error("runtime/runtime-manifest.json is missing; run npm run prepare:runtime");
 const runtimeManifest = JSON.parse(readFileSync(manifestPath, "utf8"));
 const pinnedNode = readFileSync(join(desktopDir, "..", ".node-version"), "utf8").trim();
 if (runtimeManifest.node?.required !== pinnedNode) {
-  throw new Error(`runtime was prepared for Node ${runtimeManifest.node?.required}, expected ${pinnedNode}`);
+  throw new Error(
+    `runtime was prepared for Node ${runtimeManifest.node?.required}, expected ${pinnedNode}`,
+  );
 }
-if (runtimeManifest.node?.exactMatch !== true && process.env.PDCA_DESKTOP_ALLOW_NODE_MISMATCH !== "1") {
-  throw new Error("runtime Node does not match .node-version; refusing to smoke-test an unapproved runtime");
+if (
+  runtimeManifest.node?.exactMatch !== true &&
+  process.env.PDCA_DESKTOP_ALLOW_NODE_MISMATCH !== "1"
+) {
+  throw new Error(
+    "runtime Node does not match .node-version; refusing to smoke-test an unapproved runtime",
+  );
 }
 const nodeDigest = createHash("sha256").update(readFileSync(nodeExe)).digest("hex");
 if (runtimeManifest.node?.sha256 !== nodeDigest) {
@@ -82,8 +92,10 @@ async function waitForHandshake() {
         await sleep(100);
         continue;
       }
-      if (parsed.challenge !== challenge) throw new Error("handshake challenge does not match this launch");
-      if (parsed.pid !== child.pid) throw new Error(`handshake pid ${parsed.pid} does not match child ${child.pid}`);
+      if (parsed.challenge !== challenge)
+        throw new Error("handshake challenge does not match this launch");
+      if (parsed.pid !== child.pid)
+        throw new Error(`handshake pid ${parsed.pid} does not match child ${child.pid}`);
       if (!Number.isInteger(parsed.port) || parsed.port <= 0 || parsed.port > 65535) {
         throw new Error(`handshake reported an invalid port: ${parsed.port}`);
       }
@@ -95,7 +107,9 @@ async function waitForHandshake() {
 }
 
 async function waitForHealthProof() {
-  const expectedProof = createHmac("sha256", token).update(`pdca-health:${challenge}`).digest("hex");
+  const expectedProof = createHmac("sha256", token)
+    .update(`pdca-health:${challenge}`)
+    .digest("hex");
   const deadline = Date.now() + 35_000;
   let lastReason = "no health response";
   while (Date.now() < deadline) {
@@ -148,7 +162,9 @@ async function expectRejected() {
     signal: AbortSignal.timeout(5000),
   });
   if (response.status !== 404) {
-    throw new Error(`expected 404 for an invalid bootstrap token, got ${response.status}: ${await response.text()}`);
+    throw new Error(
+      `expected 404 for an invalid bootstrap token, got ${response.status}: ${await response.text()}`,
+    );
   }
 }
 
@@ -175,7 +191,9 @@ try {
 
   const runtimeStatus = await (await fetch(`${baseUrl}/api/setup/status`)).json();
   if (runtimeStatus.setupRequired !== false || runtimeStatus.desktop !== true) {
-    throw new Error(`desktop runtime status was not reported correctly: ${JSON.stringify(runtimeStatus)}`);
+    throw new Error(
+      `desktop runtime status was not reported correctly: ${JSON.stringify(runtimeStatus)}`,
+    );
   }
 
   await expectRejected();
@@ -183,19 +201,27 @@ try {
   const firstCookie = await bootstrap();
   const firstSession = await readSession(firstCookie);
   if (!firstSession?.user?.email) {
-    throw new Error(`first bootstrap did not create a usable session: ${JSON.stringify(firstSession)}`);
+    throw new Error(
+      `first bootstrap did not create a usable session: ${JSON.stringify(firstSession)}`,
+    );
   }
   const secondCookie = await bootstrap();
   const secondSession = await readSession(secondCookie);
   if (!secondSession?.user?.email) {
-    throw new Error(`second bootstrap did not create a usable session: ${JSON.stringify(secondSession)}`);
+    throw new Error(
+      `second bootstrap did not create a usable session: ${JSON.stringify(secondSession)}`,
+    );
   }
 
   const page = await fetch(`${baseUrl}/today`, { signal: AbortSignal.timeout(10_000) });
   const html = await page.text();
   if (!page.ok || !html.includes("<!doctype html>")) throw new Error("web UI was not served");
   const csp = page.headers.get("content-security-policy") ?? "";
-  if (!csp.includes("default-src 'self'") || !csp.includes("object-src 'none'") || !csp.includes("frame-ancestors 'none'")) {
+  if (
+    !csp.includes("default-src 'self'") ||
+    !csp.includes("object-src 'none'") ||
+    !csp.includes("frame-ancestors 'none'")
+  ) {
     throw new Error(`web UI is missing the strict CSP header: ${csp}`);
   }
 

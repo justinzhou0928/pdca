@@ -78,7 +78,13 @@ async function authFetch<T>(path: string, init: RequestInit = {}): Promise<AuthR
       code: flat?.code ?? nested?.code ?? null,
     };
   }
-  return { ok: true, status: res.status, data: (payload ?? null) as T | null, message: null, code: null };
+  return {
+    ok: true,
+    status: res.status,
+    data: (payload ?? null) as T | null,
+    message: null,
+    code: null,
+  };
 }
 
 function localizedError(result: AuthResponse<unknown>): string {
@@ -117,7 +123,10 @@ export async function getAuthMethods(): Promise<AuthMethods> {
 }
 
 export async function getSession(signal?: AbortSignal): Promise<AuthUser | null> {
-  const res = await authFetch<{ user?: AuthUser } | null>("/get-session", { signal, cache: "no-store" });
+  const res = await authFetch<{ user?: AuthUser } | null>("/get-session", {
+    signal,
+    cache: "no-store",
+  });
   if (res.ok) return res.data?.user ?? null;
   // 只有明确的 401 才代表未登录；网络错误和 5xx 必须进入可重试错误态。
   if (res.status === 401) return null;
@@ -132,7 +141,11 @@ export async function signInEmail(email: string, password: string): Promise<Auth
   return { error: res.ok ? null : localizedError(res) };
 }
 
-export async function signUpEmail(name: string, email: string, password: string): Promise<AuthResult> {
+export async function signUpEmail(
+  name: string,
+  email: string,
+  password: string,
+): Promise<AuthResult> {
   const res = await authFetch("/sign-up/email", {
     method: "POST",
     body: JSON.stringify({ name, email, password }),

@@ -8,12 +8,7 @@ import {
   type ReactNode,
 } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import {
-  AuthRequestError,
-  getSession,
-  signOut,
-  type AuthUser,
-} from "../api/auth";
+import { AuthRequestError, getSession, signOut, type AuthUser } from "../api/auth";
 
 export type AuthStatus = "loading" | "authenticated" | "anonymous" | "error";
 
@@ -51,43 +46,46 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     refreshRef.current = null;
   }, []);
 
-  const refresh = useCallback((options?: RefreshOptions): Promise<void> => {
-    const active = refreshRef.current;
-    if (active && !options?.force) return active.promise;
-    if (active) {
-      cancelInFlightRefresh();
-    }
-
-    const generation = generationRef.current + 1;
-    generationRef.current = generation;
-    const controller = new AbortController();
-    setStatus("loading");
-    setError(null);
-
-    const promise = (async () => {
-      try {
-        const current = await getSession(controller.signal);
-        if (generation !== generationRef.current) return;
-        setUser(current);
-        setStatus(current ? "authenticated" : "anonymous");
-        setError(null);
-      } catch (cause) {
-        if (generation !== generationRef.current || controller.signal.aborted) return;
-        setUser(null);
-        setError(
-          cause instanceof AuthRequestError
-            ? cause.message
-            : "无法读取登录状态，请检查网络后重试",
-        );
-        setStatus("error");
-      } finally {
-        if (refreshRef.current?.generation === generation) refreshRef.current = null;
+  const refresh = useCallback(
+    (options?: RefreshOptions): Promise<void> => {
+      const active = refreshRef.current;
+      if (active && !options?.force) return active.promise;
+      if (active) {
+        cancelInFlightRefresh();
       }
-    })();
 
-    refreshRef.current = { generation, controller, promise };
-    return promise;
-  }, [cancelInFlightRefresh]);
+      const generation = generationRef.current + 1;
+      generationRef.current = generation;
+      const controller = new AbortController();
+      setStatus("loading");
+      setError(null);
+
+      const promise = (async () => {
+        try {
+          const current = await getSession(controller.signal);
+          if (generation !== generationRef.current) return;
+          setUser(current);
+          setStatus(current ? "authenticated" : "anonymous");
+          setError(null);
+        } catch (cause) {
+          if (generation !== generationRef.current || controller.signal.aborted) return;
+          setUser(null);
+          setError(
+            cause instanceof AuthRequestError
+              ? cause.message
+              : "无法读取登录状态，请检查网络后重试",
+          );
+          setStatus("error");
+        } finally {
+          if (refreshRef.current?.generation === generation) refreshRef.current = null;
+        }
+      })();
+
+      refreshRef.current = { generation, controller, promise };
+      return promise;
+    },
+    [cancelInFlightRefresh],
+  );
 
   useEffect(() => {
     void refresh();

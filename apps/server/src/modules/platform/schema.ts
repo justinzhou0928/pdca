@@ -1,12 +1,4 @@
-import {
-  bigserial,
-  index,
-  jsonb,
-  pgSchema,
-  text,
-  timestamp,
-  uuid,
-} from "drizzle-orm/pg-core";
+import { bigserial, index, jsonb, pgSchema, text, timestamp, uuid } from "drizzle-orm/pg-core";
 import { projects } from "../access/schema.js";
 import { user } from "../identity/schema.js";
 

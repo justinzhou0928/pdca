@@ -6,7 +6,10 @@ interface RuntimeContextValue {
 
 const RuntimeContext = createContext<RuntimeContextValue | null>(null);
 
-export function RuntimeProvider({ desktop, children }: RuntimeContextValue & { children: ReactNode }) {
+export function RuntimeProvider({
+  desktop,
+  children,
+}: RuntimeContextValue & { children: ReactNode }) {
   return <RuntimeContext.Provider value={{ desktop }}>{children}</RuntimeContext.Provider>;
 }
 

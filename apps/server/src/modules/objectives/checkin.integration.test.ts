@@ -40,9 +40,7 @@ async function createObjectiveTask(
 }
 
 async function countRows(sql: string, params: unknown[] = []): Promise<number> {
-  const result = await db.pool.exclusive(() =>
-    db.pool.query<{ count: string }>(sql, params),
-  );
+  const result = await db.pool.exclusive(() => db.pool.query<{ count: string }>(sql, params));
   return Number(result.rows[0]?.count ?? 0);
 }
 
@@ -229,14 +227,13 @@ describe("objective lifecycle and consistency", () => {
       ).status,
     ).toBe(204);
     expect(
-      (
-        await app.request(
-          jsonRequest(`/api/reminders/${snoozeId}/snooze`, "POST", { minutes: 30 }),
-        )
-      ).status,
+      (await app.request(jsonRequest(`/api/reminders/${snoozeId}/snooze`, "POST", { minutes: 30 })))
+        .status,
     ).toBe(200);
     const beforeSnooze = await db.pool.exclusive(() =>
-      db.pool.query<{ remind_at: Date }>("select remind_at from app.reminders where id = $1", [snoozeId]),
+      db.pool.query<{ remind_at: Date }>("select remind_at from app.reminders where id = $1", [
+        snoozeId,
+      ]),
     );
 
     const titleUpdate = await app.request(
@@ -276,13 +273,14 @@ describe("objective lifecycle and consistency", () => {
     expect(rescheduled.rows.every((row) => row.status === "pending")).toBe(true);
 
     expect(
-      (
-        await app.request(
-          jsonRequest(`/api/work-items/${taskId}`, "PATCH", { status: "done" }),
-        )
-      ).status,
+      (await app.request(jsonRequest(`/api/work-items/${taskId}`, "PATCH", { status: "done" })))
+        .status,
     ).toBe(200);
-    expect(await countRows("select count(*)::text as count from app.reminders where work_item_id = $1", [taskId])).toBe(0);
+    expect(
+      await countRows("select count(*)::text as count from app.reminders where work_item_id = $1", [
+        taskId,
+      ]),
+    ).toBe(0);
   });
 
   it("logs both status and other field changes, and orders independent tasks", async () => {
@@ -318,9 +316,9 @@ describe("objective lifecycle and consistency", () => {
     expect(activities.rows.map((row) => row.kind)).toEqual(
       expect.arrayContaining(["work_item.status_changed", "work_item.updated"]),
     );
-    expect(
-      activities.rows.find((row) => row.kind === "work_item.updated")?.data.fields,
-    ).toEqual(expect.arrayContaining(["title", "dueAt"]));
+    expect(activities.rows.find((row) => row.kind === "work_item.updated")?.data.fields).toEqual(
+      expect.arrayContaining(["title", "dueAt"]),
+    );
 
     const ordered = [ids[2]!, ids[0]!, ids[1]!];
     const reorder = await app.request(

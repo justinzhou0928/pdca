@@ -63,7 +63,9 @@ async function request<T>(
     const body = payload as { error?: { code?: string; message?: string } } | null;
     const message =
       body?.error?.message ??
-      (response.status >= 500 ? `接口没有返回数据（${response.status}）` : `请求失败（${response.status}）`);
+      (response.status >= 500
+        ? `接口没有返回数据（${response.status}）`
+        : `请求失败（${response.status}）`);
     throw new ApiError(message, body?.error?.code ?? "UNKNOWN", response.status);
   }
   return payload as T;
@@ -91,8 +93,14 @@ export const projectsApi = {
     return request<ProjectDetail>(`/projects/${id}`);
   },
 
-  update(id: string, input: { name?: string; visibility?: ProjectVisibility }): Promise<ProjectSummary> {
-    return request<ProjectSummary>(`/projects/${id}`, { method: "PATCH", body: JSON.stringify(input) });
+  update(
+    id: string,
+    input: { name?: string; visibility?: ProjectVisibility },
+  ): Promise<ProjectSummary> {
+    return request<ProjectSummary>(`/projects/${id}`, {
+      method: "PATCH",
+      body: JSON.stringify(input),
+    });
   },
 
   invite(id: string, email: string, role: "editor" | "viewer"): Promise<ProjectMember> {
@@ -119,11 +127,7 @@ export const objectivesApi = {
     projectId: string,
     params: { q?: string; status?: string } = {},
   ): Promise<ObjectiveSummary[]> {
-    return request<ObjectiveSummary[]>(
-      `/objectives${queryString(params)}`,
-      {},
-      { projectId },
-    );
+    return request<ObjectiveSummary[]>(`/objectives${queryString(params)}`, {}, { projectId });
   },
 
   create(projectId: string, input: CreateObjectiveInput): Promise<ObjectiveDetail> {
@@ -147,11 +151,7 @@ export const objectivesApi = {
   },
 
   reopen(projectId: string, id: number): Promise<ObjectiveDetail> {
-    return request<ObjectiveDetail>(
-      `/objectives/${id}/reopen`,
-      { method: "POST" },
-      { projectId },
-    );
+    return request<ObjectiveDetail>(`/objectives/${id}/reopen`, { method: "POST" }, { projectId });
   },
 
   workTree(projectId: string, id: number): Promise<WorkItemNode[]> {
@@ -170,11 +170,7 @@ export const objectivesApi = {
     return request<CheckIn[]>(`/objectives/${id}/check-ins`, {}, { projectId });
   },
 
-  submitCheckIn(
-    projectId: string,
-    id: number,
-    input: CreateCheckInInput,
-  ): Promise<CheckInResult> {
+  submitCheckIn(projectId: string, id: number, input: CreateCheckInInput): Promise<CheckInResult> {
     return request<CheckInResult>(
       `/objectives/${id}/check-ins`,
       { method: "POST", body: JSON.stringify(input) },
@@ -200,11 +196,7 @@ export const workItemsApi = {
     projectId: string,
     params: { objectiveId?: number; status?: WorkItemStatus; q?: string } = {},
   ): Promise<WorkItem[]> {
-    return request<WorkItem[]>(
-      `/work-items${queryString(params)}`,
-      {},
-      { projectId },
-    );
+    return request<WorkItem[]>(`/work-items${queryString(params)}`, {}, { projectId });
   },
 
   create(
@@ -237,11 +229,7 @@ export const dashboardApi = {
   },
 
   weekly(projectId: string, week?: string): Promise<WeeklyDashboard> {
-    return request<WeeklyDashboard>(
-      `/dashboard/weekly${queryString({ week })}`,
-      {},
-      { projectId },
-    );
+    return request<WeeklyDashboard>(`/dashboard/weekly${queryString({ week })}`, {}, { projectId });
   },
 };
 
@@ -269,7 +257,11 @@ export const remindersApi = {
     return request<void>(`/reminders/${id}/read`, { method: "POST" }, { projectId });
   },
 
-  snooze(projectId: string, id: number, minutes: number): Promise<{ id: number; remindAt: number }> {
+  snooze(
+    projectId: string,
+    id: number,
+    minutes: number,
+  ): Promise<{ id: number; remindAt: number }> {
     return request<{ id: number; remindAt: number }>(
       `/reminders/${id}/snooze`,
       { method: "POST", body: JSON.stringify({ minutes }) },
@@ -300,9 +292,12 @@ export const adminApi = {
   },
 
   setArchived(projectId: string, archived: boolean): Promise<AdminProject> {
-    return request<AdminProject>(`/admin/projects/${projectId}/${archived ? "archive" : "restore"}`, {
-      method: "POST",
-    });
+    return request<AdminProject>(
+      `/admin/projects/${projectId}/${archived ? "archive" : "restore"}`,
+      {
+        method: "POST",
+      },
+    );
   },
 
   requestTransfer(projectId: string, userId: string): Promise<OwnershipTransferInvitation> {

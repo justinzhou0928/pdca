@@ -52,9 +52,9 @@ export interface ValidationResult {
 export function zodHook(
   result: { success: boolean; error?: ValidationFailure },
   c: Context,
-): Response | void {
+): Response | undefined {
   if (!result.success) return validationError(c, result.error as ValidationFailure);
-  return;
+  return undefined;
 }
 
 export function parseId(raw: string | undefined): number {
@@ -68,10 +68,7 @@ export function parseId(raw: string | undefined): number {
 export function errorHandler(error: Error, c: Context): Response {
   const requestId = c.get("requestId");
   if (error instanceof HTTPException) {
-    logger.warn(
-      { event: "http_rejected", requestId, status: error.status },
-      "request rejected",
-    );
+    logger.warn({ event: "http_rejected", requestId, status: error.status }, "request rejected");
     return error.getResponse();
   }
   if (error instanceof AppError) {

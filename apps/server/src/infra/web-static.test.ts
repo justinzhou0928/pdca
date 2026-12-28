@@ -12,7 +12,7 @@ let app: Hono<AppEnv>;
 beforeAll(() => {
   root = mkdtempSync(path.join(os.tmpdir(), "pdca-web-static-"));
   mkdirSync(path.join(root, "assets"));
-  writeFileSync(path.join(root, "index.html"), "<!doctype html><div id=\"root\"></div>");
+  writeFileSync(path.join(root, "index.html"), '<!doctype html><div id="root"></div>');
   writeFileSync(path.join(root, "assets", "app.js"), "console.log('app')");
   app = new Hono<AppEnv>();
   mountWebAssets(app, root);
@@ -30,7 +30,7 @@ describe("static web asset serving", () => {
     expect(index.headers.get("cache-control")).toBe("no-cache");
     const fallback = await app.request("http://localhost/objectives/42");
     expect(fallback.status).toBe(200);
-    expect(await fallback.text()).toContain("id=\"root\"");
+    expect(await fallback.text()).toContain('id="root"');
     const asset = await app.request("http://localhost/assets/app.js");
     expect(asset.status).toBe(200);
     expect(asset.headers.get("cache-control")).toContain("immutable");

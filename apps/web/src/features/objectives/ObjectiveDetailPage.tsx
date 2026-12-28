@@ -1,10 +1,7 @@
 import { useState } from "react";
 import { Link, useParams, useSearchParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import {
-  objectivesApi,
-  ApiError,
-} from "../../api/client";
+import { objectivesApi, ApiError } from "../../api/client";
 import { invalidateObjectiveViews } from "../../lib/cache";
 import { formatDate } from "../../lib/format";
 import { useProject } from "../../lib/project";
@@ -74,13 +71,21 @@ export function ObjectiveDetailPage() {
   if (!validId) {
     return (
       <div className="page">
-        <div className="card empty-panel"><strong>目标不存在</strong><Link to="/objectives">返回目标</Link></div>
+        <div className="card empty-panel">
+          <strong>目标不存在</strong>
+          <Link to="/objectives">返回目标</Link>
+        </div>
       </div>
     );
   }
   if (objectiveQuery.isPending) return <Loading />;
   if (objectiveQuery.isError) {
-    return <ErrorPanel message={`目标加载失败：${objectiveQuery.error.message}`} onRetry={() => void objectiveQuery.refetch()} />;
+    return (
+      <ErrorPanel
+        message={`目标加载失败：${objectiveQuery.error.message}`}
+        onRetry={() => void objectiveQuery.refetch()}
+      />
+    );
   }
 
   const objective = objectiveQuery.data;
@@ -107,8 +112,11 @@ export function ObjectiveDetailPage() {
   return (
     <div className="page">
       <div className="detail-topline">
-        <Link className="back-button" to="/objectives"><Icon name="arrow-left" /> 目标</Link>
-        <span>·</span><span>{currentProject?.name}</span>
+        <Link className="back-button" to="/objectives">
+          <Icon name="arrow-left" /> 目标
+        </Link>
+        <span>·</span>
+        <span>{currentProject?.name}</span>
       </div>
 
       <PageHero
@@ -119,7 +127,9 @@ export function ObjectiveDetailPage() {
             <StatusPill status={objective.status} />
             <span className="plain-tag">
               <Icon name="calendar" />
-              {closed ? `已于 ${formatDate(objective.closedAt)} 关闭` : `下次检查 ${formatDate(objective.nextCheckAt)}`}
+              {closed
+                ? `已于 ${formatDate(objective.closedAt)} 关闭`
+                : `下次检查 ${formatDate(objective.nextCheckAt)}`}
             </span>
           </div>
         }
@@ -133,12 +143,21 @@ export function ObjectiveDetailPage() {
               </button>
             )}
             {!closed && can("objective:checkin") && (
-              <button className="btn btn--primary" type="button" onClick={() => setCheckInOpen(true)}>
+              <button
+                className="btn btn--primary"
+                type="button"
+                onClick={() => setCheckInOpen(true)}
+              >
                 <Icon name="plus" /> 写检查
               </button>
             )}
             {closed && can("objective:reopen") && (
-              <button className="btn" type="button" disabled={reopen.isPending} onClick={() => reopen.mutate()}>
+              <button
+                className="btn"
+                type="button"
+                disabled={reopen.isPending}
+                onClick={() => reopen.mutate()}
+              >
                 {reopen.isPending ? "重开中…" : "重开目标"}
               </button>
             )}
@@ -153,25 +172,62 @@ export function ObjectiveDetailPage() {
         </div>
         <div className="criteria-divider" />
         <div className="criteria-stats">
-          <div className="criteria-stat"><span>目标值</span><strong>{metric ? `${metric.target}${metric.unit ? ` ${metric.unit}` : ""}` : "—"}</strong></div>
-          <div className="criteria-stat"><span>当前</span><strong>{metric ? `${metric.current}${metric.unit ? ` ${metric.unit}` : ""}` : "—"}</strong></div>
-          <div className="criteria-stat"><span>检查节奏</span><strong>{closed ? "已关闭" : `每 ${objective.checkinCadenceDays} 天`}</strong></div>
+          <div className="criteria-stat">
+            <span>目标值</span>
+            <strong>
+              {metric ? `${metric.target}${metric.unit ? ` ${metric.unit}` : ""}` : "—"}
+            </strong>
+          </div>
+          <div className="criteria-stat">
+            <span>当前</span>
+            <strong>
+              {metric ? `${metric.current}${metric.unit ? ` ${metric.unit}` : ""}` : "—"}
+            </strong>
+          </div>
+          <div className="criteria-stat">
+            <span>检查节奏</span>
+            <strong>{closed ? "已关闭" : `每 ${objective.checkinCadenceDays} 天`}</strong>
+          </div>
         </div>
         <div className="criteria-divider" />
         <div className="criteria-people">
-          <div className="criteria-person"><Avatar actor={objective.owner} size="sm" /><span><small>负责人</small><strong>{objective.owner?.name ?? "未分配"}</strong></span></div>
-          <div className="criteria-person"><Avatar actor={objective.reviewer} size="sm" /><span><small>审核人</small><strong>{objective.reviewer?.name ?? "未设置"}</strong></span></div>
+          <div className="criteria-person">
+            <Avatar actor={objective.owner} size="sm" />
+            <span>
+              <small>负责人</small>
+              <strong>{objective.owner?.name ?? "未分配"}</strong>
+            </span>
+          </div>
+          <div className="criteria-person">
+            <Avatar actor={objective.reviewer} size="sm" />
+            <span>
+              <small>审核人</small>
+              <strong>{objective.reviewer?.name ?? "未设置"}</strong>
+            </span>
+          </div>
         </div>
       </section>
 
       <div className="detail-tabs">
-        <button className={`detail-tab${tab === "tasks" ? " is-active" : ""}`} type="button" onClick={() => setTab("tasks")}>
+        <button
+          className={`detail-tab${tab === "tasks" ? " is-active" : ""}`}
+          type="button"
+          onClick={() => setTab("tasks")}
+        >
           任务<span className="tab-count">{taskTotal}</span>
         </button>
-        <button className={`detail-tab${tab === "checks" ? " is-active" : ""}`} type="button" onClick={() => setTab("checks")}>
+        <button
+          className={`detail-tab${tab === "checks" ? " is-active" : ""}`}
+          type="button"
+          onClick={() => setTab("checks")}
+        >
           检查<span className="tab-count">{checksQuery.data?.length ?? 0}</span>
         </button>
-        <button className={`detail-tab${tab === "activity" ? " is-active" : ""}`} type="button" onClick={() => setTab("activity")}>
+        <button
+          className={`detail-tab${tab === "activity" ? " is-active" : ""}`}
+          type="button"
+          onClick={() => setTab("activity")}
+        >
           动态<span className="tab-count">{activityCount}</span>
         </button>
       </div>
@@ -188,7 +244,9 @@ export function ObjectiveDetailPage() {
               </div>
               <div className="task-overall">
                 <ProgressBar value={taskPercent} />
-                <span>{taskDone} / {taskTotal} 已完成</span>
+                <span>
+                  {taskDone} / {taskTotal} 已完成
+                </span>
               </div>
               <TaskTree
                 objectiveId={objective.id}
@@ -210,7 +268,9 @@ export function ObjectiveDetailPage() {
         </div>
       )}
 
-      {tab === "checks" && <ObjectiveChecksTab checks={checksQuery.data ?? []} objective={objective} />}
+      {tab === "checks" && (
+        <ObjectiveChecksTab checks={checksQuery.data ?? []} objective={objective} />
+      )}
 
       {tab === "activity" && (
         <ObjectiveActivityTab

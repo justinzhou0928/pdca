@@ -59,12 +59,7 @@ function Root() {
     );
   }
   if (runtime.setupRequired) {
-    return (
-      <SetupPage
-        stage={runtime.setupStage ?? "database"}
-        onConfigured={check}
-      />
-    );
+    return <SetupPage stage={runtime.setupStage ?? "database"} onConfigured={check} />;
   }
   return (
     <QueryClientProvider client={queryClient}>

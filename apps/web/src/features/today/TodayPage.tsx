@@ -9,7 +9,12 @@ import { useToast } from "../../lib/toast";
 import { ErrorPanel, Icon } from "../../lib/ui";
 import { PageHero } from "../../components/PageHero";
 import { DayRail } from "../calendar/DayRail";
-import { CalendarView, localDateKey, type CalendarRange, type CalendarViewMode } from "../calendar/CalendarView";
+import {
+  CalendarView,
+  localDateKey,
+  type CalendarRange,
+  type CalendarViewMode,
+} from "../calendar/CalendarView";
 import { CheckInDrawer } from "../objectives/CheckInDrawer";
 import { WorkItemDialog } from "../work/WorkItemDialog";
 
@@ -63,7 +68,8 @@ export function TodayPage() {
         return;
       }
       const ids = action.ids ?? [];
-      if (action.kind === "read") await Promise.all(ids.map((id) => remindersApi.read(projectId, id)));
+      if (action.kind === "read")
+        await Promise.all(ids.map((id) => remindersApi.read(projectId, id)));
       else await Promise.all(ids.map((id) => remindersApi.snooze(projectId, id, 10)));
     },
     onSuccess: (_data, action) => {
@@ -147,7 +153,9 @@ export function TodayPage() {
     );
   }
 
-  const monthKey = range ? dayjs(range.from + 7 * 86_400_000).format("YYYY-MM") : dayjs().format("YYYY-MM");
+  const monthKey = range
+    ? dayjs(range.from + 7 * 86_400_000).format("YYYY-MM")
+    : dayjs().format("YYYY-MM");
   const yearKey = range ? dayjs(range.from + 7 * 86_400_000).year() : dayjs().year();
   const periodLabel = view === "week" ? "本周" : view === "year" ? "本年" : "本月";
   const periodCount =
@@ -172,7 +180,7 @@ export function TodayPage() {
           </>
         }
         meta={
-          <div className="today-summary" aria-label="当前视图概览">
+          <div className="today-summary">
             <span className="today-summary__chip">
               <i className="cal-dot cal-dot--checkin" />
               待检查 <b>{checkinCount}</b>
@@ -196,7 +204,11 @@ export function TodayPage() {
                 </Link>
               )}
               {can("work_item:create") && (
-                <button className="btn btn--primary" type="button" onClick={() => setCreating(true)}>
+                <button
+                  className="btn btn--primary"
+                  type="button"
+                  onClick={() => setCreating(true)}
+                >
                   <Icon name="plus" /> 新建任务
                 </button>
               )}
@@ -216,7 +228,9 @@ export function TodayPage() {
           onSelectDate={setSelectedDate}
           onEventClick={(event) => void openEvent(event)}
           onRangeChange={handleRange}
-          rangeLabel={view === "year" ? `共 ${periodCount} 项安排` : `${periodLabel} ${periodCount} 项安排`}
+          rangeLabel={
+            view === "year" ? `共 ${periodCount} 项安排` : `${periodLabel} ${periodCount} 项安排`
+          }
           scopeCount={scopeCount}
           overdueCount={overdue.length}
           loading={loading}
@@ -243,7 +257,11 @@ export function TodayPage() {
         <WorkItemDialog objectiveId={null} onClose={() => setCreating(false)} />
       )}
       {editing && can("work_item:update") && (
-        <WorkItemDialog objectiveId={editing.objectiveId} existing={editing} onClose={() => setEditing(null)} />
+        <WorkItemDialog
+          objectiveId={editing.objectiveId}
+          existing={editing}
+          onClose={() => setEditing(null)}
+        />
       )}
       {checking && <CheckInDrawer objective={checking} onClose={() => setChecking(null)} />}
     </div>

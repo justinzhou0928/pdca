@@ -26,7 +26,10 @@ export interface ListWorkItemsQuery {
 }
 
 async function ownerMap(db: PgDb, rows: WorkItemRow[]): Promise<Map<string, Actor>> {
-  return loadActors(db, rows.map((row) => row.ownerId));
+  return loadActors(
+    db,
+    rows.map((row) => row.ownerId),
+  );
 }
 
 async function getWorkItemById(db: PgDb, projectId: string, id: number): Promise<WorkItem> {
@@ -53,7 +56,8 @@ export async function listWorkItems(
 ): Promise<WorkItem[]> {
   const conditions = [eq(workItems.projectId, projectId)];
   if (query.objectiveId === null) conditions.push(isNull(workItems.objectiveId));
-  else if (query.objectiveId !== undefined) conditions.push(eq(workItems.objectiveId, query.objectiveId));
+  else if (query.objectiveId !== undefined)
+    conditions.push(eq(workItems.objectiveId, query.objectiveId));
   if (query.status) conditions.push(eq(workItems.status, query.status));
   if (query.q) {
     const escaped = query.q.replace(/[\\%_]/g, "\\$&");
@@ -63,7 +67,12 @@ export async function listWorkItems(
     .select()
     .from(workItems)
     .where(and(...conditions))
-    .orderBy(asc(workItems.objectiveId), asc(workItems.parentId), asc(workItems.position), asc(workItems.id));
+    .orderBy(
+      asc(workItems.objectiveId),
+      asc(workItems.parentId),
+      asc(workItems.position),
+      asc(workItems.id),
+    );
   const actors = await ownerMap(db, rows);
   return rows.map((row) => toWorkItem(row, actorOf(actors, row.ownerId)));
 }
@@ -297,8 +306,11 @@ export async function reorderWorkItems(
   await lockWorkGroup(db, ctx.projectId, input.objectiveId, input.parentId);
 
   const objectiveCondition =
-    input.objectiveId === null ? isNull(workItems.objectiveId) : eq(workItems.objectiveId, input.objectiveId);
-  const parentCondition = input.parentId === null ? isNull(workItems.parentId) : eq(workItems.parentId, input.parentId);
+    input.objectiveId === null
+      ? isNull(workItems.objectiveId)
+      : eq(workItems.objectiveId, input.objectiveId);
+  const parentCondition =
+    input.parentId === null ? isNull(workItems.parentId) : eq(workItems.parentId, input.parentId);
   const siblings = await db
     .select({ id: workItems.id })
     .from(workItems)
@@ -323,7 +335,11 @@ export async function reorderWorkItems(
     objectiveId: input.objectiveId,
     actorId: ctx.userId,
     kind: "work_item.reordered",
-    data: { objectiveId: input.objectiveId, parentId: input.parentId, count: input.orderedIds.length },
+    data: {
+      objectiveId: input.objectiveId,
+      parentId: input.parentId,
+      count: input.orderedIds.length,
+    },
     now,
   });
 }

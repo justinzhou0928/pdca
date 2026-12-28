@@ -1,10 +1,5 @@
 import { and, desc, eq } from "drizzle-orm";
-import type {
-  Activity,
-  ActivityKind,
-  Comment,
-  ObjectiveActivityPage,
-} from "@pdca/shared";
+import type { Activity, ActivityKind, Comment, ObjectiveActivityPage } from "@pdca/shared";
 import type { PgDb } from "../../infra/db.js";
 import { actorOf, loadActors } from "../../infra/actors.js";
 import { badRequest, notFound } from "../../infra/errors.js";
@@ -105,7 +100,14 @@ export async function addComment(
   const inserted = (
     await db
       .insert(comments)
-      .values({ projectId, objectiveId, authorId: actorId, body: trimmed, createdAt: now, updatedAt: now })
+      .values({
+        projectId,
+        objectiveId,
+        authorId: actorId,
+        body: trimmed,
+        createdAt: now,
+        updatedAt: now,
+      })
       .returning()
   )[0];
   if (!inserted) throw notFound("目标不存在");

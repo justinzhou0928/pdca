@@ -73,7 +73,9 @@ export function TaskTree({
     const indicator = (
       <>
         {item.status === "done" && <Icon name="check" />}
-        {isDoing && <span style={{ width: 6, height: 6, borderRadius: "50%", background: "currentColor" }} />}
+        {isDoing && (
+          <span style={{ width: 6, height: 6, borderRadius: "50%", background: "currentColor" }} />
+        )}
         {isCancelled && <Icon name="minus" />}
       </>
     );
@@ -93,7 +95,9 @@ export function TaskTree({
         type="button"
         className={`task-check task-check--${visual}`}
         disabled={disabled}
-        aria-label={item.status === "done" ? `重新打开任务 ${item.title}` : `完成任务 ${item.title}`}
+        aria-label={
+          item.status === "done" ? `重新打开任务 ${item.title}` : `完成任务 ${item.title}`
+        }
         onClick={() => toggleDone(item)}
       >
         {indicator}
@@ -140,7 +144,9 @@ export function TaskTree({
       item.status === "done" ? "task-row--done" : "",
       item.status === "doing" ? "task-row--doing" : "",
       item.status === "cancelled" ? "task-row--cancelled" : "",
-    ].filter(Boolean).join(" ");
+    ]
+      .filter(Boolean)
+      .join(" ");
 
     return (
       <div key={item.id} className="task-block">
@@ -181,7 +187,9 @@ export function TaskTree({
               <button
                 type="button"
                 className="task-add-row task-add-row--child"
-                onClick={() => setDialog({ mode: "create", parentId: item.id, parentTitle: item.title })}
+                onClick={() =>
+                  setDialog({ mode: "create", parentId: item.id, parentTitle: item.title })
+                }
               >
                 <Icon name="plus" /> 添加子任务
               </button>

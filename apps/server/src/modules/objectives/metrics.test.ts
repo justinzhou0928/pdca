@@ -22,7 +22,13 @@ describe("objective metric progress", () => {
 
   it("越高越好的指标计算方向相反", () => {
     expect(
-      metricPercent({ ...lower, direction: "higher_is_better", baseline: 4, target: 4.5, current: 4.3 }),
+      metricPercent({
+        ...lower,
+        direction: "higher_is_better",
+        baseline: 4,
+        target: 4.5,
+        current: 4.3,
+      }),
     ).toBe(60);
   });
 
@@ -32,14 +38,26 @@ describe("objective metric progress", () => {
   });
 
   it("没有指标时退回任务完成率", () => {
-    expect(objectiveProgress(null, { done: 3, total: 4 })).toEqual({ percent: 75, source: "work_items" });
-    expect(objectiveProgress(null, { done: 0, total: 0 })).toEqual({ percent: 0, source: "work_items" });
+    expect(objectiveProgress(null, { done: 3, total: 4 })).toEqual({
+      percent: 75,
+      source: "work_items",
+    });
+    expect(objectiveProgress(null, { done: 0, total: 0 })).toEqual({
+      percent: 0,
+      source: "work_items",
+    });
   });
 
   it("拒绝同向但目标不在基线上方的指标定义", () => {
     expect(validateMetricDefinition({ ...lower, target: 16 })).toContain("目标值必须小于基线值");
     expect(
-      validateMetricDefinition({ ...lower, direction: "higher_is_better", baseline: 4, target: 3, current: 3.5 }),
+      validateMetricDefinition({
+        ...lower,
+        direction: "higher_is_better",
+        baseline: 4,
+        target: 3,
+        current: 3.5,
+      }),
     ).toContain("目标值必须大于基线值");
     expect(validateMetricDefinition(lower)).toBeNull();
   });

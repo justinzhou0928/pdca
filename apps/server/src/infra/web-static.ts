@@ -56,16 +56,16 @@ export function mountWebAssets(app: Hono<AppEnv>, webDir: string): void {
       return c.json({ error: { code: "NOT_FOUND", message: "接口不存在" } }, 404);
     }
 
-    const candidate = resolve(root, "." + requestPath);
+    const candidate = resolve(root, `.${requestPath}`);
     if (candidate !== root && !candidate.startsWith(root + sep)) return c.text("Not Found", 404);
     let file = candidate;
     let info = await stat(file).catch(() => null);
-    if (!info || !info.isFile()) {
+    if (!info?.isFile()) {
       // Missing static assets should stay 404; only route-like paths get the SPA shell.
       if (extname(requestPath) && requestPath !== "/") return c.text("Not Found", 404);
       file = join(root, "index.html");
       info = await stat(file).catch(() => null);
-      if (!info || !info.isFile()) return c.notFound();
+      if (!info?.isFile()) return c.notFound();
     }
 
     const extension = extname(file).toLowerCase();

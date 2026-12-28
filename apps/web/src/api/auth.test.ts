@@ -1,10 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import {
-  AuthRequestError,
-  getSession,
-  sameOriginCallbackUrl,
-  signOut,
-} from "./auth";
+import { AuthRequestError, getSession, sameOriginCallbackUrl, signOut } from "./auth";
 
 const fetchMock = vi.fn();
 

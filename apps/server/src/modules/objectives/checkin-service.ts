@@ -1,10 +1,5 @@
 import { and, eq, inArray } from "drizzle-orm";
-import {
-  DAY_MS,
-  type CheckIn,
-  type CheckInResult,
-  type CreateCheckInInput,
-} from "@pdca/shared";
+import { DAY_MS, type CheckIn, type CheckInResult, type CreateCheckInInput } from "@pdca/shared";
 import type { PgDb, ProjectContext } from "../../infra/db.js";
 import { actorOf, loadActors } from "../../infra/actors.js";
 import { badRequest, invalidTransition, notFound } from "../../infra/errors.js";
@@ -114,12 +109,7 @@ async function cancelOpenWorkForClosedObjective(
   if (allIds.length > 0) {
     await db
       .delete(reminders)
-      .where(
-        and(
-          eq(reminders.projectId, ctx.projectId),
-          inArray(reminders.workItemId, allIds),
-        ),
-      );
+      .where(and(eq(reminders.projectId, ctx.projectId), inArray(reminders.workItemId, allIds)));
   }
   await db
     .update(recurringTaskSeries)

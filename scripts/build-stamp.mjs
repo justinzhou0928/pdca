@@ -25,7 +25,9 @@ const DIST_DIRS = ["packages/shared/dist", "apps/server/dist", "apps/web/dist"];
 function listFiles(dir) {
   const files = [];
   if (!existsSync(dir)) return files;
-  for (const entry of readdirSync(dir, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name))) {
+  for (const entry of readdirSync(dir, { withFileTypes: true }).sort((a, b) =>
+    a.name.localeCompare(b.name),
+  )) {
     const path = join(dir, entry.name);
     if (entry.isDirectory()) files.push(...listFiles(path));
     else files.push(path);
@@ -87,14 +89,19 @@ export function writeBuildStamp() {
     distHash: computeDistHash(),
   };
   writeFileSync(STAMP_PATH, `${JSON.stringify(stamp, null, 2)}\n`);
-  console.log(`[build] 已写入构建戳（输入 ${stamp.sourceHash.slice(0, 12)}，产物 ${stamp.distHash.slice(0, 12)}）`);
+  console.log(
+    `[build] 已写入构建戳（输入 ${stamp.sourceHash.slice(0, 12)}，产物 ${stamp.distHash.slice(0, 12)}）`,
+  );
   return stamp;
 }
 
 /** Verify dist is newer than sources: a stale or hand-edited build fails closed. */
 export function verifyBuildStamp() {
   if (!existsSync(STAMP_PATH)) {
-    return { ok: false, reason: "缺少 .build-stamp.json，请在仓库根目录运行 npm run build 后再准备运行时" };
+    return {
+      ok: false,
+      reason: "缺少 .build-stamp.json，请在仓库根目录运行 npm run build 后再准备运行时",
+    };
   }
   let stamp;
   try {

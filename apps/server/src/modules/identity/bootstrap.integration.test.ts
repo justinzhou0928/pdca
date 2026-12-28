@@ -9,16 +9,19 @@ let identity: AuthModule;
 
 async function userRole(email: string): Promise<string | null> {
   const result = await db.pool.exclusive(() =>
-    db.pool.query<{ role: string | null }>('select role from auth."user" where email = $1', [email]),
+    db.pool.query<{ role: string | null }>('select role from auth."user" where email = $1', [
+      email,
+    ]),
   );
   return result.rows[0]?.role ?? null;
 }
 
 async function projectCount(userId: string): Promise<number> {
   const result = await db.pool.exclusive(() =>
-    db.pool.query<{ count: string }>("select count(*)::text as count from app.projects where owner_id = $1", [
-      userId,
-    ]),
+    db.pool.query<{ count: string }>(
+      "select count(*)::text as count from app.projects where owner_id = $1",
+      [userId],
+    ),
   );
   return Number(result.rows[0]?.count ?? 0);
 }
@@ -41,11 +44,16 @@ describe("identity bootstrap", () => {
     });
     expect(await userRole("root@example.test")).toBe("admin");
     const row = await db.pool.exclusive(() =>
-      db.pool.query<{ id: string }>('select id from auth."user" where email = $1', ["root@example.test"]),
+      db.pool.query<{ id: string }>('select id from auth."user" where email = $1', [
+        "root@example.test",
+      ]),
     );
     expect(await projectCount(row.rows[0]!.id)).toBe(1);
     await expect(
-      identity.createInitialAdmin({ email: "second@example.test", password: "bootstrap-password-456" }),
+      identity.createInitialAdmin({
+        email: "second@example.test",
+        password: "bootstrap-password-456",
+      }),
     ).rejects.toThrow(/管理员已经存在/);
   });
 
@@ -69,7 +77,9 @@ describe("identity bootstrap", () => {
     expect(response.status).toBe(200);
     expect(await userRole("member@example.test")).toBeNull();
     const row = await db.pool.exclusive(() =>
-      db.pool.query<{ id: string }>('select id from auth."user" where email = $1', ["member@example.test"]),
+      db.pool.query<{ id: string }>('select id from auth."user" where email = $1', [
+        "member@example.test",
+      ]),
     );
     expect(await projectCount(row.rows[0]!.id)).toBe(1);
   });

@@ -38,8 +38,7 @@ export async function getCalendarEvents(
   const fromDate = new Date(query.from);
   const toDate = new Date(query.to);
 
-  const scopeCondition =
-    query.scope === "mine" ? eq(workItems.ownerId, ctx.userId) : undefined;
+  const scopeCondition = query.scope === "mine" ? eq(workItems.ownerId, ctx.userId) : undefined;
 
   const rows = await db
     .select()
@@ -73,7 +72,9 @@ export async function getCalendarEvents(
 
   const allRows = [...rows, ...overdueRows];
   const workIds = [...new Set(allRows.map((row) => row.id))];
-  const actorIds = [...new Set(allRows.map((row) => row.ownerId).filter((id): id is string => Boolean(id)))];
+  const actorIds = [
+    ...new Set(allRows.map((row) => row.ownerId).filter((id): id is string => Boolean(id))),
+  ];
   const actors = await loadActors(db, actorIds);
   const objectives = await listObjectives(db, ctx.projectId, {});
 
@@ -107,7 +108,8 @@ export async function getCalendarEvents(
 
   const toWorkEvent = (row: (typeof rows)[number]): CalendarEvent | null => {
     if (!row.dueAt) return null;
-    const overdue = row.dueAt.getTime() < now.getTime() && (row.status === "todo" || row.status === "doing");
+    const overdue =
+      row.dueAt.getTime() < now.getTime() && (row.status === "todo" || row.status === "doing");
     return {
       key: `work:${row.id}`,
       kind: workItemEventKind(row, overdue),
@@ -118,9 +120,11 @@ export async function getCalendarEvents(
       status: row.status,
       owner: actorOf(actors, row.ownerId),
       objectiveId: row.objectiveId,
-      objectiveTitle: row.objectiveId ? objectiveById.get(row.objectiveId)?.title ?? null : null,
+      objectiveTitle: row.objectiveId ? (objectiveById.get(row.objectiveId)?.title ?? null) : null,
       // Tasks inherit the owning objective's progress; standalone tasks have none.
-      progress: row.objectiveId ? objectiveById.get(row.objectiveId)?.progress.percent ?? null : null,
+      progress: row.objectiveId
+        ? (objectiveById.get(row.objectiveId)?.progress.percent ?? null)
+        : null,
       overdue,
       recurrenceSeriesId: row.recurrenceSeriesId,
       occurrenceAt: row.occurrenceAt?.getTime() ?? null,

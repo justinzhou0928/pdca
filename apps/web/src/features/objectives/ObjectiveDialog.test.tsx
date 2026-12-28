@@ -31,7 +31,7 @@ describe("目标指标输入", () => {
     createMock.mockReset();
   });
 
-  it("空白当前值不会被 Number(\"\") 当成 0", () => {
+  it('空白当前值不会被 Number("") 当成 0', () => {
     expect(parseMetricValues({ baseline: "10", target: "5", current: "  " })).toEqual({
       values: null,
       error: "当前值不能为空",

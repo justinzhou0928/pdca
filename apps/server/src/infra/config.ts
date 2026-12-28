@@ -158,9 +158,7 @@ export function readServerConfig(env: NodeJS.ProcessEnv = process.env): ServerCo
     authSecret,
     authUrl,
     trustedOrigins: [...trustedOrigins],
-    github: githubClientId
-      ? { clientId: githubClientId, clientSecret: githubClientSecret! }
-      : null,
+    github: githubClientId ? { clientId: githubClientId, clientSecret: githubClientSecret! } : null,
     timezone,
     host,
     port,

@@ -46,10 +46,9 @@ export function localDateKey(value: Date | number | string): string {
 
 /** Short laptop screens show one event per month cell; taller ones show two. */
 function useMaxEvents(): number {
-  const read = () => (window.innerHeight < 820 ? 1 : 2);
-  const [max, setMax] = useState(read);
+  const [max, setMax] = useState(() => (window.innerHeight < 820 ? 1 : 2));
   useEffect(() => {
-    const sync = () => setMax(read());
+    const sync = () => setMax(window.innerHeight < 820 ? 1 : 2);
     window.addEventListener("resize", sync);
     return () => window.removeEventListener("resize", sync);
   }, []);
@@ -155,7 +154,11 @@ export function CalendarView({
             ))}
           </div>
           <div className="cal-nav">
-            <button type="button" aria-label="上一段时间" onClick={() => calendarRef.current?.getApi().prev()}>
+            <button
+              type="button"
+              aria-label="上一段时间"
+              onClick={() => calendarRef.current?.getApi().prev()}
+            >
               ‹
             </button>
             <button
@@ -168,7 +171,11 @@ export function CalendarView({
             >
               今天
             </button>
-            <button type="button" aria-label="下一段时间" onClick={() => calendarRef.current?.getApi().next()}>
+            <button
+              type="button"
+              aria-label="下一段时间"
+              onClick={() => calendarRef.current?.getApi().next()}
+            >
               ›
             </button>
           </div>
@@ -196,7 +203,7 @@ export function CalendarView({
             项目全部 {scope === "all" && <b>{scopeCount}</b>}
           </button>
         </div>
-        <div className="cal-legend" aria-label="图例">
+        <div className="cal-legend">
           {LEGEND.map((item) => (
             <span key={item.kind}>
               <i className={`cal-dot cal-dot--${item.kind}`} />
@@ -239,7 +246,9 @@ export function CalendarView({
             onSelectDate(localDateKey(info.date));
           }}
           eventClick={(info) => onEventClick(info.event.extendedProps.event as CalendarEvent)}
-          eventClass={(info) => `cal-ev cal-ev--${(info.event.extendedProps.event as CalendarEvent).kind}`}
+          eventClass={(info) =>
+            `cal-ev cal-ev--${(info.event.extendedProps.event as CalendarEvent).kind}`
+          }
           rowEventClass="cal-row-ev"
           columnEventClass="cal-col-ev"
           listItemEventClass="cal-list-ev"

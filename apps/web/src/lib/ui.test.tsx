@@ -8,7 +8,9 @@ function Harness() {
   const [open, setOpen] = useState(false);
   return (
     <div>
-      <button type="button" onClick={() => setOpen(true)}>打开弹层</button>
+      <button type="button" onClick={() => setOpen(true)}>
+        打开弹层
+      </button>
       {open && (
         <Modal title="测试弹层" subtitle="弹层描述" onClose={() => setOpen(false)}>
           <label>

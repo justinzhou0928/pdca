@@ -1,9 +1,5 @@
 import { useState, type FormEvent } from "react";
-import {
-  completeSetup,
-  testSetupDatabase,
-  type SetupDatabaseInput,
-} from "../../api/setup";
+import { completeSetup, testSetupDatabase, type SetupDatabaseInput } from "../../api/setup";
 import { Icon } from "../../lib/ui";
 
 type Engine = "pglite" | "postgresql";
@@ -168,14 +164,18 @@ export function SetupPage({
                           内置数据库 <em>PGlite</em>
                           <span className="setup-option__badge">默认</span>
                         </strong>
-                        <small>零配置，数据保存在服务器本地目录。适合单人或小团队，不需要额外安装数据库。</small>
+                        <small>
+                          零配置，数据保存在服务器本地目录。适合单人或小团队，不需要额外安装数据库。
+                        </small>
                       </span>
                       <span className="setup-option__tick" aria-hidden="true">
                         <Icon name="check" />
                       </span>
                     </label>
 
-                    <label className={`setup-option${engine === "postgresql" ? " is-selected" : ""}`}>
+                    <label
+                      className={`setup-option${engine === "postgresql" ? " is-selected" : ""}`}
+                    >
                       <input
                         type="radio"
                         name="database-engine"
@@ -189,9 +189,13 @@ export function SetupPage({
                       <span className="setup-option__copy">
                         <strong>
                           外部 <em>PostgreSQL</em>
-                          <span className="setup-option__badge setup-option__badge--soft">团队</span>
+                          <span className="setup-option__badge setup-option__badge--soft">
+                            团队
+                          </span>
                         </strong>
-                        <small>使用已有的 PostgreSQL 数据库，适合需要更高并发或多实例的团队部署。</small>
+                        <small>
+                          使用已有的 PostgreSQL 数据库，适合需要更高并发或多实例的团队部署。
+                        </small>
                       </span>
                       <span className="setup-option__tick" aria-hidden="true">
                         <Icon name="check" />
@@ -218,8 +222,9 @@ export function SetupPage({
                       disabled={busy !== null}
                     />
                     <p className="form-hint">
-                      格式：<code>postgresql://用户名:密码@主机:端口/数据库名</code>。请先创建数据库，账号需要建表权限；
-                      保存时会自动执行迁移。使用 Docker Compose 时，主机填写数据库服务名（例如 <code>db</code>）。
+                      格式：<code>postgresql://用户名:密码@主机:端口/数据库名</code>
+                      。请先创建数据库，账号需要建表权限； 保存时会自动执行迁移。使用 Docker Compose
+                      时，主机填写数据库服务名（例如 <code>db</code>）。
                     </p>
                   </div>
                 )}

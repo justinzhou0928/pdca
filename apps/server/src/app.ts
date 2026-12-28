@@ -5,18 +5,10 @@ import { csrf } from "hono/csrf";
 import { HTTPException } from "hono/http-exception";
 import { secureHeaders } from "hono/secure-headers";
 import { createHash, createHmac, randomUUID, timingSafeEqual } from "node:crypto";
-import {
-  isLoopbackIp,
-  normalizeClientIpHeaders,
-  resolveClientIp,
-} from "./infra/client-ip.js";
+import { isLoopbackIp, normalizeClientIpHeaders, resolveClientIp } from "./infra/client-ip.js";
 import { readServerConfig } from "./infra/config.js";
 import { logger } from "./infra/logger.js";
-import {
-  httpRequestDurationSeconds,
-  httpRequestsTotal,
-  renderMetrics,
-} from "./infra/metrics.js";
+import { httpRequestDurationSeconds, httpRequestsTotal, renderMetrics } from "./infra/metrics.js";
 import { auth, authMethods } from "./modules/identity/auth.js";
 import type { PgPool } from "./infra/db.js";
 import { errorHandler, runIn, zodHook, type AppEnv, type SessionUser } from "./infra/http.js";
@@ -34,7 +26,11 @@ import { acceptProjectTransfer } from "./modules/platform/transfer-service.js";
 import { acceptTransferSchema } from "./modules/platform/schemas.js";
 import { calendarRoutes, reminderRoutes } from "./modules/calendar/routes.js";
 import { mountWebAssets } from "./infra/web-static.js";
-import { desktopBootstrap, desktopSessionRoutes, isDesktopRuntime } from "./modules/identity/desktop-session.js";
+import {
+  desktopBootstrap,
+  desktopSessionRoutes,
+  isDesktopRuntime,
+} from "./modules/identity/desktop-session.js";
 import type { RuntimeStatus } from "@pdca/shared";
 
 export interface AppDeps {
@@ -64,9 +60,7 @@ export function createApp(deps: AppDeps): Hono<AppEnv> {
   };
 
   app.onError(errorHandler);
-  app.notFound((c) =>
-    c.json({ error: { code: "NOT_FOUND", message: "接口不存在" } }, 404),
-  );
+  app.notFound((c) => c.json({ error: { code: "NOT_FOUND", message: "接口不存在" } }, 404));
   app.use("*", async (c, next) => {
     const requestId = randomUUID();
     c.set("requestId", requestId);
@@ -133,14 +127,16 @@ export function createApp(deps: AppDeps): Hono<AppEnv> {
     "/api/*",
     bodyLimit({
       maxSize: 1024 * 1024,
-      onError: (c) => c.json({ error: { code: "PAYLOAD_TOO_LARGE", message: "请求内容过大" } }, 413),
+      onError: (c) =>
+        c.json({ error: { code: "PAYLOAD_TOO_LARGE", message: "请求内容过大" } }, 413),
     }),
   );
   app.use(
     "/api/auth/*",
     bodyLimit({
       maxSize: 64 * 1024,
-      onError: (c) => c.json({ error: { code: "PAYLOAD_TOO_LARGE", message: "请求内容过大" } }, 413),
+      onError: (c) =>
+        c.json({ error: { code: "PAYLOAD_TOO_LARGE", message: "请求内容过大" } }, 413),
     }),
   );
 
@@ -151,7 +147,9 @@ export function createApp(deps: AppDeps): Hono<AppEnv> {
     }
     if (!config.allowRegistration && c.req.path.startsWith("/api/auth/sign-up")) {
       return c.json(
-        { error: { code: "SIGN_UP_DISABLED", message: "当前实例已关闭自助注册，请联系管理员邀请" } },
+        {
+          error: { code: "SIGN_UP_DISABLED", message: "当前实例已关闭自助注册，请联系管理员邀请" },
+        },
         403,
       );
     }
@@ -197,7 +195,10 @@ export function createApp(deps: AppDeps): Hono<AppEnv> {
         ...(proof ? { proof } : {}),
       });
     } catch (error) {
-      logger.error({ event: "health_failed", requestId: c.get("requestId"), err: error }, "health check failed");
+      logger.error(
+        { event: "health_failed", requestId: c.get("requestId"), err: error },
+        "health check failed",
+      );
       return c.json({ status: "unavailable", time: Date.now() }, 503);
     }
   });
@@ -207,7 +208,10 @@ export function createApp(deps: AppDeps): Hono<AppEnv> {
       await deps.pool.query("select 1");
       return c.json({ status: "ready", time: Date.now() });
     } catch (error) {
-      logger.error({ event: "readiness_failed", requestId: c.get("requestId"), err: error }, "readiness failed");
+      logger.error(
+        { event: "readiness_failed", requestId: c.get("requestId"), err: error },
+        "readiness failed",
+      );
       return c.json({ status: "not_ready", time: Date.now() }, 503);
     }
   });
@@ -230,18 +234,11 @@ export function createApp(deps: AppDeps): Hono<AppEnv> {
   // project selection/membership and platform admin operate across projects.
   api.route("/projects", accessRoutes(deps.pool));
   api.route("/admin", platformRoutes(deps.pool));
-  api.post(
-    "/invites/accept",
-    zValidator("json", acceptInviteSchema, zodHook),
-    async (c) => c.json(await acceptInvite(deps.pool, c.var.user, c.req.valid("json").token)),
+  api.post("/invites/accept", zValidator("json", acceptInviteSchema, zodHook), async (c) =>
+    c.json(await acceptInvite(deps.pool, c.var.user, c.req.valid("json").token)),
   );
-  api.post(
-    "/transfers/accept",
-    zValidator("json", acceptTransferSchema, zodHook),
-    async (c) =>
-      c.json(
-        await acceptProjectTransfer(deps.pool, c.var.user, c.req.valid("json").token),
-      ),
+  api.post("/transfers/accept", zValidator("json", acceptTransferSchema, zodHook), async (c) =>
+    c.json(await acceptProjectTransfer(deps.pool, c.var.user, c.req.valid("json").token)),
   );
 
   // Everything below this line requires a resolved, live project the current user belongs to.

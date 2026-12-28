@@ -57,7 +57,9 @@ export function ObjectivesPage() {
   const visible = all.filter((objective) => {
     if (!matchesLens(objective, lens)) return false;
     if (!q) return true;
-    return `${objective.title}\n${objective.description ?? ""}\n${objective.successCriteria}`.toLowerCase().includes(q);
+    return `${objective.title}\n${objective.description ?? ""}\n${objective.successCriteria}`
+      .toLowerCase()
+      .includes(q);
   });
   const waiting = all.filter(
     (objective) =>
@@ -68,7 +70,12 @@ export function ObjectivesPage() {
 
   if (query.isPending) return <Loading />;
   if (query.isError) {
-    return <ErrorPanel message={`目标加载失败：${query.error.message}`} onRetry={() => void query.refetch()} />;
+    return (
+      <ErrorPanel
+        message={`目标加载失败：${query.error.message}`}
+        onRetry={() => void query.refetch()}
+      />
+    );
   }
 
   return (
@@ -111,12 +118,16 @@ export function ObjectivesPage() {
             搜索：{q}
           </button>
         )}
-        <span className="filter-note"><Icon name="bell" /> {waiting} 个目标等待检查</span>
+        <span className="filter-note">
+          <Icon name="bell" /> {waiting} 个目标等待检查
+        </span>
       </div>
 
       {visible.length > 0 ? (
         <div className="objective-grid">
-          {visible.map((objective) => <ObjectiveCard key={objective.id} objective={objective} />)}
+          {visible.map((objective) => (
+            <ObjectiveCard key={objective.id} objective={objective} />
+          ))}
         </div>
       ) : (
         <div className="card empty-panel">

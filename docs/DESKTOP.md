@@ -182,11 +182,12 @@ npm run dist:win
 
 ## 8. 已执行的验证
 
-- `npm run verify`（2026-12-28 最终）：类型检查、服务端 20 个文件 / 68 条测试与覆盖率（Statements 78.38%、Branches 65.29%、Functions 76.29%、Lines 83.8%）、前端 14 个文件 / 37 条测试、构建与构建戳、版本/配置校验、护栏全部通过（重复率 0.31%）。
+- `npm run verify`（2026-12-28 最终）：类型检查、Biome lint/format（168 个源码文件，0 诊断）、服务端 22 个文件 / 70 条测试与覆盖率（Statements 78.51%、Branches 65.36%、Functions 76.52%、Lines 83.69%）、前端 14 个文件 / 37 条测试、构建与构建戳、版本/配置校验、护栏全部通过（重复率 0.39%）。
 - `npm run test:e2e`：Playwright 6 条浏览器流程全部通过（安装/管理员、邀请、任务、检查关闭重开、日历周期与提醒、桌面运行模式隐藏退出入口）。
 - 运行时冒烟：`desktop/scripts/smoke-runtime.mjs` 通过（PORT=0 握手、健康 challenge 的 HMAC proof、错误令牌拒绝、POST bootstrap 两次可用、Web 资源与 CSP、stdin 优雅退出）；运行时由 Node 22.24.0 精确生成，`runtime-manifest.json` 记录 Node 版本与 SHA-256 并由冒烟测试校验。
 - Rust 外壳：24 条单元测试通过（握手解析/HMAC、导航同源、配置原子写与损坏恢复、桌面日志与 `server.log` 轮转、守卫脚本转义）。
 - 真实 Tauri 0.3.0 release：通过 WebView2 调试协议连接真实窗口，自动登录为 `local@pdca.local`；清 Cookie 并 reload 后路径仍为 `/today`，项目切换器可见，Cookie 过期自动恢复成功；`bootstrapTokenInUrl:false`；服务端日志确认 `POST /api/desktop/session` 200。
+- 0.3.0 安装包静默安装到隔离目录成功；安装后的 `PDCA.exe` 使用内置运行时（未设置 `PDCA_DESKTOP_RUNTIME_DIR`，`runtime-manifest.json` 为 Node 22.24.0 `exactMatch:true`）再次通过上述 WebView 验证。本机执行静默卸载时卸载器未正常退出，已手动清理安装目录、开始菜单快捷方式和卸载注册表项；干净机器上的卸载/升级矩阵仍需在具备签名证书后补验。
 - 本机构建产物（未签名）：`PDCA-0.3.0-setup.exe` 31.4 MiB、`PDCA-0.3.0-portable.zip` 50.0 MiB；便携包由同一 release 与运行时打包。
 - 历史记录：v0.2.1 正式安装包已从 Release 下载、校验摘要、静默安装、自动登录、隐藏退出、任务创建与卸载清理；本地 Node 26 构建曾完成真实窗口验证。
 - GitHub Release `v0.2.1`：发布工作流全部作业成功；从 Release 下载的安装包 SHA-256 与资产摘要一致，静默安装成功，安装后的 `PDCA.exe`（ProductVersion 0.2.1，内置 Node 22.24.0）完成自动登录、隐藏退出和任务创建验证，卸载后程序目录、快捷方式、注册表卸载项与测试数据均清理干净。

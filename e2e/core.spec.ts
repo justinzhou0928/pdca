@@ -83,7 +83,9 @@ test("新建目标、拆任务、写检查并把下一步变成任务", async ({
   await expect(page.locator(".task-tree")).toContainText(nextStep);
 
   await page.locator(".detail-tabs .detail-tab").nth(1).click();
-  await expect(page.locator(".checkin-card").first()).toContainText("完成第一轮访谈，得到 3 条关键发现。");
+  await expect(page.locator(".checkin-card").first()).toContainText(
+    "完成第一轮访谈，得到 3 条关键发现。",
+  );
 });
 
 test("检查可以完成目标并要求复盘，之后可以重开", async ({ page }) => {

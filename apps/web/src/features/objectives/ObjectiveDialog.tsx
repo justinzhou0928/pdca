@@ -34,7 +34,9 @@ export function ObjectiveDialog({ objective, onClose, onSaved }: ObjectiveDialog
   const [metricEnabled, setMetricEnabled] = useState(Boolean(metric));
   const [metricName, setMetricName] = useState(metric?.name ?? "");
   const [metricUnit, setMetricUnit] = useState(metric?.unit ?? "");
-  const [metricDirection, setMetricDirection] = useState<MetricDirection>(metric?.direction ?? "lower_is_better");
+  const [metricDirection, setMetricDirection] = useState<MetricDirection>(
+    metric?.direction ?? "lower_is_better",
+  );
   const [baseline, setBaseline] = useState(metric ? String(metric.baseline) : "");
   const [target, setTarget] = useState(metric ? String(metric.target) : "");
   const [current, setCurrent] = useState(metric ? String(metric.current) : "");
@@ -48,7 +50,8 @@ export function ObjectiveDialog({ objective, onClose, onSaved }: ObjectiveDialog
     if (!title.trim()) return setError("目标标题不能为空");
     if (!successCriteria.trim()) return setError("成功标准不能为空");
     const days = Number(cadenceDays);
-    if (!Number.isInteger(days) || days < 1 || days > 365) return setError("检查间隔必须是 1 到 365 天");
+    if (!Number.isInteger(days) || days < 1 || days > 365)
+      return setError("检查间隔必须是 1 到 365 天");
 
     let metricInput = null;
     if (metricEnabled) {
@@ -98,7 +101,9 @@ export function ObjectiveDialog({ objective, onClose, onSaved }: ObjectiveDialog
       onClose={onClose}
       footer={
         <>
-          <button className="btn btn--ghost" type="button" onClick={onClose}>取消</button>
+          <button className="btn btn--ghost" type="button" onClick={onClose}>
+            取消
+          </button>
           <button className="btn btn--primary" type="submit" form="objective-form" disabled={busy}>
             {busy ? "保存中…" : editing ? "保存更改" : "创建目标"}
           </button>
@@ -119,7 +124,9 @@ export function ObjectiveDialog({ objective, onClose, onSaved }: ObjectiveDialog
           />
         </label>
         <label className="form-field">
-          <span className="form-label">描述 <small>可选</small></span>
+          <span className="form-label">
+            描述 <small>可选</small>
+          </span>
           <textarea
             className="form-textarea"
             rows={2}
@@ -141,48 +148,122 @@ export function ObjectiveDialog({ objective, onClose, onSaved }: ObjectiveDialog
 
         <div className="form-row">
           <label className="form-field">
-            <span className="form-label">截止日期 <small>可选</small></span>
-            <input className="form-input" type="date" value={dueDate} onChange={(event) => setDueDate(event.target.value)} />
+            <span className="form-label">
+              截止日期 <small>可选</small>
+            </span>
+            <input
+              className="form-input"
+              type="date"
+              value={dueDate}
+              onChange={(event) => setDueDate(event.target.value)}
+            />
           </label>
           <label className="form-field">
-            <span className="form-label">下次检查 <small>可选</small></span>
-            <input className="form-input" type="date" value={nextCheckDate} onChange={(event) => setNextCheckDate(event.target.value)} />
+            <span className="form-label">
+              下次检查 <small>可选</small>
+            </span>
+            <input
+              className="form-input"
+              type="date"
+              value={nextCheckDate}
+              onChange={(event) => setNextCheckDate(event.target.value)}
+            />
           </label>
         </div>
         <label className="form-field" style={{ maxWidth: 180 }}>
           <span className="form-label">检查间隔（天）</span>
-          <input className="form-input" type="number" min={1} max={365} value={cadenceDays} onChange={(event) => setCadenceDays(event.target.value)} />
+          <input
+            className="form-input"
+            type="number"
+            min={1}
+            max={365}
+            value={cadenceDays}
+            onChange={(event) => setCadenceDays(event.target.value)}
+          />
         </label>
 
         <div className="form-section">
           <label className="form-check">
-            <input type="checkbox" checked={metricEnabled} onChange={(event) => setMetricEnabled(event.target.checked)} />
-            <span><strong>添加关键指标</strong><br /><small>可选。用数字看进展，检查时记录当前值。</small></span>
+            <input
+              type="checkbox"
+              checked={metricEnabled}
+              onChange={(event) => setMetricEnabled(event.target.checked)}
+            />
+            <span>
+              <strong>添加关键指标</strong>
+              <br />
+              <small>可选。用数字看进展，检查时记录当前值。</small>
+            </span>
           </label>
           {metricEnabled && (
             <div className="metric-fields">
               <div className="form-row">
                 <label className="form-field">
                   <span className="form-label">指标名称</span>
-                  <input className="form-input" placeholder="例如：平均交付周期" value={metricName} onChange={(event) => setMetricName(event.target.value)} />
+                  <input
+                    className="form-input"
+                    placeholder="例如：平均交付周期"
+                    value={metricName}
+                    onChange={(event) => setMetricName(event.target.value)}
+                  />
                 </label>
                 <label className="form-field">
-                  <span className="form-label">单位 <small>可选</small></span>
-                  <input className="form-input" placeholder="天 / 分 / %" value={metricUnit} onChange={(event) => setMetricUnit(event.target.value)} />
+                  <span className="form-label">
+                    单位 <small>可选</small>
+                  </span>
+                  <input
+                    className="form-input"
+                    placeholder="天 / 分 / %"
+                    value={metricUnit}
+                    onChange={(event) => setMetricUnit(event.target.value)}
+                  />
                 </label>
               </div>
               <label className="form-field">
                 <span className="form-label">方向</span>
-                <select className="form-select" value={metricDirection} onChange={(event) => setMetricDirection(event.target.value as MetricDirection)}>
+                <select
+                  className="form-select"
+                  value={metricDirection}
+                  onChange={(event) => setMetricDirection(event.target.value as MetricDirection)}
+                >
                   {(Object.keys(DIRECTION_LABEL) as MetricDirection[]).map((direction) => (
-                    <option key={direction} value={direction}>{DIRECTION_LABEL[direction]}</option>
+                    <option key={direction} value={direction}>
+                      {DIRECTION_LABEL[direction]}
+                    </option>
                   ))}
                 </select>
               </label>
               <div className="form-grid-3">
-                <label className="form-field"><span className="form-label">基线</span><input className="form-input" type="number" step="any" value={baseline} onChange={(event) => setBaseline(event.target.value)} /></label>
-                <label className="form-field"><span className="form-label">当前</span><input className="form-input" type="number" step="any" value={current} onChange={(event) => setCurrent(event.target.value)} /></label>
-                <label className="form-field"><span className="form-label">目标</span><input className="form-input" type="number" step="any" value={target} onChange={(event) => setTarget(event.target.value)} /></label>
+                <label className="form-field">
+                  <span className="form-label">基线</span>
+                  <input
+                    className="form-input"
+                    type="number"
+                    step="any"
+                    value={baseline}
+                    onChange={(event) => setBaseline(event.target.value)}
+                  />
+                </label>
+                <label className="form-field">
+                  <span className="form-label">当前</span>
+                  <input
+                    className="form-input"
+                    type="number"
+                    step="any"
+                    value={current}
+                    onChange={(event) => setCurrent(event.target.value)}
+                  />
+                </label>
+                <label className="form-field">
+                  <span className="form-label">目标</span>
+                  <input
+                    className="form-input"
+                    type="number"
+                    step="any"
+                    value={target}
+                    onChange={(event) => setTarget(event.target.value)}
+                  />
+                </label>
               </div>
             </div>
           )}

@@ -176,9 +176,7 @@ describe("bounded recurring task materialization", () => {
       return rows[0]!;
     });
     const deletedAt = target.occurrenceAt!;
-    await db.pool.transaction((tx) =>
-      tx.delete(workItems).where(eq(workItems.id, target.id)),
-    );
+    await db.pool.transaction((tx) => tx.delete(workItems).where(eq(workItems.id, target.id)));
     const secondNow = new Date(firstNow.getTime() + 2 * DAY_MS);
     await materializeRecurringTasks(db.pool, secondNow);
     const resurrected = await db.pool.exclusive(() =>

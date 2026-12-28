@@ -55,7 +55,14 @@ function renderDialog() {
 describe("所有权转移链接生成", () => {
   beforeEach(() => {
     usersMock.mockReset().mockResolvedValue([
-      { id: "u2", email: "target@example.com", name: "目标用户", role: null, projectCount: 0, createdAt: 1 },
+      {
+        id: "u2",
+        email: "target@example.com",
+        name: "目标用户",
+        role: null,
+        projectCount: 0,
+        createdAt: 1,
+      },
     ]);
     requestTransferMock.mockReset().mockResolvedValue(invitation);
   });
@@ -75,7 +82,11 @@ describe("所有权转移链接生成", () => {
     expect(url.searchParams.get("project")).toBe(project.name);
     expect(url.searchParams.get("account")).toBe(invitation.targetEmail);
     expect(url.searchParams.get("expires")).toBe(String(invitation.expiresAt));
-    expect(screen.getByText("所有权不会立即变更。目标账号确认后，对方成为项目所有者，原所有者保留为可编辑成员。")).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        "所有权不会立即变更。目标账号确认后，对方成为项目所有者，原所有者保留为可编辑成员。",
+      ),
+    ).toBeInTheDocument();
   });
 
   it("链接构造函数保留同源 /transfer 路径和 token", () => {

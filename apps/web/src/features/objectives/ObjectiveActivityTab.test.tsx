@@ -2,11 +2,7 @@ import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type {
-  Comment,
-  ObjectiveActivityPage,
-  ObjectiveSummary,
-} from "@pdca/shared";
+import type { Comment, ObjectiveActivityPage, ObjectiveSummary } from "@pdca/shared";
 import { ToastProvider } from "../../lib/toast";
 import { ObjectiveActivityTab } from "./ObjectiveActivityTab";
 import * as client from "../../api/client";
@@ -92,7 +88,9 @@ describe("目标评论提交", () => {
         updatedAt: 1,
       }),
     );
-    await waitFor(() => expect(screen.getByLabelText("发表评论")).toHaveValue("第一条评论；继续输入"));
+    await waitFor(() =>
+      expect(screen.getByLabelText("发表评论")).toHaveValue("第一条评论；继续输入"),
+    );
   });
 
   it("没有新输入时成功后清空输入框", async () => {

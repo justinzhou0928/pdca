@@ -64,14 +64,16 @@ describe("project export completeness", () => {
     const payload = (await response.json()) as ExportPayload;
     expect(payload.schemaVersion).toBe(1);
     expect(payload.members).toHaveLength(2);
-    expect(payload.members.some((member) => member.email === "invitee-export@example.test")).toBe(true);
+    expect(payload.members.some((member) => member.email === "invitee-export@example.test")).toBe(
+      true,
+    );
     expect(payload.recurringSeries).toHaveLength(1);
     expect(payload.reminders.length).toBeGreaterThanOrEqual(3);
     expect(payload.reminders.every((reminder) => reminder.workItemId > 0)).toBe(true);
     const exportedSeries = payload.recurringSeries[0]!;
-    expect(
-      payload.workItems.some((item) => item.recurrenceSeriesId === exportedSeries.id),
-    ).toBe(true);
+    expect(payload.workItems.some((item) => item.recurrenceSeriesId === exportedSeries.id)).toBe(
+      true,
+    );
     expect(JSON.stringify(payload)).not.toContain(inviteToken);
     expect(JSON.stringify(payload)).not.toContain("inviteTokenHash");
   });

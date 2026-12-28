@@ -19,7 +19,11 @@ export function MobileMenuButton({ onOpen }: { onOpen: () => void }) {
       title="打开导航菜单"
       onClick={onOpen}
     >
-      <span className="mobile-menu-bars" aria-hidden="true"><i /><i /><i /></span>
+      <span className="mobile-menu-bars" aria-hidden="true">
+        <i />
+        <i />
+        <i />
+      </span>
     </button>
   );
 }
@@ -45,7 +49,9 @@ export function MobileNavDrawer({
       className="sidebar mobile-sidebar"
       overlayClassName="drawer-overlay mobile-nav-overlay"
     >
-      <Dialog.Title id="mobile-nav-title" className="sr-only">导航菜单</Dialog.Title>
+      <Dialog.Title id="mobile-nav-title" className="sr-only">
+        导航菜单
+      </Dialog.Title>
       <button
         className="icon-button mobile-nav-close"
         type="button"
@@ -75,7 +81,8 @@ export function MobileNavDrawer({
 }
 
 export function MobileTabs({ onMore }: { onMore: () => void }) {
-  const tabClass = ({ isActive }: { isActive: boolean }) => `mobile-tab${isActive ? " is-active" : ""}`;
+  const tabClass = ({ isActive }: { isActive: boolean }) =>
+    `mobile-tab${isActive ? " is-active" : ""}`;
   return (
     <nav className="mobile-tabs" aria-label="移动端主导航">
       {MOBILE_LINKS.map((link) => (

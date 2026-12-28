@@ -1,11 +1,4 @@
-import {
-  index,
-  pgSchema,
-  text,
-  timestamp,
-  uniqueIndex,
-  uuid,
-} from "drizzle-orm/pg-core";
+import { index, pgSchema, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 import { user } from "../identity/schema.js";
 
 export const appSchema = pgSchema("app");

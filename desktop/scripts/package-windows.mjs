@@ -40,9 +40,13 @@ const installers = readdirSync(bundleDir)
 if (installers.length === 0) throw new Error(`No NSIS installer found in ${bundleDir}`);
 
 rmSync(outputDir, { recursive: true, force: true });
-execFileSync("powershell.exe", ["-NoProfile", "-Command", `New-Item -ItemType Directory -Path '${outputDir}' -Force | Out-Null`], {
-  stdio: "inherit",
-});
+execFileSync(
+  "powershell.exe",
+  ["-NoProfile", "-Command", `New-Item -ItemType Directory -Path '${outputDir}' -Force | Out-Null`],
+  {
+    stdio: "inherit",
+  },
+);
 
 const installerPath = join(outputDir, `PDCA-${version}-setup.exe`);
 copyFileSync(installers[0], installerPath);
@@ -53,7 +57,8 @@ const stagingDir = mkdtempSync(join(tmpdir(), "pdca-portable-"));
 try {
   copyFileSync(join(releaseDir, "PDCA.exe"), join(stagingDir, "PDCA.exe"));
   for (const name of readdirSync(releaseDir)) {
-    if (name.toLowerCase().endsWith(".dll")) copyFileSync(join(releaseDir, name), join(stagingDir, name));
+    if (name.toLowerCase().endsWith(".dll"))
+      copyFileSync(join(releaseDir, name), join(stagingDir, name));
   }
   cpSync(runtimeDir, join(stagingDir, "runtime"), { recursive: true });
 
@@ -77,5 +82,7 @@ try {
 
 for (const file of [installerPath, join(outputDir, `PDCA-${version}-portable.zip`)]) {
   const hash = createHash("sha256").update(readFileSync(file)).digest("hex");
-  console.log(`[desktop] ${file}  ${(statSync(file).size / 1024 / 1024).toFixed(1)} MiB  sha256=${hash}`);
+  console.log(
+    `[desktop] ${file}  ${(statSync(file).size / 1024 / 1024).toFixed(1)} MiB  sha256=${hash}`,
+  );
 }

@@ -1,6 +1,7 @@
 import pino from "pino";
 
-const level = process.env.LOG_LEVEL?.trim() || (process.env.NODE_ENV === "test" ? "silent" : "info");
+const level =
+  process.env.LOG_LEVEL?.trim() || (process.env.NODE_ENV === "test" ? "silent" : "info");
 
 export const logger = pino({
   level,

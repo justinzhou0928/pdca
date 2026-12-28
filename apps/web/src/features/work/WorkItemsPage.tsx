@@ -77,15 +77,28 @@ export function WorkItemsPage() {
         .filter((item) => filter === "all" || item.status === filter)
         .filter((item) => !q || item.title.toLowerCase().includes(q))
         .sort((a, b) => {
-          const order: Record<WorkItemStatus, number> = { doing: 0, todo: 1, done: 2, cancelled: 3 };
-          return order[a.status] - order[b.status] || (a.dueAt ?? Number.MAX_SAFE_INTEGER) - (b.dueAt ?? Number.MAX_SAFE_INTEGER);
+          const order: Record<WorkItemStatus, number> = {
+            doing: 0,
+            todo: 1,
+            done: 2,
+            cancelled: 3,
+          };
+          return (
+            order[a.status] - order[b.status] ||
+            (a.dueAt ?? Number.MAX_SAFE_INTEGER) - (b.dueAt ?? Number.MAX_SAFE_INTEGER)
+          );
         }),
     [items, filter, q],
   );
 
   if (itemsQuery.isPending) return <Loading />;
   if (itemsQuery.isError) {
-    return <ErrorPanel message={`任务加载失败：${itemsQuery.error.message}`} onRetry={() => void itemsQuery.refetch()} />;
+    return (
+      <ErrorPanel
+        message={`任务加载失败：${itemsQuery.error.message}`}
+        onRetry={() => void itemsQuery.refetch()}
+      />
+    );
   }
 
   return (
@@ -127,11 +140,19 @@ export function WorkItemsPage() {
 
       <section className="card table-card">
         {visible.length === 0 ? (
-          <div className="empty-panel"><strong>没有符合条件的任务</strong>换一个筛选条件，或者到目标详情里添加任务。</div>
+          <div className="empty-panel">
+            <strong>没有符合条件的任务</strong>换一个筛选条件，或者到目标详情里添加任务。
+          </div>
         ) : (
           <table className="data-table">
             <thead>
-              <tr><th>任务</th><th>所属目标</th><th>负责人</th><th>截止</th><th>状态</th></tr>
+              <tr>
+                <th>任务</th>
+                <th>所属目标</th>
+                <th>负责人</th>
+                <th>截止</th>
+                <th>状态</th>
+              </tr>
             </thead>
             <tbody>
               {visible.map((item) => {
@@ -162,8 +183,19 @@ export function WorkItemsPage() {
                         {item.status === "cancelled" ? "已取消" : WORK_STATUS[item.status].label}
                       </span>
                     </td>
-                    <td>{objective ? <Link to={`/objectives/${objective.id}`}>{objective.title}</Link> : <span className="faint">独立任务</span>}</td>
-                    <td><span className="cell-owner"><Avatar actor={item.owner} size="sm" />{item.owner?.name ?? "未分配"}</span></td>
+                    <td>
+                      {objective ? (
+                        <Link to={`/objectives/${objective.id}`}>{objective.title}</Link>
+                      ) : (
+                        <span className="faint">独立任务</span>
+                      )}
+                    </td>
+                    <td>
+                      <span className="cell-owner">
+                        <Avatar actor={item.owner} size="sm" />
+                        {item.owner?.name ?? "未分配"}
+                      </span>
+                    </td>
                     <td>{formatDate(item.dueAt)}</td>
                     <td>
                       {canUpdate ? (
@@ -187,7 +219,11 @@ export function WorkItemsPage() {
         <WorkItemDialog objectiveId={null} onClose={() => setCreating(false)} />
       )}
       {editing && canUpdate && (
-        <WorkItemDialog objectiveId={editing.objectiveId} existing={editing} onClose={() => setEditing(null)} />
+        <WorkItemDialog
+          objectiveId={editing.objectiveId}
+          existing={editing}
+          onClose={() => setEditing(null)}
+        />
       )}
     </div>
   );

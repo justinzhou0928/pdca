@@ -53,7 +53,9 @@ describe("objectives, comments, dashboards and platform admin", () => {
     expect(updated.status).toBe(200);
     const listed = await app.request("http://127.0.0.1:3000/api/objectives?q=初始&status=active");
     expect(listed.status).toBe(200);
-    expect(((await listed.json()) as Array<{ id: number }>).some((item) => item.id === objectiveId)).toBe(true);
+    expect(
+      ((await listed.json()) as Array<{ id: number }>).some((item) => item.id === objectiveId),
+    ).toBe(true);
 
     const now = Date.now();
     const taskResponse = await app.request(
@@ -98,9 +100,7 @@ describe("objectives, comments, dashboards and platform admin", () => {
       }),
     );
     expect(worklog.status).toBe(201);
-    expect(
-      (await app.request(`http://127.0.0.1:3000/api/work-items/${taskId}`)).status,
-    ).toBe(200);
+    expect((await app.request(`http://127.0.0.1:3000/api/work-items/${taskId}`)).status).toBe(200);
 
     const followUp = await app.request(
       jsonRequest(`/api/objectives/${objectiveId}/check-ins`, "POST", {
@@ -136,9 +136,9 @@ describe("objectives, comments, dashboards and platform admin", () => {
     expect(weeklyPayload.week).toMatch(/^\d{4}-W\d{2}$/);
     expect(weeklyPayload.completedCheckIns.length).toBe(1);
     expect(weeklyPayload.followUps.length).toBe(1);
-    expect(
-      (await app.request("http://127.0.0.1:3000/api/dashboard/weekly?week=bad")).status,
-    ).toBe(400);
+    expect((await app.request("http://127.0.0.1:3000/api/dashboard/weekly?week=bad")).status).toBe(
+      400,
+    );
   });
 
   it("allows platform admins to inspect, archive and restore projects while rejecting normal users", async () => {
@@ -157,7 +157,9 @@ describe("objectives, comments, dashboards and platform admin", () => {
       }),
     );
     expect(archive.status).toBe(200);
-    const afterArchive = (await (await ownerApp.request("http://127.0.0.1:3000/api/projects")).json()) as unknown[];
+    const afterArchive = (await (
+      await ownerApp.request("http://127.0.0.1:3000/api/projects")
+    ).json()) as unknown[];
     expect(afterArchive).toHaveLength(0);
     const restore = await adminApp.request(
       new Request(`http://127.0.0.1:3000/api/admin/projects/${projectId}/restore`, {
@@ -178,7 +180,11 @@ describe("objectives, comments, dashboards and platform admin", () => {
     const { app: ownerApp, projectId } = await setup();
     const target = await seedTestUser(db.pool, `transfer-target-${randomUUID()}@example.test`);
     const intruder = await seedTestUser(db.pool, `transfer-intruder-${randomUUID()}@example.test`);
-    const admin = await seedTestUser(db.pool, `transfer-admin-${randomUUID()}@example.test`, "admin");
+    const admin = await seedTestUser(
+      db.pool,
+      `transfer-admin-${randomUUID()}@example.test`,
+      "admin",
+    );
     const adminApp = await testApp(db.pool, admin);
     const targetApp = await testApp(db.pool, target);
     const intruderApp = await testApp(db.pool, intruder);

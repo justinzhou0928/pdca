@@ -12,6 +12,7 @@ import { repoRoot } from "./env.js";
 
 const { Pool } = pg;
 
+// biome-ignore lint/suspicious/noExplicitAny: Drizzle's database generic differs between PGlite and node-postgres.
 export type PgDb = PgDatabase<any, typeof schema>;
 type NativeClient = PoolClient;
 
@@ -67,9 +68,7 @@ function pgliteQuery(pglite: PGlite) {
     }
     // exec() accepts multi-statement SQL (migrations) and returns every statement's result.
     const results = await pglite.exec(text);
-    const last = results[results.length - 1] as
-      | { rows?: T[]; affectedRows?: number }
-      | undefined;
+    const last = results[results.length - 1] as { rows?: T[]; affectedRows?: number } | undefined;
     return { rows: last?.rows ?? [], rowCount: last?.affectedRows ?? null };
   };
 }

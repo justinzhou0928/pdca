@@ -35,7 +35,8 @@ export function Shell() {
     function onKeyDown(event: KeyboardEvent): void {
       if (event.key !== "/" || event.metaKey || event.ctrlKey || event.altKey) return;
       const target = event.target as HTMLElement | null;
-      if (target?.closest("input, textarea, select, [contenteditable='true'], [role='dialog']")) return;
+      if (target?.closest("input, textarea, select, [contenteditable='true'], [role='dialog']"))
+        return;
       // 弹层打开时焦点必须留在弹层内，全局搜索快捷键不能把焦点抢到背景。
       if (document.querySelector('[role="dialog"][aria-modal="true"]')) return;
       event.preventDefault();
@@ -122,7 +123,8 @@ export function Shell() {
           <div className="topbar-left">
             <MobileMenuButton onOpen={() => setMobileNavOpen(true)} />
             <div className="breadcrumbs">
-              <span>工作台</span><span className="sep">/</span>
+              <span>工作台</span>
+              <span className="sep">/</span>
               <span className="current">{breadcrumbCurrent}</span>
             </div>
           </div>

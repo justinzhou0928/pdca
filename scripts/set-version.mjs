@@ -57,16 +57,24 @@ const cargoVersion = /(\[package\][\s\S]*?^version\s*=\s*")([^"]+)(")/m.exec(car
 if (!cargoVersion) throw new Error("could not find the Cargo package version");
 track("desktop/src-tauri/Cargo.toml", cargoVersion[2]);
 if (!checkOnly) {
-  writeFileSync(cargoTomlPath, cargoToml.replace(cargoVersion[0], `${cargoVersion[1]}${version}${cargoVersion[3]}`));
+  writeFileSync(
+    cargoTomlPath,
+    cargoToml.replace(cargoVersion[0], `${cargoVersion[1]}${version}${cargoVersion[3]}`),
+  );
 }
 
 const cargoLockPath = join(root, "desktop/src-tauri/Cargo.lock");
 const cargoLock = readFileSync(cargoLockPath, "utf8");
-const lockBlock = /(\[\[package\]\]\r?\nname = "pdca-desktop"\r?\nversion = ")[^"]+(")/.exec(cargoLock);
+const lockBlock = /(\[\[package\]\]\r?\nname = "pdca-desktop"\r?\nversion = ")[^"]+(")/.exec(
+  cargoLock,
+);
 if (!lockBlock) throw new Error("could not find pdca-desktop in Cargo.lock");
 track("desktop/src-tauri/Cargo.lock", /version = "([^"]+)"/.exec(lockBlock[0])?.[1]);
 if (!checkOnly) {
-  writeFileSync(cargoLockPath, cargoLock.replace(lockBlock[0], `${lockBlock[1]}${version}${lockBlock[2]}`));
+  writeFileSync(
+    cargoLockPath,
+    cargoLock.replace(lockBlock[0], `${lockBlock[1]}${version}${lockBlock[2]}`),
+  );
 }
 
 const mismatches = observed.filter((item) => item.actual !== version);

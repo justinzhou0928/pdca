@@ -5,11 +5,7 @@ export interface SetupCompletionInput {
   admin: SetupAdminInput;
 }
 
-async function setupRequest<T>(
-  path: string,
-  token: string,
-  init: RequestInit = {},
-): Promise<T> {
+async function setupRequest<T>(path: string, token: string, init: RequestInit = {}): Promise<T> {
   const headers = new Headers(init.headers);
   headers.set("Accept", "application/json");
   headers.set("X-Setup-Token", token);

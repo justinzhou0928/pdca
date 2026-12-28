@@ -56,10 +56,7 @@ export function resolveClientIp(c: Context, trustedProxyCidrs: string[]): string
   return forwarded[0]!;
 }
 
-export function normalizeClientIpHeaders(
-  c: Context,
-  trustedProxyCidrs: string[],
-): Headers {
+export function normalizeClientIpHeaders(c: Context, trustedProxyCidrs: string[]): Headers {
   const headers = new Headers(c.req.raw.headers);
   headers.delete("x-real-ip");
   const clientIp = resolveClientIp(c, trustedProxyCidrs);

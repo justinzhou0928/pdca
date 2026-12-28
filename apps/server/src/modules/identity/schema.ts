@@ -1,10 +1,4 @@
-import {
-  boolean,
-  index,
-  pgSchema,
-  text,
-  timestamp,
-} from "drizzle-orm/pg-core";
+import { boolean, index, pgSchema, text, timestamp } from "drizzle-orm/pg-core";
 
 /** Better Auth identity tables. Sessions and credentials never live in the business RLS scope. */
 export const authSchema = pgSchema("auth");

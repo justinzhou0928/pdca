@@ -1,9 +1,6 @@
 import { useState, type FormEvent } from "react";
 import { useQuery } from "@tanstack/react-query";
-import type {
-  AdminProject,
-  OwnershipTransferInvitation,
-} from "@pdca/shared";
+import type { AdminProject, OwnershipTransferInvitation } from "@pdca/shared";
 import { ApiError, adminApi } from "../../api/client";
 import { formatDateTime } from "../../lib/format";
 import { useToast } from "../../lib/toast";
@@ -164,8 +161,8 @@ export function AdminTransferDialog({
             </label>
           )}
           <p className="form-hint">
-            目标账号必须已经至少登录过一次。生成链接不会立即转让所有权，对方需登录目标账号并在
-            24 小时内确认；原所有者会保留为可编辑成员。
+            目标账号必须已经至少登录过一次。生成链接不会立即转让所有权，对方需登录目标账号并在 24
+            小时内确认；原所有者会保留为可编辑成员。
           </p>
         </form>
       )}

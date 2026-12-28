@@ -2,9 +2,7 @@ import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "
 import path from "node:path";
 import { repoRoot } from "./env.js";
 
-export type DatabaseSelection =
-  | { type: "pglite" }
-  | { type: "postgresql"; url: string };
+export type DatabaseSelection = { type: "pglite" } | { type: "postgresql"; url: string };
 
 export type DatabaseResolution =
   | { kind: "configured"; engine: "pglite"; source: "config" | "existing-data" | "default" }
@@ -33,7 +31,10 @@ export function databaseConfigPath(env: NodeJS.ProcessEnv = process.env): string
 export function isPostgresUrl(value: string): boolean {
   try {
     const parsed = new URL(value);
-    return (parsed.protocol === "postgres:" || parsed.protocol === "postgresql:") && Boolean(parsed.hostname || parsed.searchParams.get("host"));
+    return (
+      (parsed.protocol === "postgres:" || parsed.protocol === "postgresql:") &&
+      Boolean(parsed.hostname || parsed.searchParams.get("host"))
+    );
   } catch {
     return false;
   }
@@ -84,7 +85,10 @@ export function resolveDatabase(options: ResolveDatabaseOptions = {}): DatabaseR
     try {
       configText = existsSync(configPath) ? readFileSync(configPath, "utf8") : null;
     } catch (error) {
-      return { kind: "error", message: `无法读取数据库配置文件 ${configPath}：${(error as Error).message}` };
+      return {
+        kind: "error",
+        message: `无法读取数据库配置文件 ${configPath}：${(error as Error).message}`,
+      };
     }
   }
   if (configText !== null) {
@@ -95,12 +99,14 @@ export function resolveDatabase(options: ResolveDatabaseOptions = {}): DatabaseR
       : { kind: "configured", engine: "postgresql", source: "config", url: parsed.url };
   }
 
-  const dataExists = options.pgliteDataExists ?? existsSync(path.join(dataDirFromEnv(env), "PG_VERSION"));
+  const dataExists =
+    options.pgliteDataExists ?? existsSync(path.join(dataDirFromEnv(env), "PG_VERSION"));
   if (dataExists) return { kind: "configured", engine: "pglite", source: "existing-data" };
 
   const autoSetup =
     platform === "linux" && env.NODE_ENV === "production" && env.PDCA_DESKTOP !== "1";
-  if (setupSetting === "on" || (setupSetting === "auto" && autoSetup)) return { kind: "setup-required" };
+  if (setupSetting === "on" || (setupSetting === "auto" && autoSetup))
+    return { kind: "setup-required" };
   return { kind: "configured", engine: "pglite", source: "default" };
 }
 
@@ -111,12 +117,17 @@ export function applyDatabaseSelection(selection: DatabaseSelection): void {
 }
 
 /** Persist the installer choice atomically with owner-only permissions where supported. */
-export function writeDatabaseSelection(selection: DatabaseSelection, configPath = databaseConfigPath()): void {
+export function writeDatabaseSelection(
+  selection: DatabaseSelection,
+  configPath = databaseConfigPath(),
+): void {
   if (selection.type === "postgresql" && !isPostgresUrl(selection.url.trim())) {
     throw new Error("PostgreSQL 连接串格式无效");
   }
   const database: Record<string, string> =
-    selection.type === "pglite" ? { type: "pglite" } : { type: "postgresql", url: selection.url.trim() };
+    selection.type === "pglite"
+      ? { type: "pglite" }
+      : { type: "postgresql", url: selection.url.trim() };
   mkdirSync(path.dirname(configPath), { recursive: true });
   const tempPath = `${configPath}.${process.pid}.tmp`;
   writeFileSync(tempPath, `${JSON.stringify({ version: 1, database }, null, 2)}\n`, {

@@ -6,12 +6,12 @@ import type { PgPool } from "./infra/db.js";
 import type { AppEnv } from "./infra/http.js";
 import type { DatabaseResolution } from "./infra/database-config.js";
 import { loadLocalEnv } from "./infra/env.js";
-import { readServerConfig, resolveSetupToken } from "./infra/config.js";
+import { readServerConfig, resolveSetupToken, type ServerConfig } from "./infra/config.js";
 import type { SetupCompletion, SetupStage } from "./infra/setup-app.js";
 
 // Load local env and the validated business timezone before modules that compute business days.
 loadLocalEnv();
-let config;
+let config: ServerConfig;
 try {
   config = readServerConfig();
 } catch (error) {
@@ -22,9 +22,8 @@ process.env.TZ = config.timezone;
 
 const { closePool, dataDirectory, getPool } = await import("./infra/db.js");
 const { runMigrations } = await import("./db/pg/migrate.js");
-const { applyDatabaseSelection, databaseConfigPath, resolveDatabase, writeDatabaseSelection } = await import(
-  "./infra/database-config.js"
-);
+const { applyDatabaseSelection, databaseConfigPath, resolveDatabase, writeDatabaseSelection } =
+  await import("./infra/database-config.js");
 const { resolveWebDir } = await import("./infra/web-static.js");
 
 const webDir = resolveWebDir();
@@ -45,7 +44,9 @@ function logDatabase(resolution: ConfiguredResolution): void {
     const suffix = resolution.source === "config" ? "（配置文件）" : "";
     console.log(`[pdca] 使用内置数据库（PGlite）${suffix}：${dataDirectory()}`);
   } else {
-    console.log(`[pdca] 使用外部 PostgreSQL（${resolution.source === "env" ? "DATABASE_URL" : "配置文件"}）`);
+    console.log(
+      `[pdca] 使用外部 PostgreSQL（${resolution.source === "env" ? "DATABASE_URL" : "配置文件"}）`,
+    );
   }
 }
 
@@ -57,11 +58,10 @@ function writeDesktopHandshake(port: number): void {
   if (!challenge) return;
   mkdirSync(path.dirname(file), { recursive: true });
   const temporary = `${file}.${process.pid}.tmp`;
-  writeFileSync(
-    temporary,
-    `${JSON.stringify({ port, pid: process.pid, challenge })}\n`,
-    { encoding: "utf8", mode: 0o600 },
-  );
+  writeFileSync(temporary, `${JSON.stringify({ port, pid: process.pid, challenge })}\n`, {
+    encoding: "utf8",
+    mode: 0o600,
+  });
   renameSync(temporary, file);
 }
 
@@ -86,9 +86,7 @@ async function mountMainApp(pool: PgPool): Promise<void> {
   handler = buildFetchHandler(createApp({ pool, webDir }), pool);
   setupStage = null;
   stopRecurrenceScheduler?.();
-  const { startRecurringScheduler } = await import(
-    "./modules/calendar/recurrence-scheduler.js"
-  );
+  const { startRecurringScheduler } = await import("./modules/calendar/recurrence-scheduler.js");
   stopRecurrenceScheduler = startRecurringScheduler(pool);
   if (webDir) {
     console.log(`[pdca] Web 静态文件：${webDir}`);
@@ -99,7 +97,9 @@ async function mountMainApp(pool: PgPool): Promise<void> {
 
 async function hasPlatformAdmin(pool: PgPool): Promise<boolean> {
   const result = await pool.exclusive(() =>
-    pool.query<{ one: number }>('select 1 as one from auth."user" where role = $1 limit 1', ["admin"]),
+    pool.query<{ one: number }>('select 1 as one from auth."user" where role = $1 limit 1', [
+      "admin",
+    ]),
   );
   return Boolean(result.rows[0]);
 }
@@ -197,23 +197,29 @@ if (resolution.kind === "configured") {
   await mountSetupApp("database", completeFirstStage);
 }
 
-const server = serve({ fetch: (request, env) => handler(request, env), hostname: config.host, port: config.port }, (info) => {
-  writeDesktopHandshake(info.port);
-  console.log(`[pdca] 服务已启动：http://${config.host}:${info.port}/api/health`);
-  if (setupStage) {
-    const displayHost = config.host === "0.0.0.0" || config.host === "::" ? "服务器地址" : config.host;
-    console.log(`[pdca] 首次运行安装向导已启用（${setupStage === "database" ? "数据库与管理员" : "管理员"}阶段）：`);
-    console.log(`[pdca] 请在浏览器打开 http://${displayHost}:${info.port}/`);
-    if (setupTokenGenerated) {
-      console.log(`[pdca] 本次安装令牌：${setupToken}`);
+const server = serve(
+  { fetch: (request, env) => handler(request, env), hostname: config.host, port: config.port },
+  (info) => {
+    writeDesktopHandshake(info.port);
+    console.log(`[pdca] 服务已启动：http://${config.host}:${info.port}/api/health`);
+    if (setupStage) {
+      const displayHost =
+        config.host === "0.0.0.0" || config.host === "::" ? "服务器地址" : config.host;
+      console.log(
+        `[pdca] 首次运行安装向导已启用（${setupStage === "database" ? "数据库与管理员" : "管理员"}阶段）：`,
+      );
+      console.log(`[pdca] 请在浏览器打开 http://${displayHost}:${info.port}/`);
+      if (setupTokenGenerated) {
+        console.log(`[pdca] 本次安装令牌：${setupToken}`);
+      } else {
+        console.log("[pdca] 安装令牌来自 PDCA_SETUP_TOKEN。");
+      }
+      console.log(`[pdca] 数据库配置将保存到：${databaseConfigPath()}`);
     } else {
-      console.log("[pdca] 安装令牌来自 PDCA_SETUP_TOKEN。");
+      console.log(`[pdca] 登录方式：邮箱密码${config.github ? " + GitHub OAuth" : ""}`);
     }
-    console.log(`[pdca] 数据库配置将保存到：${databaseConfigPath()}`);
-  } else {
-    console.log(`[pdca] 登录方式：邮箱密码${config.github ? " + GitHub OAuth" : ""}`);
-  }
-});
+  },
+);
 
 let shuttingDown = false;
 async function shutdown(signal: string): Promise<void> {

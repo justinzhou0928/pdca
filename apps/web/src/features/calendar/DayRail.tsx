@@ -1,7 +1,17 @@
 import { useEffect, useState } from "react";
 import dayjs from "dayjs";
-import type { CalendarEvent, ObjectiveSummary, ObjectiveStatus, WorkItemStatus } from "@pdca/shared";
-import { formatDateTime, OBJECTIVE_STATUS, reminderOffsetLabel, WORK_STATUS } from "../../lib/format";
+import type {
+  CalendarEvent,
+  ObjectiveSummary,
+  ObjectiveStatus,
+  WorkItemStatus,
+} from "@pdca/shared";
+import {
+  formatDateTime,
+  OBJECTIVE_STATUS,
+  reminderOffsetLabel,
+  WORK_STATUS,
+} from "../../lib/format";
 import { Icon } from "../../lib/ui";
 
 type RailTab = "all" | "due" | "overdue";
@@ -47,6 +57,7 @@ export function DayRail({
   onReadAll,
 }: DayRailProps) {
   const [tab, setTab] = useState<RailTab>("all");
+  // biome-ignore lint/correctness/useExhaustiveDependencies: reset the rail tab whenever the selected day changes
   useEffect(() => setTab("all"), [selectedDate]);
 
   const overdueKeys = new Set(overdue.map((event) => event.key));
@@ -80,13 +91,17 @@ export function DayRail({
         <div>
           <div className="eyebrow">DATE · 当天安排</div>
           <h2>
-            {date.format("M月D日")} <span>{date.format("dddd")}{isToday ? " · 今天" : ""}</span>
+            {date.format("M月D日")}{" "}
+            <span>
+              {date.format("dddd")}
+              {isToday ? " · 今天" : ""}
+            </span>
           </h2>
           <p>
             {dayEvents.length} 项安排 · {dayDueCount} 条提醒 · {overdue.length} 项逾期
           </p>
         </div>
-        <span className="cal-rail__badge" aria-label={`待处理提醒 ${dueCount} 条`}>
+        <span className="cal-rail__badge" role="img" aria-label={`待处理提醒 ${dueCount} 条`}>
           <Icon name="bell" />
           {dueCount}
         </span>
@@ -119,9 +134,10 @@ export function DayRail({
               .filter((reminder) => dueReminderIds.has(reminder.id))
               .map((reminder) => reminder.id);
             const pending = event.reminders.filter((reminder) => reminder.status === "pending");
-            const objective = event.kind === "checkin"
-              ? objectives.find((item) => item.id === event.id)
-              : undefined;
+            const objective =
+              event.kind === "checkin"
+                ? objectives.find((item) => item.id === event.id)
+                : undefined;
             const activeObjective =
               objective && ["on_track", "caution", "off_track"].includes(objective.status)
                 ? objective
@@ -140,7 +156,7 @@ export function DayRail({
                 ? event.progress != null
                   ? `进度 ${event.progress}%`
                   : null
-                : event.objectiveTitle ?? "独立任务",
+                : (event.objectiveTitle ?? "独立任务"),
             ].filter(Boolean);
             return (
               <div key={event.key} className={`cal-item cal-item--${event.kind}`}>
@@ -177,7 +193,8 @@ export function DayRail({
                     <div className="cal-item__meta">
                       <span className="cal-item__reminder is-due">
                         <Icon name="bell" />
-                        提醒：{event.reminders
+                        提醒：
+                        {event.reminders
                           .filter((reminder) => dueReminderIds.has(reminder.id))
                           .map((reminder) => reminderOffsetLabel(reminder.offsetMinutes))
                           .join("、")}
@@ -187,7 +204,10 @@ export function DayRail({
                     <div className="cal-item__meta">
                       <span className="cal-item__reminder">
                         <Icon name="bell" />
-                        提醒：{pending.map((reminder) => reminderOffsetLabel(reminder.offsetMinutes)).join("、")}
+                        提醒：
+                        {pending
+                          .map((reminder) => reminderOffsetLabel(reminder.offsetMinutes))
+                          .join("、")}
                       </span>
                     </div>
                   ) : event.kind === "overdue" ? (

@@ -75,36 +75,63 @@ describe("resolveDatabase", () => {
 
   it("requires setup on a fresh Linux production startup", () => {
     expect(
-      resolveDatabase({ env: { NODE_ENV: "production" }, configText: null, pgliteDataExists: false, platform: "linux" }),
+      resolveDatabase({
+        env: { NODE_ENV: "production" },
+        configText: null,
+        pgliteDataExists: false,
+        platform: "linux",
+      }),
     ).toEqual({ kind: "setup-required" });
   });
 
   it("does not require setup in development, on Windows, for the desktop app, or when disabled", () => {
     const fresh = { configText: null, pgliteDataExists: false } as const;
-    expect(resolveDatabase({ ...fresh, env: {}, platform: "linux" })).toMatchObject({ engine: "pglite", source: "default" });
-    expect(resolveDatabase({ ...fresh, env: { NODE_ENV: "production" }, platform: "win32" })).toMatchObject({
+    expect(resolveDatabase({ ...fresh, env: {}, platform: "linux" })).toMatchObject({
       engine: "pglite",
       source: "default",
     });
     expect(
-      resolveDatabase({ ...fresh, env: { NODE_ENV: "production", PDCA_DESKTOP: "1" }, platform: "linux" }),
+      resolveDatabase({ ...fresh, env: { NODE_ENV: "production" }, platform: "win32" }),
+    ).toMatchObject({
+      engine: "pglite",
+      source: "default",
+    });
+    expect(
+      resolveDatabase({
+        ...fresh,
+        env: { NODE_ENV: "production", PDCA_DESKTOP: "1" },
+        platform: "linux",
+      }),
     ).toMatchObject({ engine: "pglite", source: "default" });
     expect(
-      resolveDatabase({ ...fresh, env: { NODE_ENV: "production", PDCA_SETUP: "off" }, platform: "linux" }),
+      resolveDatabase({
+        ...fresh,
+        env: { NODE_ENV: "production", PDCA_SETUP: "off" },
+        platform: "linux",
+      }),
     ).toMatchObject({ engine: "pglite", source: "default" });
-    expect(resolveDatabase({ ...fresh, env: { PDCA_SETUP: "on" }, platform: "win32" })).toEqual({ kind: "setup-required" });
+    expect(resolveDatabase({ ...fresh, env: { PDCA_SETUP: "on" }, platform: "win32" })).toEqual({
+      kind: "setup-required",
+    });
   });
 
   it("reports malformed config files, bad URLs and invalid mode values", () => {
-    expect(resolveDatabase({ env: {}, configText: "not json", platform: "linux" })).toMatchObject({ kind: "error" });
+    expect(resolveDatabase({ env: {}, configText: "not json", platform: "linux" })).toMatchObject({
+      kind: "error",
+    });
     expect(
       resolveDatabase({
         env: {},
-        configText: JSON.stringify({ version: 1, database: { type: "postgresql", url: "mysql://u:p@db/x" } }),
+        configText: JSON.stringify({
+          version: 1,
+          database: { type: "postgresql", url: "mysql://u:p@db/x" },
+        }),
         platform: "linux",
       }),
     ).toMatchObject({ kind: "error" });
-    expect(resolveDatabase({ env: { PDCA_SETUP: "sometimes" }, platform: "linux" })).toMatchObject({ kind: "error" });
+    expect(resolveDatabase({ env: { PDCA_SETUP: "sometimes" }, platform: "linux" })).toMatchObject({
+      kind: "error",
+    });
   });
 });
 
@@ -113,25 +140,37 @@ describe("database config file", () => {
     const dir = tempDir();
     const configPath = path.join(dir, "pdca.config.json");
     writeDatabaseSelection({ type: "pglite" }, configPath);
-    expect(resolveDatabase({ env: {}, configPath, pgliteDataExists: false, platform: "linux" })).toEqual({
+    expect(
+      resolveDatabase({ env: {}, configPath, pgliteDataExists: false, platform: "linux" }),
+    ).toEqual({
       kind: "configured",
       engine: "pglite",
       source: "config",
     });
 
-    writeDatabaseSelection({ type: "postgresql", url: "postgres://pdca:secret@db:5432/pdca" }, configPath);
-    expect(resolveDatabase({ env: {}, configPath, pgliteDataExists: false, platform: "linux" })).toEqual({
+    writeDatabaseSelection(
+      { type: "postgresql", url: "postgres://pdca:secret@db:5432/pdca" },
+      configPath,
+    );
+    expect(
+      resolveDatabase({ env: {}, configPath, pgliteDataExists: false, platform: "linux" }),
+    ).toEqual({
       kind: "configured",
       engine: "postgresql",
       source: "config",
       url: "postgres://pdca:secret@db:5432/pdca",
     });
-    expect(JSON.parse(readFileSync(configPath, "utf8"))).toMatchObject({ version: 1, database: { type: "postgresql" } });
+    expect(JSON.parse(readFileSync(configPath, "utf8"))).toMatchObject({
+      version: 1,
+      database: { type: "postgresql" },
+    });
   });
 
   it("derives the config path beside the PGlite data directory", () => {
     const dir = tempDir();
-    expect(databaseConfigPath({ PDCA_DATA_DIR: path.join(dir, "pglite") })).toBe(path.join(dir, "pdca.config.json"));
+    expect(databaseConfigPath({ PDCA_DATA_DIR: path.join(dir, "pglite") })).toBe(
+      path.join(dir, "pdca.config.json"),
+    );
   });
 
   it("applies the selection to DATABASE_URL and clears it for PGlite", () => {

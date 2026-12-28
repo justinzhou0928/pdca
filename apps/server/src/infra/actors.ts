@@ -18,5 +18,5 @@ export async function loadActors(
 }
 
 export function actorOf(actors: Map<string, Actor>, id: string | null | undefined): Actor | null {
-  return id ? actors.get(id) ?? null : null;
+  return id ? (actors.get(id) ?? null) : null;
 }

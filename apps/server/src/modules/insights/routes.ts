@@ -12,15 +12,10 @@ export function insightsRoutes(): Hono<AppEnv> {
     c.json(await runIn(c, (db, ctx) => getTodayDashboard(db, ctx.projectId))),
   );
 
-  router.get(
-    "/weekly",
-    zValidator("query", weeklyQuerySchema, zodHook),
-    async (c) =>
-      c.json(
-        await runIn(c, (db, ctx) =>
-          getWeeklyDashboard(db, ctx.projectId, c.req.valid("query").week),
-        ),
-      ),
+  router.get("/weekly", zValidator("query", weeklyQuerySchema, zodHook), async (c) =>
+    c.json(
+      await runIn(c, (db, ctx) => getWeeklyDashboard(db, ctx.projectId, c.req.valid("query").week)),
+    ),
   );
 
   return router;

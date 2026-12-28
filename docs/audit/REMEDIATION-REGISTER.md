@@ -27,7 +27,7 @@
 | SEC-06 | x | Hono CSRF/Origin 校验统一挂载；跨来源写请求被拒绝；桌面与 SPA 正常（E2E、真实 WebView 验证）。 |
 | ARCH-01 | x | 828 个 `.npm/_cacache` 已 `git rm --cached`（本次提交保留删除），`.gitignore` 忽略 `.npm/`；`git ls-files .npm` 为空。 |
 | OPS-01 | x | 备份移到仓库外 `/var/backups/pdca/`，`umask 077`/600，文档加入 SHA-256 校验、加密与保留策略；仓库忽略 `backups/` 与 `*.sql`。 |
-| ENG-01 | ~ | `ci.yml` 覆盖 main/PR：类型、覆盖率、前端测试、真实 PostgreSQL、E2E、审计；`release.yml` 复用 test 作业。首次 GitHub 运行已执行，暴露并修复了外部 PostgreSQL 租赁测试断言错误（见验证记录）。 |
+| ENG-01 | ~ | `ci.yml` 覆盖 main/PR：类型、Biome lint/format、覆盖率、前端测试、真实 PostgreSQL、E2E、审计；`release.yml` 复用 test 作业。GitHub 已实际运行两轮，暴露并修复了租赁测试的数据库模式断言与未处理拒绝问题；最后修复 `ed49c73` 尚未推送复跑（用户要求次日统一推送），推送后确认绿色才关闭。 |
 | DATA-01 | x | 系列持久化 IANA 时区，`rrule-temporal` + `@js-temporal/polyfill` 计算；DST/非本地时区测试通过。 |
 | DATA-02 | x | `GET /api/calendar` 只读；后台调度器 5 分钟、30 天回补/90 天预生成、批量 100；`materialized_until` 防复活；集成测试通过。 |
 | DATA-03 | x | PGlite HTTP/后台/迁移共用 `pool.exclusive`；业务事务统一 Drizzle；服务代码裸 `BEGIN/COMMIT` 已移除，相关测试通过。 |
@@ -38,7 +38,7 @@
 | DATA-08 | x | 目标锁 + 组级 advisory lock 串行创建/重排；重排集成测试通过。 |
 | DATA-09 | x | 更新任务同时记录状态与字段变化；Activity 契约测试通过（FE-15 归并于此）。 |
 | DATA-10 | ~ | 已给检查历史(200)、活动/评论(各500)、到期提醒(500)、目标(500)、管理员用户/项目(各1000)与审计(100)加硬上限，避免整表载入。剩余：未提供分页游标/UI 翻页，超限行为的专门查询形状测试未补。 |
-| DATA-11 | ~ | `0002_integrity_remediation.sql` 修正活动 objective 外键、提醒唯一索引等；fresh DB 集成测试通过。剩余：未建立覆盖所有外键/CHECK 的 schema↔迁移自动契约测试。 |
+| DATA-11 | x | `0002_integrity_remediation.sql` 修正活动 objective 外键、提醒唯一索引等；新增 `migration-contract.integration.test.ts` 在 fresh DB 校验外键/唯一索引/游标列与所有权转移表，已通过。 |
 | DESK-01 | x | 移除 `/login` 判断，由受保护 POST bootstrap 与守卫脚本处理 401 恢复；真实 WebView 清 Cookie 后自动恢复通过。 |
 | DESK-02 | x | 启动失败显示中文覆盖提示（DOM 构建、无原始 JSON）；Rust 导航/握手单元测试与真实窗口验证。 |
 | DESK-03 | x | `PORT=0` + 握手文件 + 健康 challenge 的 HMAC-SHA256 proof；验证了错误 token 404、挑战不匹配拒绝；Rust 24 个测试通过。 |
@@ -62,7 +62,7 @@
 | FE-13 | x | AdminPage 仅当前 tab 启用查询；前端测试通过。 |
 | FE-14 | x | web Vitest + jsdom/Testing Library 14 个测试文件全部通过，并纳入 `npm run verify`；E2E 关键路径通过。 |
 | FE-15 | x | 归并入 DATA-09，不重复修复。 |
-| ENG-02 | ~ | 服务端全量覆盖率阈值（statements/branches/functions/lines）与 PGlite 集成测试通过；CI 增加真实 PostgreSQL 17.12 矩阵，首次远端运行待推送后确认。 |
+| ENG-02 | ~ | 服务端全量覆盖率阈值与 PGlite 集成测试通过；GitHub Actions 的真实 PostgreSQL 17.12 矩阵已实际运行（暴露并修复测试自身对两种数据库的错误假设）。`ed49c73` 推送后的最终绿跑待次日确认。 |
 | ENG-03 | ~ | Node 22.24.0、Rust 1.101.0、npm 11.20.0、精确依赖版本与锁文件已固定；镜像使用精确 tag。剩余：基础镜像未固定 registry digest。 |
 | ENG-04 | x | 单一版本源 0.3.0；`set-version` 同步 10 个来源，`validate:version` 通过并纳入 verify。 |
 | ENG-05 | ~ | Actions 全部固定 40 位 SHA（validate:config 通过）；发布含 SBOM、SHA-256、provenance、cosign。未实际执行：无签名证书不触发新 tag。 |
@@ -70,12 +70,12 @@
 | ENG-07 | ~ | CI 运行 build 后 E2E；发布工作流含容器启动/健康/安装/管理员/readyz smoke。剩余：Windows 安装包在全新机器上的静默安装/升级/卸载 smoke 未自动化。 |
 | ENG-08 | ~ | GHCR 推送 linux/amd64+linux/arm64 不可变 digest，并做 cosign 签名/SBOM；剩余：离线镜像 tar 与 Linux 原生归档不在交付物内。 |
 | ENG-09 | x | Pino 结构化日志、requestId、Prometheus 指标、`/api/livez`、`/api/readyz`、`/metrics` 保护；`observability.integration.test.ts` 通过。 |
-| ENG-10 | ~ | 已加 npm audit、Dependabot、Action SHA、配置校验与 CodeQL 作业（需要仓库启用 code scanning/GHAS 后设置 `ENABLE_CODEQL=true`）。剩余：未引入 ESLint/Prettier 或 Biome 的统一 lint/format 作业，也未加 actionlint；CodeQL 的启用属于仓库外部配置。 |
+| ENG-10 | ~ | 已加 Biome 2.6.12 lint/format 并纳入 `npm run verify` 与 CI，0 诊断；npm audit、Dependabot、Action SHA、配置校验、CodeQL 作业已加。剩余：仓库未启用 code scanning/GHAS，CodeQL 作业按 `ENABLE_CODEQL=true` 显式跳过；未加 actionlint。 |
 | ENG-11 | x | 新增 LICENSE（默认专有/保留权利）、SECURITY、CONTRIBUTING、CHANGELOG、CODEOWNERS、.editorconfig、PR 模板；纳入文档索引。 |
 | ENG-12 | x | Compose 只读根文件系统、tmpfs、cap_drop、no-new-privileges、资源与日志限制；发布工作流以加固参数运行容器 smoke（未在本机运行，本地无 Docker）。 |
 | ENG-13 | ~ | 环境变量模板/Compose/部署与数据库文档已同步更新，validate:config 校验工作流/Compose/动作/工具链；剩余：env 变量表尚无自动生成或一致性检查，多处表格仍需人工同步。 |
 | ENG-14 | x | `npm audit` 全部与生产依赖均为 0 漏洞；生产运行时禁止测试/构建/前端依赖，容器 smoke 检查 vitest 未进入镜像。 |
-| ENG-15 | ~ | 迁移集成测试覆盖 fresh PGlite、重复启动、检查幂等、周期生成、所有权转移等；剩余：PostgreSQL dump/restore 往返、PGlite 复制恢复与失败回滚没有自动化套件。 |
+| ENG-15 | ~ | 迁移集成测试覆盖 fresh PGlite、重复启动、检查幂等、周期生成、所有权转移；新增 PGlite 停服复制恢复往返回归（`backup-restore.integration.test.ts`）和迁移契约测试。剩余：PostgreSQL dump/restore 往返回归未自动化，失败回滚演练仅有事务级测试。 |
 | ENG-16 | x | 同 DESK-04：runtime lock、build stamp、Node 精确版本与哈希校验，旧 dist 检测失败。 |
 | ENG-17 | x | 同 ENG-09/DESK-06：结构化日志、指标与两类桌面日志轮转均已落地并测试。 |
 | ENG-18 | ~ | 同 ENG-08：提供多架构 GHCR 镜像；未提供离线镜像 tar 或 Linux 原生归档。 |
@@ -104,7 +104,7 @@
 - [x] **DATA-08 独立任务重排竞态与无唯一约束**（复审：成立）。处理：同组变更统一组级锁（目标锁/事务级 advisory lock）；重排和创建/移动在同一锁协议下；必要时增加组内 position 唯一约束及迁移去重。验收：外部 PostgreSQL 并发重排最终顺序是某一次请求的完整结果；无重复 position。
 - [x] **DATA-09 状态与其他字段同改时审计丢失**（复审：成立）。处理：Activity 记录 changedFields 或同时写状态与字段事件；旧值/新值完整。验收：同 PATCH 改状态和到期时间可同时追溯。
 - [~] **DATA-10 读取路径无上限/N+1/全量内存**（复审：成立，长期数据下）。处理：为 Activity、检查、提醒、管理员列表加分页/硬上限；最新检查用窗口/DISTINCT ON；相关计数改聚合；日历实例批量写入；前端按分页加载或默认上限。验收：大历史下响应受控；查询形状测试。
-- [~] **DATA-11 Drizzle schema 与 SQL 迁移漂移**（复审：成立）。处理：以迁移为物理事实源，统一外键/CHECK/索引声明或建立可执行契约；新增迁移修正活动 objective 外键定义差异并记录。验收：schema/迁移契约测试与 fresh DB 测试。
+- [x] **DATA-11 Drizzle schema 与 SQL 迁移漂移**（复审：成立）。处理：以迁移为物理事实源，统一外键/CHECK/索引声明或建立可执行契约；新增迁移修正活动 objective 外键定义差异并记录。验收：schema/迁移契约测试与 fresh DB 测试。
 - [x] **DESK-01 Cookie 过期自动登录恢复永不触发**（复审：成立，Tauri WebView 实测）。处理：去掉 `/login` 路径判断；由受保护桌面 bootstrap 流程处理初始登录和 401 恢复；失败显示可重试的原生/本地错误页。验收：真实 WebView 清 Cookie 后自动恢复，WebView 测试覆盖。
 - [x] **DESK-02 桌面 bootstrap 失败只显示原始 JSON**（复审：成立）。处理：窗口 bootstrap 校验失败时显示明确中文诊断、日志路径、重试和退出；健康检查之外校验 bootstrap 可用性。验收：模拟 502/无网络不泄漏原始 JSON 到界面。
 - [x] **DESK-03 端口 TOCTOU 与健康检查只认任意 200**（复审：成立）。处理：Node 监听端口 0，把实际端口通过受保护的启动握手交给 Tauri；健康响应加入启动 nonce/HMAC，Tauri 校验来源；不再先抢空闲端口。验收：抢占任意 127.0.0.1 响应不能欺骗启动；多实例并发安全。
@@ -160,11 +160,16 @@
 
 - 整改前基线（2026-12-28）：`npm run verify` 通过；29 个服务端单测、构建、护栏通过；E2E 与发布验证在后续记录。
 - 本表每关闭一项必须填入测试命令、测试名称或 CI 作业名；无证据不得勾选。
-- 2026-12-28 最终本地门禁：
-  - `npm run verify`：exit 0。服务端 20 个测试文件 / 68 条通过；覆盖率 Statements 78.38%、Branches 65.29%、Functions 76.29%、Lines 83.8%；前端 14 个测试文件 / 37 条通过；typecheck、`validate:version`（0.3.0，10 个来源）、build + 构建戳、`validate:config`（2 workflow、2 Compose、Action SHA/工具链）、`guard`（重复率 0.31%，文件 ≤400 行）全部通过。
+- 2026-12-28 最终本地门禁（Biome 格式化与新增测试后）：
+  - `npm run verify`：exit 0。服务端 22 个测试文件 / 70 条通过；覆盖率 Statements 78.51%、Branches 65.36%、Functions 76.52%、Lines 83.69%；前端 14 个测试文件 / 37 条通过；typecheck、`validate:version`（0.3.0，10 个来源）、Biome lint/format（168 个源码文件，0 诊断）、build + 构建戳、`validate:config`（2 workflow、2 Compose、Action SHA/工具链）、`guard`（重复率 0.39%，文件 ≤400 行）全部通过。
   - `npm run test:e2e`：6 条浏览器流程通过（安装/管理员创建、邀请、任务、检查关闭重开、日历周期与提醒、桌面隐藏退出）。
   - `npm audit` 与 `npm audit --omit=dev`：0 漏洞（已升级并修正依赖分类）。
-  - Rust 外壳单元测试：24 条通过（镜像环境 `docs/desktop` 的 `.tools/desktop-build` Cargo 缓存；握手/HMAC、导航、配置原子写/恢复、日志轮转含 server.log 原始行）。
+  - 新增 `migration-contract.integration.test.ts`（活动外键、唯一索引、游标列、所有权转移表）与 `backup-restore.integration.test.ts`（PGlite 停服复制 → 重启迁移 → 项目/成员一致；外部 PostgreSQL 模式跳过），均已通过。
+  - Rust 外壳单元测试：24 条通过（在 `.tools/desktop-build` 隔离镜像使用离线 Cargo 缓存；握手/HMAC、导航、配置原子写/恢复、日志轮转含 server.log 原始行）。
   - 桌面运行时：`desktop/runtime-lock.json` 由 `npm ci --omit=dev` 安装 63 个生产包；`runtime-manifest.json` 记录 Node 22.24.0（`exactMatch:true`）与 SHA-256；`desktop/scripts/smoke-runtime.mjs` 通过（PORT=0 握手、health proof、错误 token 404、POST bootstrap、两次会话、CSP、stdin 退出）。
-  - 真实 Tauri 0.3.0 安装包与 WebView 验证：见 [桌面文档](../DESKTOP.md) 第 8 节；GitHub Actions 结果见推送后的 CI 运行记录。
-- 尚未能在本机执行的环境项：GitHub Actions 真实 PostgreSQL 矩阵与 CodeQL、Docker 容器 smoke、Windows 干净机器安装/升级/卸载、带受信任证书的签名发布。这些项在登记表中保持 `[~]`，不作为已通过证据。
+  - 真实 Tauri 0.3.0 release（镜像构建）：WebView 连接真实窗口，自动登录 `local@pdca.local`，清 Cookie 后 reload 恢复 `/today`，`bootstrapTokenInUrl:false`，项目切换器可见。静默安装 0.3.0 到隔离目录成功；安装后的 `PDCA.exe`（不设置 `PDCA_DESKTOP_RUNTIME_DIR`，使用内置运行时 Node 22.24.0）再次通过同一 WebView 验证；本机静默卸载器未正常退出，已手动删除安装目录、快捷方式和卸载注册表项。干净机器安装/升级/卸载矩阵仍需补验（ENG-07 保持 `[~]`）。
+- GitHub Actions 实际运行记录（`main`，私有仓库，未启用 code scanning）：
+  - run [52305083289](https://github.com/justinzhou0928/pdca/actions/runs/52305083289)（`072f369`）：dependency audit success；CodeQL failure：`Code scanning is not enabled for this repository`；verify 在真实 PostgreSQL 17.12 上失败于 `db.integration.test.ts` 的断言，因为测试错误地假设外部 PostgreSQL 也被 `pool.exclusive` 串行化。
+  - run [52318828902](https://github.com/justinzhou0928/pdca/actions/runs/52318828902)（`1ca736d`）：CodeQL 已改为显式跳过；verify 的 20 个测试文件全部通过，但进程因预期回滚被 Vitest 记为未处理拒绝而 exit 1。
+  - 本地提交 `ed49c73` 在第二事务创建时立即挂载拒绝处理；本地 PGlite 单测通过。按用户要求“次日统一推送”，该提交及之后的本地改动尚未推送，因此远端 CI 尚未得到绿色运行；推送后必须确认 verify（含真实 PostgreSQL 与 E2E）通过。
+- 尚未能在本机执行的环境项：Docker 容器 smoke、CodeQL（需仓库启用代码扫描，私有仓库通常需要 GitHub Advanced Security）、Windows 干净机器安装/升级/卸载完整矩阵、带受信任证书的签名发布、PostgreSQL dump/restore 往返。这些项在登记表中保持 `[~]`，不作为已通过证据。

@@ -29,7 +29,7 @@ export function ReminderSection({
         <strong>提醒</strong>
         <span className="muted">可选 · 仅界面内</span>
       </div>
-      <div className="reminder-chips" role="group" aria-label="提醒提前量">
+      <fieldset className="reminder-chips" aria-label="提醒提前量">
         {options.map((offset) => {
           const active = offsets.includes(offset);
           return (
@@ -46,7 +46,7 @@ export function ReminderSection({
             </button>
           );
         })}
-      </div>
+      </fieldset>
       <div className="cal-note">
         <Icon name="bell" />
         {disabled

@@ -130,7 +130,11 @@ export async function grantInitialAdmin(userId: string): Promise<boolean> {
   return pool.transaction(async (tx) => {
     await tx.execute(sql`select pg_advisory_xact_lock(${BOOTSTRAP_ADMIN_LOCK})`);
     const existing = (
-      await tx.select({ id: userTable.id }).from(userTable).where(eq(userTable.role, "admin")).limit(1)
+      await tx
+        .select({ id: userTable.id })
+        .from(userTable)
+        .where(eq(userTable.role, "admin"))
+        .limit(1)
     )[0];
     if (existing) return false;
     await tx.update(userTable).set({ role: "admin" }).where(eq(userTable.id, userId));
@@ -148,7 +152,11 @@ export async function createInitialAdmin(input: {
   name?: string;
 }): Promise<void> {
   const existing = (
-    await pool.orm.select({ id: userTable.id }).from(userTable).where(eq(userTable.role, "admin")).limit(1)
+    await pool.orm
+      .select({ id: userTable.id })
+      .from(userTable)
+      .where(eq(userTable.role, "admin"))
+      .limit(1)
   )[0];
   if (existing) throw new Error("平台管理员已经存在");
   const response = await auth.handler(

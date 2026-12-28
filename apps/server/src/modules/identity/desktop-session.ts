@@ -86,9 +86,10 @@ async function localSession(bootstrap: DesktopBootstrap): Promise<Response> {
       { status: 502 },
     );
   }
-  const payload = (await authResponse.clone().json().catch(() => null)) as
-    | { user?: { id?: string } }
-    | null;
+  const payload = (await authResponse
+    .clone()
+    .json()
+    .catch(() => null)) as { user?: { id?: string } } | null;
   if (payload?.user?.id) {
     await grantInitialAdmin(payload.user.id);
   }

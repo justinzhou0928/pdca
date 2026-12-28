@@ -2,7 +2,7 @@
 
 本仓库有两级流水线：
 
-- [ci.yml](../.github/workflows/ci.yml)：所有 `main` 推送和 Pull Request 必须运行类型检查、服务端覆盖率、前端测试、真实 PostgreSQL 集成矩阵、构建、配置校验、护栏与浏览器 E2E；同时运行依赖漏洞审计与依赖评审，并在代码扫描可用时运行 CodeQL。
+- [ci.yml](../.github/workflows/ci.yml)：所有 `main` 推送和 Pull Request 必须运行类型检查、Biome lint/format、服务端覆盖率、前端测试、真实 PostgreSQL 集成矩阵、构建、配置校验、护栏与浏览器 E2E；同时运行依赖漏洞审计与依赖评审，并在代码扫描可用时运行 CodeQL。
 - [release.yml](../.github/workflows/release.yml)：只有推送 `v*` tag 才触发，负责签名、SBOM、来源证明、多架构镜像和 GitHub Release。
 
 ## 1. 触发一次发布

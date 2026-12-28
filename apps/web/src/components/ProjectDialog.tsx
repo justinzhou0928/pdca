@@ -45,7 +45,12 @@ export function CreateProjectDialog({ onClose }: { onClose: () => void }) {
           <button className="btn btn--ghost" type="button" onClick={onClose}>
             取消
           </button>
-          <button className="btn btn--primary" type="submit" form="create-project-form" disabled={busy}>
+          <button
+            className="btn btn--primary"
+            type="submit"
+            form="create-project-form"
+            disabled={busy}
+          >
             {busy ? "创建中…" : "创建私有项目"}
           </button>
         </>
@@ -70,11 +75,7 @@ export function CreateProjectDialog({ onClose }: { onClose: () => void }) {
   );
 }
 
-export function ProjectSettingsDialog({
-  onClose,
-}: {
-  onClose: () => void;
-}) {
+export function ProjectSettingsDialog({ onClose }: { onClose: () => void }) {
   const queryClient = useQueryClient();
   const toast = useToast();
   const { currentProject: project, can } = useProject();
@@ -98,7 +99,7 @@ export function ProjectSettingsDialog({
     if (!project) return;
     setName(project.name);
     setVisibility(project.visibility);
-  }, [project?.id, project?.name, project?.visibility]);
+  }, [project]);
 
   async function refreshAll(): Promise<void> {
     if (!projectId) return;
@@ -136,7 +137,9 @@ export function ProjectSettingsDialog({
       const member = await projectsApi.invite(projectId, email.trim(), inviteRole);
       setEmail("");
       if (member.inviteToken) {
-        setInviteLink(`${window.location.origin}/join?token=${encodeURIComponent(member.inviteToken)}`);
+        setInviteLink(
+          `${window.location.origin}/join?token=${encodeURIComponent(member.inviteToken)}`,
+        );
         toast.showToast("邀请链接已生成，请发给对方");
       } else {
         toast.showToast("成员权限已更新");
@@ -199,7 +202,9 @@ export function ProjectSettingsDialog({
         <div className="settings-section">
           <div className="settings-section__title">基本信息</div>
           <div className="form-field">
-            <label className="form-label" htmlFor="settings-project-name">项目名称</label>
+            <label className="form-label" htmlFor="settings-project-name">
+              项目名称
+            </label>
             <input
               id="settings-project-name"
               className="form-input"
@@ -210,7 +215,9 @@ export function ProjectSettingsDialog({
             />
           </div>
           <div className="form-field">
-            <label className="form-label" htmlFor="settings-project-visibility">可见性</label>
+            <label className="form-label" htmlFor="settings-project-visibility">
+              可见性
+            </label>
             <select
               id="settings-project-visibility"
               className="form-select"
@@ -244,7 +251,10 @@ export function ProjectSettingsDialog({
                 </span>
                 <div className="member-row__main">
                   <strong>{member.email}</strong>
-                  <small>{ROLE_LABELS[member.role]}{member.userId ? "" : " · 待接受邀请"}</small>
+                  <small>
+                    {ROLE_LABELS[member.role]}
+                    {member.userId ? "" : " · 待接受邀请"}
+                  </small>
                 </div>
                 {canManageMembers && member.role !== "owner" && (
                   <button
@@ -292,8 +302,17 @@ export function ProjectSettingsDialog({
           <div style={{ marginTop: 12 }}>
             <p className="form-hint">请把下面的链接发给对方；链接 7 天内有效，只能使用一次。</p>
             <div style={{ display: "flex", gap: 8 }}>
-              <input className="form-input" readOnly value={inviteLink} onFocus={(event) => event.target.select()} />
-              <button className="btn btn--small" type="button" onClick={() => void copyInviteLink()}>
+              <input
+                className="form-input"
+                readOnly
+                value={inviteLink}
+                onFocus={(event) => event.target.select()}
+              />
+              <button
+                className="btn btn--small"
+                type="button"
+                onClick={() => void copyInviteLink()}
+              >
                 复制
               </button>
             </div>

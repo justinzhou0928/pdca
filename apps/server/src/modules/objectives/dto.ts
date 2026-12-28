@@ -1,15 +1,9 @@
 import { and, desc, eq, inArray, sql } from "drizzle-orm";
-import type {
-  Actor,
-  CheckIn,
-  Objective,
-  ObjectiveMetric,
-  WorkCounts,
-} from "@pdca/shared";
+import type { Actor, CheckIn, Objective, ObjectiveMetric, WorkCounts } from "@pdca/shared";
 import type { PgDb } from "../../infra/db.js";
 import { actorOf, loadActors } from "../../infra/actors.js";
 import { workItems } from "../work/schema.js";
-import { checkIns, objectives } from "./schema.js";
+import { checkIns, type objectives } from "./schema.js";
 
 export type ObjectiveRow = typeof objectives.$inferSelect;
 export type CheckInRow = typeof checkIns.$inferSelect;
@@ -154,6 +148,9 @@ export async function listCheckInsFor(
     .where(and(eq(checkIns.projectId, projectId), eq(checkIns.objectiveId, objectiveId)))
     .orderBy(desc(checkIns.createdAt), desc(checkIns.id))
     .limit(200);
-  const actors = await loadActors(db, rows.map((row) => row.createdBy));
+  const actors = await loadActors(
+    db,
+    rows.map((row) => row.createdBy),
+  );
   return rows.map((row) => toCheckIn(row, actorOf(actors, row.createdBy)));
 }
