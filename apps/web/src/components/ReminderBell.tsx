@@ -11,7 +11,7 @@ export function ReminderBell() {
   const navigate = useNavigate();
   const remindersQuery = useQuery({
     queryKey: ["reminders", projectId],
-    queryFn: remindersApi.listDue,
+    queryFn: () => remindersApi.listDue(projectId!),
     enabled: Boolean(projectId),
     refetchInterval: 60_000,
   });

@@ -1,4 +1,4 @@
-import { and, eq } from "drizzle-orm";
+import { and, eq, inArray } from "drizzle-orm";
 import {
   DAY_MS,
   type CheckIn,
@@ -8,10 +8,13 @@ import {
 import type { PgDb, ProjectContext } from "../../infra/db.js";
 import { actorOf, loadActors } from "../../infra/actors.js";
 import { badRequest, invalidTransition, notFound } from "../../infra/errors.js";
+import { reminders, recurringTaskSeries } from "../calendar/schema.js";
 import { writeActivity } from "../timeline/write.js";
-import { createWorkItemForObjective } from "../work/service.js";
+import { createStandaloneWorkItem, createWorkItemForObjective } from "../work/service.js";
+import { workItems } from "../work/schema.js";
+import { toWorkItem } from "../work/dto.js";
 import { checkIns, objectives } from "./schema.js";
-import { listCheckInsFor, toCheckIn, workCountsFor } from "./dto.js";
+import { listCheckInsFor, toCheckIn, workCountsFor, type CheckInRow } from "./dto.js";
 import { getObjective } from "./service.js";
 
 export async function listCheckIns(
@@ -34,9 +37,105 @@ function followUpTitle(nextStep: string): string {
   return nextStep.replace(/\s+/g, " ").trim().slice(0, 200);
 }
 
+async function resultFor(
+  db: PgDb,
+  projectId: string,
+  objectiveId: number,
+  row: CheckInRow,
+): Promise<CheckInResult> {
+  const actors = await loadActors(db, [row.createdBy]);
+  const followUpRow = (
+    await db
+      .select()
+      .from(workItems)
+      .where(and(eq(workItems.projectId, projectId), eq(workItems.originCheckInId, row.id)))
+      .limit(1)
+  )[0];
+  const objective = await getObjective(db, projectId, objectiveId);
+  let followUp = null;
+  if (followUpRow) {
+    const followUpActors = await loadActors(db, [followUpRow.ownerId]);
+    followUp = toWorkItem(followUpRow, actorOf(followUpActors, followUpRow.ownerId));
+  }
+  return {
+    checkIn: toCheckIn(row, actorOf(actors, row.createdBy)),
+    objective,
+    followUp,
+  };
+}
+
+async function cancelOpenWorkForClosedObjective(
+  db: PgDb,
+  ctx: ProjectContext,
+  objectiveId: number,
+  now: Date,
+): Promise<void> {
+  const rows = await db
+    .select({ id: workItems.id, title: workItems.title, status: workItems.status })
+    .from(workItems)
+    .where(and(eq(workItems.projectId, ctx.projectId), eq(workItems.objectiveId, objectiveId)))
+    .for("update");
+  const open = rows.filter((row) => row.status === "todo" || row.status === "doing");
+  if (open.length > 0) {
+    const openIds = open.map((row) => row.id);
+    await db
+      .update(workItems)
+      .set({
+        status: "cancelled",
+        completedAt: null,
+        updatedAt: now,
+        updatedBy: ctx.userId,
+      })
+      .where(
+        and(
+          eq(workItems.projectId, ctx.projectId),
+          eq(workItems.objectiveId, objectiveId),
+          inArray(workItems.id, openIds),
+        ),
+      );
+    for (const task of open) {
+      await writeActivity(db, {
+        projectId: ctx.projectId,
+        objectiveId,
+        workItemId: task.id,
+        actorId: ctx.userId,
+        kind: "work_item.status_changed",
+        data: {
+          title: task.title,
+          from: task.status,
+          to: "cancelled",
+          reason: "objective_closed",
+        },
+        now,
+      });
+    }
+  }
+  const allIds = rows.map((row) => row.id);
+  if (allIds.length > 0) {
+    await db
+      .delete(reminders)
+      .where(
+        and(
+          eq(reminders.projectId, ctx.projectId),
+          inArray(reminders.workItemId, allIds),
+        ),
+      );
+  }
+  await db
+    .update(recurringTaskSeries)
+    .set({ active: false, updatedAt: now })
+    .where(
+      and(
+        eq(recurringTaskSeries.projectId, ctx.projectId),
+        eq(recurringTaskSeries.objectiveId, objectiveId),
+        eq(recurringTaskSeries.active, true),
+      ),
+    );
+}
+
 /**
- * Check + Act in one use case:
- * snapshot work progress → insert CheckIn → update health/lifecycle → activity → optional follow-up WorkItem.
+ * Check + Act in one idempotent use case:
+ * snapshot work progress → insert CheckIn → update lifecycle → activity → optional follow-up.
  */
 export async function submitCheckIn(
   db: PgDb,
@@ -53,6 +152,22 @@ export async function submitCheckIn(
       .for("update")
   )[0];
   if (!current) throw notFound("目标不存在");
+
+  const prior = (
+    await db
+      .select()
+      .from(checkIns)
+      .where(
+        and(
+          eq(checkIns.projectId, ctx.projectId),
+          eq(checkIns.objectiveId, objectiveId),
+          eq(checkIns.clientRequestId, input.clientRequestId),
+        ),
+      )
+      .limit(1)
+  )[0];
+  if (prior) return resultFor(db, ctx.projectId, objectiveId, prior);
+
   if (current.status === "achieved" || current.status === "cancelled") {
     throw invalidTransition("目标已关闭，请先重开后再提交检查");
   }
@@ -85,6 +200,7 @@ export async function submitCheckIn(
       .values({
         projectId: ctx.projectId,
         objectiveId,
+        clientRequestId: input.clientRequestId,
         status: input.status,
         result,
         blockers: input.blockers?.trim() || null,
@@ -102,7 +218,12 @@ export async function submitCheckIn(
   if (!inserted) throw notFound("检查创建失败");
 
   const closing = input.decision === "complete" || input.decision === "stop";
-  const nextStatus = input.decision === "complete" ? "achieved" : input.decision === "stop" ? "cancelled" : input.status;
+  const nextStatus =
+    input.decision === "complete"
+      ? "achieved"
+      : input.decision === "stop"
+        ? "cancelled"
+        : input.status;
   const nextCheckAt = closing
     ? null
     : new Date(now.getTime() + current.checkinCadenceDays * DAY_MS);
@@ -141,30 +262,31 @@ export async function submitCheckIn(
       data: { title: current.title, outcome: nextStatus },
       now,
     });
+    await cancelOpenWorkForClosedObjective(db, ctx, objectiveId, now);
   }
 
-  let followUp = null;
   if (input.createFollowUp && nextStep) {
-    followUp = await createWorkItemForObjective(
-      db,
-      ctx,
-      objectiveId,
-      {
-        title: followUpTitle(nextStep),
-        parentId: null,
-        ownerId: input.followUpOwnerId ?? ctx.userId,
-        dueAt: input.followUpDueAt ?? null,
-        status: "todo",
-      },
-      { now, originCheckInId: inserted.id, allowClosed: true },
-    );
+    const followUpInput = {
+      title: followUpTitle(nextStep),
+      parentId: null,
+      ownerId: input.followUpOwnerId ?? ctx.userId,
+      dueAt: input.followUpDueAt ?? null,
+      status: "todo" as const,
+    };
+    if (closing) {
+      // A follow-up of a closed objective is intentionally independent, not dead work under
+      // an objective where every task is read-only.
+      await createStandaloneWorkItem(db, ctx, followUpInput, {
+        now,
+        originCheckInId: inserted.id,
+      });
+    } else {
+      await createWorkItemForObjective(db, ctx, objectiveId, followUpInput, {
+        now,
+        originCheckInId: inserted.id,
+      });
+    }
   }
 
-  const actors = await loadActors(db, [inserted.createdBy]);
-  const objective = await getObjective(db, ctx.projectId, objectiveId);
-  return {
-    checkIn: toCheckIn(inserted, actorOf(actors, inserted.createdBy)),
-    objective,
-    followUp,
-  };
+  return resultFor(db, ctx.projectId, objectiveId, inserted);
 }

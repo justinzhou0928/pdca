@@ -1,124 +1,109 @@
 # 发布与 CI/CD
 
-仓库使用 GitHub Actions 在推送 `v*` tag 后自动测试、构建并发布。工作流文件见 [release.yml](../.github/workflows/release.yml)。
+本仓库有两级流水线：
+
+- [ci.yml](../.github/workflows/ci.yml)：所有 `main` 推送和 Pull Request 必须运行类型检查、服务端覆盖率、前端测试、真实 PostgreSQL 集成矩阵、构建、配置校验、护栏与浏览器 E2E；同时运行依赖漏洞审计、依赖评审和 CodeQL。
+- [release.yml](../.github/workflows/release.yml)：只有推送 `v*` tag 才触发，负责签名、SBOM、来源证明、多架构镜像和 GitHub Release。
 
 ## 1. 触发一次发布
 
-使用语义化版本 tag，例如 `vMAJOR.MINOR.PATCH`：
-
 ```bash
-git tag v0.1.0
-git push origin v0.1.0
+git tag v0.3.0
+git push origin v0.3.0
 ```
 
-- 只有推送 tag 才会触发；普通分支推送和 Pull Request 不会触发此工作流。
-- Windows 版本的版本号由 tag 通过 `desktop/scripts/set-version.mjs` 写入 `desktop/package.json`、`desktop/package-lock.json`、`desktop/src-tauri/tauri.conf.json` 与 `desktop/src-tauri/Cargo.toml`，不需要手动提交。
-- 带 `-` 的预发布 tag（例如 `v0.2.0-beta.1`）会被标记为 GitHub Pre-release，并且不会移动容器镜像的 `latest`。
-- 发布失败时可在 GitHub Actions 页面重新运行该工作流；修复后建议使用新的版本 tag，避免覆盖已经发布的版本。
+- 发布前必须先在 `main` 上通过 CI。tag 直接触发发布，因此不要把未通过 main CI 的提交打 tag。
+- 发布工作流使用受保护的 GitHub Environment `release`；维护者应在仓库 Settings → Environments 中为它配置 required reviewers，避免任何有 tag 推送权限的人直接发布。
+- 发布前必须配置受保护 environment 或仓库 secrets：
+  - `WINDOWS_SIGNING_PFX_BASE64`：受信任 Authenticode PFX 的 Base64；
+  - `WINDOWS_SIGNING_PFX_PASSWORD`：PFX 密码。
+- 缺少任一签名 secret 时，Windows 作业会在构建前失败，不会悄悄生成未签名正式版。
+- 预发布 tag（含 `-`）仍会被标记为 GitHub Pre-release；稳定 tag 发布为正式 Release。容器镜像只推送不可移动的 tag，不再自动维护 `latest` 或主版本浮动标签。
 
-## 2. 工作流做了什么
+## 2. 工作流结构
 
 ```text
-test（Ubuntu）
-   ├── verify + Playwright E2E
-   ├── windows-portable（Windows） ── 安装包 + 便携 zip + SHA-256
-   └── container（Ubuntu） ────────── 构建并推送 GHCR 镜像
-                    │
-                    ▼
-            github-release（GitHub Release）
+CI（main / PR）
+   ├── verify：类型检查 + 全量服务端覆盖率 + 前端测试 + 构建 + 配置校验 + guard
+   │            + 真实 PostgreSQL 集成矩阵 + Playwright E2E
+   ├── audit：npm audit --audit-level=high
+   ├── dependency-review（PR）
+   └── codeql：JavaScript/TypeScript 静态分析
+
+Release（v* tag）
+   ├── test（verify + E2E）
+   ├── windows-portable（release environment）
+   │     └── 签名 PDCA.exe → 打包 → 签名 setup.exe → SBOM → SHA256SUMS → provenance
+   └── container（release environment）
+         └── buildx amd64+arm64 → SBOM/provenance → push → cosign sign → 容器 smoke
+                   │
+                   ▼
+             github-release（release environment）
 ```
 
-| 作业 | 运行环境 | 结果 |
-|---|---|---|
-| `test` | `ubuntu-latest` | `npm run verify`（类型检查、单测覆盖率、构建、guard）和 Playwright E2E；任一失败则后续不发布 |
-| `windows-portable` | `windows-latest` | 构建 shared/server/web；安装 Rust stable 与桌面依赖；用 tag 版本构建 Tauri 外壳，生成 `PDCA-<版本>-setup.exe`、`PDCA-<版本>-portable.zip` 和 `SHA256SUMS.txt`；运行运行时冒烟测试 |
-| `container` | `ubuntu-latest` | 用根目录 `Dockerfile` 构建 `linux/amd64` 镜像并推送到 GitHub Container Registry |
-| `github-release` | `ubuntu-latest` | 等 Windows 与容器都成功后，创建 GitHub Release 并上传安装包、便携压缩包与校验文件 |
+| 作业 | 结果 |
+|---|---|
+| `verify` | `npm run verify`（含前端测试、全服务端覆盖率门禁、配置校验）与 E2E；CI 在真实 PostgreSQL 服务上再跑一遍数据库集成测试 |
+| `audit` / `dependency-review` / `codeql` | 生产及开发依赖漏洞、PR 依赖变化和高危代码模式阻断 |
+| `windows-portable` | 强制 Authenticode 证书、签名应用和安装器、生成 SPDX JSON SBOM、SHA-256、GitHub build provenance；任何步骤失败都不发布 |
+| `container` | 构建 `linux/amd64` 与 `linux/arm64` 镜像，推送精确版本 tag，生成 SBOM 与 provenance，用 cosign keyless 签名，并在推后运行容器 smoke |
+| `github-release` | 仅在签名构建和容器作业都成功后创建/更新 GitHub Release |
 
-## 3. 发布产物与获取方式
+## 3. 发布产物
 
-### Windows 安装包与便携包
+### Windows
 
-GitHub Release 附件：
+- `PDCA-<version>-setup.exe`：签名后的 NSIS 当前用户安装包。
+- `PDCA-<version>-portable.zip`：签名后的 `PDCA.exe` 与运行时。
+- `pdca-windows-runtime.spdx.json`：运行时的 SPDX SBOM。
+- `SHA256SUMS.txt`：所有 Windows 发布文件的 SHA-256。
+- GitHub artifact attestation：由 `actions/attest-build-provenance` 关联到每个文件摘要，可通过 GitHub CLI 验证来源。
+- SBOM、来源证明和签名解决“谁构建、构建了什么”的可追溯性；SHA-256 仍只是完整性校验，不代替签名。
 
-- `PDCA-<版本>-setup.exe`：Tauri/NSIS 按当前用户安装的安装包，普通用户权限即可运行安装。
-- `PDCA-<版本>-portable.zip`：免安装压缩包，解压后运行 `PDCA.exe`。
-- `SHA256SUMS.txt`：Windows PowerShell 校验示例：
+### Linux 容器
 
-  ```powershell
-  Get-FileHash .\PDCA-0.1.0-setup.exe -Algorithm SHA256
-  Get-FileHash .\PDCA-0.1.0-portable.zip -Algorithm SHA256
-  Get-Content .\SHA256SUMS.txt
-  ```
-
-此外，GitHub Actions 的 artifact `pdca-windows-artifacts` 也会保留 14 天，供发布前下载验证。Windows 版本依赖系统 WebView2 Runtime，产物不包含其离线安装器；用户数据默认在 `%APPDATA%\PDCA`，与服务器版不自动同步；详见 [离线桌面版文档](DESKTOP.md)。
-
-### Linux 容器镜像
-
-镜像推送到仓库对应的 GHCR 命名空间（当前远端为 `justinzhou0928/pdca`）：
-
-```text
-ghcr.io/justinzhou0928/pdca:v0.1.0
-ghcr.io/justinzhou0928/pdca:0.1.0
-ghcr.io/justinzhou0928/pdca:latest
-```
-
-- `latest` 只在正式版本（tag 不含 `-`）时更新。
-- 拉取并运行（首次发布前需要仓库有可用的 GHCR 权限）：
+- `ghcr.io/<owner>/<repo>:v<version>` 与 `ghcr.io/<owner>/<repo>:<version>`，均为精确版本且不可移动。
+- 支持 `linux/amd64`、`linux/arm64`。
+- 镜像 digest 以 `container-digest.txt` 作为 Release 附件；镜像的 provenance/SBOM 由 buildx 附加到 registry，容器签名由 cosign keyless 绑定到 digest。
+- 拉取示例：
 
   ```bash
-  docker pull ghcr.io/justinzhou0928/pdca:v0.1.0
+  echo <具有 read:packages 权限的 PAT> | docker login ghcr.io -u <GitHub 用户名> --password-stdin
+  docker pull ghcr.io/<owner>/<repo>:<version>
   docker run -d --name pdca -p 127.0.0.1:3000:3000 \
-    -v pdca-data:/data \
-    -e BETTER_AUTH_SECRET=至少32字节的随机串 \
+    --read-only --tmpfs /tmp --tmpfs /data \
+    --security-opt no-new-privileges:true --cap-drop ALL \
+    -e BETTER_AUTH_SECRET="$(openssl rand -hex 32)" \
     -e BETTER_AUTH_URL=http://localhost:3000 \
-    ghcr.io/justinzhou0928/pdca:v0.1.0
+    ghcr.io/<owner>/<repo>:<version>
+  docker compose logs -f pdca   # 首次启动日志中的安装令牌
   ```
 
-- 镜像只包含 `linux/amd64`；如需 ARM 或更多架构，可在工作流中增加 `platforms` 与 QEMU 构建。
-- 如果镜像包保持私有，拉取前先登录：`echo <具有 read:packages 权限的 PAT> | docker login ghcr.io -u <GitHub 用户名> --password-stdin`。可在 GitHub 的包设置中把镜像可见性改为 Public。
-- 镜像不包含 TLS 反向代理；HTTPS、环境变量与备份见 [部署说明](DEPLOY.md)。
+  镜像不包含 TLS 反向代理；生产部署请按 [部署说明](DEPLOY.md) 使用受信代理，并用 secret 管理 `BETTER_AUTH_SECRET`、安装令牌和指标令牌。
 
-## 4. 所需配置与密钥
+- 当前没有另外发布 Linux 原生二进制或离线 OCI tar；Linux 服务器使用 GHCR 镜像或从源码构建。macOS/Linux 桌面壳仍不在发布范围。
 
-- 仓库启用 GitHub Actions 即可，无需额外 Secrets；发布使用自动提供的 `GITHUB_TOKEN`。
-- 工作流已显式声明最小权限：测试与构建作业 `contents: read`，容器作业增加 `packages: write`，发布作业 `contents: write`。
-- 如果组织或仓库限制了 `GITHUB_TOKEN` 权限，需要在仓库 Settings → Actions → General → Workflow permissions 中允许工作流创建 Release 和写入 packages；也可以改用具有 `write:packages`、`repo` 权限的个人令牌，但不要提交令牌到仓库。
-- Windows 产物当前**未签名**。如果需要消除 SmartScreen 未知发布者提示，需要在工作流中接入代码签名证书（例如 Azure Trusted Signing 或其他签名服务），这不是本次范围。
-- 首次成功推送镜像后，GitHub 会在仓库下创建同名 Package；其可见性由 GitHub 包设置控制，不由仓库文件决定。
+## 4. 版本与审批
 
-## 5. 本地复现
+- 发布版本必须在所有 workspace 清单、desktop 清单、`Cargo.lock`、文档和产物之间一致；`npm run set-version -- <semver>` 负责同步，CI 校验 workspace/desktop 版本一致。
+- `registry` 不允许覆盖已发布 tag；如需修复，发布新 patch 版本，不重打同一 tag 覆盖附件。
+- 发布环境 `release` 应配置 required reviewers；只有通过 CI 和审批后才执行 container/windows/release 作业。没有这个保护时，workflow 结构本身无法替代 GitHub 权限控制。
+- 回滚原则：
+  1. 数据库迁移必须前向兼容上一应用版本；破坏性变更先发布 expand 阶段，再在后续版本 contract。
+  2. 回滚应用时固定上一不可变镜像 digest/安装包，不修改已发布 tag；PGlite 部署依赖发布前停机备份和 `desktop-config.json`/`pdca.config.json` 的成对恢复。
+  3. 发现坏版本时立即停止晋升并标记 Release 为 prerelease/发布撤回说明，发布新 patch；保留数据库备份与上一 digest。
 
-工作流中的步骤均可在本地按相同顺序执行：
+## 5. 所需配置与密钥
 
-```bash
-# test 作业
-npm ci
-npm run verify
-npx playwright install chromium   # 本地 E2E 默认使用已安装的 Chrome；这一步仅在改用 Chromium 时需要
-npm run test:e2e
+- GitHub Actions 自动提供 `GITHUB_TOKEN`；权限在 workflow 中最小化声明。
+- 受保护 environment `release` 配置审阅人。
+- Windows Authenticode：PFX 的 Base64 与密码。若使用 Azure Trusted Signing，需要改接对应签名步骤；不能使用自签证书冒充正式发布。
+- Container：GitHub OIDC + GHCR `packages: write`；cosign keyless 签名依赖 `id-token: write`。
+- 可选：把 Release 环境设置为仅允许受保护分支/tag 引用。
 
-# 本地没有 Chrome 时，可显式按 CI 方式使用 Playwright Chromium
-# PowerShell: $env:CI = "1"; 然后运行 npm run test:e2e
+## 6. 当前状态与限制
 
-# windows-portable 作业
-npm run build
-cd desktop
-npm ci
-npm run dist:win                  # 生成 release/PDCA-<version>-setup.exe 与 portable.zip
-npm run smoke:runtime
-```
-
-Linux 容器作业使用根目录 `Dockerfile`；本地构建需要 Docker：
-
-```bash
-docker compose build pdca
-```
-
-## 6. 当前验证范围
-
-- 发布工作流已在 `v0.2.0` 实际运行成功：`test`、`windows-portable`、`container`、`github-release` 全部通过，Windows 安装包/便携包与 SHA-256 文件均发布到 GitHub Release，容器镜像已推送到 GHCR。
-- `v0.2.0` 的 Windows 产物在 GitHub Actions 的 Node 22 运行时下存在扩展路径前缀兼容问题，无法启动；该 Release 已被标记为预发布并注明原因。
-- `v0.2.1` 已修复该问题并再次完整运行发布工作流：4 个作业全部成功，GitHub Release `v0.2.1` 已发布 Windows 安装包（30.3 MiB）、便携包（48.7 MiB）与 `SHA256SUMS.txt`。
-- `v0.2.1` 正式安装包已从 GitHub Release 下载并验证摘要：ProductVersion 0.2.1、内置 Node 22.24.0，静默安装、启动、自动登录、界面创建任务和卸载清理全部通过。
-- 代码签名尚未完成：仓库没有配置签名密钥，本机也没有可用的受信任代码签名证书；未使用自签名证书冒充签名。
+- 历史 `v0.2.1` 发布成功（4 个作业）并在本地完成安装/启动/卸载验证；当时尚未接入可靠签名，`v0.2.0` 的 Node 22 扩展路径问题已修复并回标为预发布。
+- 本轮整改新增签名门禁、SBOM、provenance、多架构镜像和容器 smoke，但当前仓库没有签名证书；在新 secrets 配置前，tag 发布会按设计失败，不会生成未签名正式包。
+- 新发布工作流只有在具备签名凭据并实际推送新 tag 后才算完成端到端发布验证；缺证书是外部条件，不是可用自签证书替代的环节。
+- Windows 升级回滚、离线/无 WebView2 的原始设备镜像 smoke 仍需要真实发布凭据和测试机验证。

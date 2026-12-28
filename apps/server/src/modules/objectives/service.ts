@@ -118,7 +118,8 @@ export async function listObjectives(
     .select()
     .from(objectives)
     .where(filterCondition(projectId, query))
-    .orderBy(desc(objectives.updatedAt), desc(objectives.id));
+    .orderBy(desc(objectives.updatedAt), desc(objectives.id))
+    .limit(500);
   if (rows.length === 0) return [];
 
   const ids = rows.map((row) => row.id);

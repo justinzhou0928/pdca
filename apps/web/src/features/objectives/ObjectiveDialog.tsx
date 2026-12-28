@@ -11,7 +11,9 @@ import {
   endOfDayFromDateInput,
   morningFromDateInput,
 } from "../../lib/format";
+import { useProject } from "../../lib/project";
 import { Modal } from "../../lib/ui";
+import { parseMetricValues } from "./metric-input";
 
 interface ObjectiveDialogProps {
   objective?: ObjectiveSummary;
@@ -20,6 +22,8 @@ interface ObjectiveDialogProps {
 }
 
 export function ObjectiveDialog({ objective, onClose, onSaved }: ObjectiveDialogProps) {
+  const { currentProject } = useProject();
+  const projectId = currentProject?.id;
   const metric = objective?.metric ?? null;
   const [title, setTitle] = useState(objective?.title ?? "");
   const [description, setDescription] = useState(objective?.description ?? "");
@@ -48,18 +52,16 @@ export function ObjectiveDialog({ objective, onClose, onSaved }: ObjectiveDialog
 
     let metricInput = null;
     if (metricEnabled) {
-      const b = Number(baseline);
-      const t = Number(target);
-      const c = Number(current);
       if (!metricName.trim()) return setError("指标名称不能为空");
-      if (![b, t, c].every(Number.isFinite)) return setError("基线、目标和当前值都必须是数字");
+      const parsed = parseMetricValues({ baseline, target, current });
+      if (parsed.values === null) return setError(parsed.error);
       const definition = {
         name: metricName.trim(),
         unit: metricUnit.trim() || null,
         direction: metricDirection,
-        baseline: b,
-        target: t,
-        current: c,
+        baseline: parsed.values.baseline,
+        target: parsed.values.target,
+        current: parsed.values.current,
       };
       const metricError = validateMetricDefinition(definition);
       if (metricError) return setError(metricError);
@@ -76,10 +78,11 @@ export function ObjectiveDialog({ objective, onClose, onSaved }: ObjectiveDialog
       metric: metricInput,
     };
 
+    if (!projectId) return setError("请选择项目");
     setBusy(true);
     try {
-      if (objective) await objectivesApi.update(objective.id, payload);
-      else await objectivesApi.create(payload);
+      if (objective) await objectivesApi.update(projectId, objective.id, payload);
+      else await objectivesApi.create(projectId, payload);
       onSaved();
     } catch (cause) {
       setError(cause instanceof ApiError ? cause.message : "保存失败，请重试");
@@ -108,7 +111,7 @@ export function ObjectiveDialog({ objective, onClose, onSaved }: ObjectiveDialog
           <span className="form-label">目标标题</span>
           <input
             className="form-input"
-            autoFocus
+            data-autofocus
             maxLength={200}
             placeholder="要达成什么结果？"
             value={title}

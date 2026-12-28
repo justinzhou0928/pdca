@@ -13,7 +13,6 @@ import { actorOf, loadActors } from "../../infra/actors.js";
 import { listObjectives } from "../objectives/service.js";
 import { workItems } from "../work/schema.js";
 import { reminders } from "./schema.js";
-import { ensureOccurrencesForProject } from "./recurrence-service.js";
 
 interface CalendarQuery {
   from: number;
@@ -38,9 +37,6 @@ export async function getCalendarEvents(
 ): Promise<CalendarResponse> {
   const fromDate = new Date(query.from);
   const toDate = new Date(query.to);
-
-  // Fill materialized occurrences through the requested range (and the next horizon).
-  await ensureOccurrencesForProject(db, ctx.projectId, fromDate, toDate, now);
 
   const scopeCondition =
     query.scope === "mine" ? eq(workItems.ownerId, ctx.userId) : undefined;
@@ -78,10 +74,8 @@ export async function getCalendarEvents(
   const allRows = [...rows, ...overdueRows];
   const workIds = [...new Set(allRows.map((row) => row.id))];
   const actorIds = [...new Set(allRows.map((row) => row.ownerId).filter((id): id is string => Boolean(id)))];
-  const [actors, objectives] = await Promise.all([
-    loadActors(db, actorIds),
-    listObjectives(db, ctx.projectId, {}),
-  ]);
+  const actors = await loadActors(db, actorIds);
+  const objectives = await listObjectives(db, ctx.projectId, {});
 
   let reminderRows: Array<typeof reminders.$inferSelect> = [];
   if (workIds.length > 0) {

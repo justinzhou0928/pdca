@@ -54,6 +54,7 @@ export const listObjectivesQuerySchema = z.object({
 
 export const createCheckInSchema = z
   .object({
+    clientRequestId: z.string().uuid("请求标识无效"),
     status: z.enum(["on_track", "caution", "off_track"]),
     result: requiredText("实际结果", 4000),
     blockers: optionalText(4000),

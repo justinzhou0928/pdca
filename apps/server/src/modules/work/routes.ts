@@ -16,8 +16,8 @@ import {
   getWorkItem,
   listWorkItems,
   reorderWorkItems,
-  updateWorkItem,
 } from "./service.js";
+import { updateWorkItem } from "./update-service.js";
 import { addWorklog } from "./worklog-service.js";
 import { createRecurringTask } from "../calendar/recurrence-service.js";
 

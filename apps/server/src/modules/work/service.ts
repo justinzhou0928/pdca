@@ -3,7 +3,6 @@ import type {
   Actor,
   CreateWorkItemInput,
   ReorderWorkItemsInput,
-  UpdateWorkItemInput,
   WorkItem,
   WorkItemNode,
   WorkItemStatus,
@@ -15,7 +14,7 @@ import { objectives } from "../objectives/schema.js";
 import { writeActivity } from "../timeline/write.js";
 import {
   normalizeReminderOffsets,
-  replaceRemindersForWorkItem,
+  reconcileRemindersForWorkItem,
 } from "../calendar/reminder-service.js";
 import { workItems } from "./schema.js";
 import { buildWorkItemTree, toWorkItem, type WorkItemRow } from "./dto.js";
@@ -92,7 +91,7 @@ export async function getObjectiveWorkTree(
   return buildWorkItemTree(rows.map((row) => toWorkItem(row, actorOf(actors, row.ownerId))));
 }
 
-async function lockObjective(db: PgDb, projectId: string, objectiveId: number) {
+export async function lockObjective(db: PgDb, projectId: string, objectiveId: number) {
   return (
     await db
       .select()
@@ -103,11 +102,19 @@ async function lockObjective(db: PgDb, projectId: string, objectiveId: number) {
   )[0];
 }
 
+async function lockWorkGroup(
+  db: PgDb,
+  projectId: string,
+  objectiveId: number | null,
+  parentId: number | null,
+): Promise<void> {
+  const key = `work-group:${projectId}:${objectiveId ?? "independent"}:${parentId ?? "root"}`;
+  await db.execute(sql`select pg_advisory_xact_lock(hashtextextended(${key}, 0))`);
+}
+
 export interface CreateWorkItemOptions {
   now?: Date;
   originCheckInId?: number | null;
-  /** Check-in follow-ups are created immediately after the objective is closed in the same use case. */
-  allowClosed?: boolean;
 }
 
 export async function createWorkItemForObjective(
@@ -123,7 +130,7 @@ export async function createWorkItemForObjective(
 
   const objective = await lockObjective(db, ctx.projectId, objectiveId);
   if (!objective) throw notFound("目标不存在");
-  if (!options.allowClosed && (objective.status === "achieved" || objective.status === "cancelled")) {
+  if (objective.status === "achieved" || objective.status === "cancelled") {
     throw invalidTransition("目标已关闭，请先重开后再添加任务");
   }
 
@@ -141,6 +148,7 @@ export async function createWorkItemForObjective(
     }
     parentId = parent.id;
   }
+  await lockWorkGroup(db, ctx.projectId, objectiveId, parentId);
 
   const siblingsCondition =
     parentId === null
@@ -198,7 +206,7 @@ export async function createWorkItemForObjective(
     data: { title: row.title, parentId, originCheckInId: options.originCheckInId ?? null },
     now,
   });
-  await replaceRemindersForWorkItem(db, ctx.projectId, row, now);
+  await reconcileRemindersForWorkItem(db, ctx.projectId, row, now);
   const actors = await loadActors(db, [row.ownerId]);
   return toWorkItem(row, actorOf(actors, row.ownerId));
 }
@@ -207,11 +215,26 @@ export async function createStandaloneWorkItem(
   db: PgDb,
   ctx: ProjectContext,
   input: CreateWorkItemInput,
+  options: { now?: Date; originCheckInId?: number | null } = {},
 ): Promise<WorkItem> {
   const title = input.title.trim();
   if (!title) throw badRequest("任务标题不能为空");
   if (input.parentId != null) throw badRequest("独立任务不能挂在其他任务下");
-  const now = new Date();
+  await lockWorkGroup(db, ctx.projectId, null, null);
+  const maxRow = (
+    await db
+      .select({ max: sql<number | null>`max(${workItems.position})` })
+      .from(workItems)
+      .where(
+        and(
+          eq(workItems.projectId, ctx.projectId),
+          isNull(workItems.objectiveId),
+          isNull(workItems.parentId),
+        ),
+      )
+  )[0];
+  const position = (maxRow?.max ?? 0) + 1;
+  const now = options.now ?? new Date();
   const status = input.status ?? "todo";
   const row = (
     await db
@@ -227,7 +250,8 @@ export async function createStandaloneWorkItem(
         dueAt: input.dueAt != null ? new Date(input.dueAt) : null,
         allDay: input.allDay ?? true,
         reminderOffsetsMinutes: normalizeReminderOffsets(input.reminderOffsetsMinutes),
-        position: 1,
+        position,
+        originCheckInId: options.originCheckInId ?? null,
         completedAt: status === "done" ? now : null,
         createdBy: ctx.userId,
         updatedBy: ctx.userId,
@@ -241,101 +265,16 @@ export async function createStandaloneWorkItem(
     projectId: ctx.projectId,
     actorId: ctx.userId,
     kind: "work_item.created",
-    data: { title: row.title, objectiveId: null },
+    data: {
+      title: row.title,
+      objectiveId: null,
+      originCheckInId: options.originCheckInId ?? null,
+    },
     now,
   });
-  await replaceRemindersForWorkItem(db, ctx.projectId, row, now);
+  await reconcileRemindersForWorkItem(db, ctx.projectId, row, now);
   const actors = await loadActors(db, [row.ownerId]);
   return toWorkItem(row, actorOf(actors, row.ownerId));
-}
-
-export async function updateWorkItem(
-  db: PgDb,
-  ctx: ProjectContext,
-  workItemId: number,
-  input: UpdateWorkItemInput,
-): Promise<WorkItem> {
-  const current = (
-    await db
-      .select()
-      .from(workItems)
-      .where(and(eq(workItems.projectId, ctx.projectId), eq(workItems.id, workItemId)))
-      .limit(1)
-      .for("update")
-  )[0];
-  if (!current) throw notFound("任务不存在");
-  if (current.objectiveId !== null) {
-    const objective = (
-      await db
-        .select()
-        .from(objectives)
-        .where(and(eq(objectives.projectId, ctx.projectId), eq(objectives.id, current.objectiveId)))
-        .limit(1)
-    )[0];
-    if (objective && (objective.status === "achieved" || objective.status === "cancelled")) {
-      throw invalidTransition("目标已关闭，请先重开后再修改任务");
-    }
-  }
-
-  const now = new Date();
-  const patch: Partial<typeof workItems.$inferInsert> = { updatedAt: now, updatedBy: ctx.userId };
-  if (input.title !== undefined) {
-    const title = input.title.trim();
-    if (!title) throw badRequest("任务标题不能为空");
-    patch.title = title;
-  }
-  if (input.description !== undefined) patch.description = input.description?.trim() || null;
-  if (input.ownerId !== undefined) patch.ownerId = input.ownerId;
-  if (input.dueAt !== undefined) patch.dueAt = input.dueAt === null ? null : new Date(input.dueAt);
-  if (input.allDay !== undefined) patch.allDay = input.allDay;
-  if (input.reminderOffsetsMinutes !== undefined) {
-    patch.reminderOffsetsMinutes = normalizeReminderOffsets(input.reminderOffsetsMinutes);
-  }
-  if (input.status !== undefined) {
-    patch.status = input.status;
-    if (input.status === "done" && current.status !== "done") patch.completedAt = now;
-    if (input.status !== "done") patch.completedAt = null;
-  }
-  const updated = (
-    await db
-      .update(workItems)
-      .set(patch)
-      .where(and(eq(workItems.projectId, ctx.projectId), eq(workItems.id, workItemId)))
-      .returning()
-  )[0];
-  if (!updated) throw notFound("任务不存在");
-
-  if (input.status !== undefined && input.status !== current.status) {
-    await writeActivity(db, {
-      projectId: ctx.projectId,
-      objectiveId: updated.objectiveId,
-      workItemId: updated.id,
-      actorId: ctx.userId,
-      kind: "work_item.status_changed",
-      data: { title: updated.title, from: current.status, to: updated.status },
-      now,
-    });
-  } else if (Object.keys(input).some((key) => key !== "status")) {
-    await writeActivity(db, {
-      projectId: ctx.projectId,
-      objectiveId: updated.objectiveId,
-      workItemId: updated.id,
-      actorId: ctx.userId,
-      kind: "work_item.updated",
-      data: { title: updated.title, fields: Object.keys(input) },
-      now,
-    });
-  }
-  if (
-    input.status !== undefined ||
-    input.dueAt !== undefined ||
-    input.ownerId !== undefined ||
-    input.reminderOffsetsMinutes !== undefined ||
-    input.allDay !== undefined
-  ) {
-    await replaceRemindersForWorkItem(db, ctx.projectId, updated, now);
-  }
-  return getWorkItemById(db, ctx.projectId, updated.id);
 }
 
 /** Full-sibling coverage reorder; partial/foreign lists are rejected. */
@@ -355,6 +294,7 @@ export async function reorderWorkItems(
       throw invalidTransition("目标已关闭，请先重开后再调整任务");
     }
   }
+  await lockWorkGroup(db, ctx.projectId, input.objectiveId, input.parentId);
 
   const objectiveCondition =
     input.objectiveId === null ? isNull(workItems.objectiveId) : eq(workItems.objectiveId, input.objectiveId);

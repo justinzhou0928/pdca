@@ -15,7 +15,6 @@ export type {
   CreateObjectiveInput,
   CreateWorkItemInput,
   CreateWorklogInput,
-  ExportPayload,
   MetricDirection,
   Objective,
   ObjectiveActivityPage,
@@ -24,6 +23,7 @@ export type {
   ObjectiveMetricInput,
   ObjectiveStatus,
   ObjectiveSummary,
+  OwnershipTransferInvitation,
   ProjectDetail,
   ProjectMember,
   ProjectRole,
@@ -41,6 +41,12 @@ export type {
   WorkItemStatus,
   Worklog,
 } from "./types.js";
+
+export type {
+  ExportPayload,
+  ExportRecurringSeries,
+  ExportReminder,
+} from "./export.js";
 
 export type {
   CalendarEvent,

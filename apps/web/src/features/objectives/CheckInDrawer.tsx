@@ -1,4 +1,5 @@
-import { useEffect, useState, type FormEvent } from "react";
+import { useRef, useState, type FormEvent } from "react";
+import * as Dialog from "@radix-ui/react-dialog";
 import { useQueryClient } from "@tanstack/react-query";
 import type {
   CheckInDecision,
@@ -7,10 +8,11 @@ import type {
   ObjectiveSummary,
 } from "@pdca/shared";
 import { ApiError, objectivesApi } from "../../api/client";
+import { invalidateObjectiveViews } from "../../lib/cache";
 import { CHECK_STATUS } from "../../lib/format";
 import { useProject } from "../../lib/project";
 import { useToast } from "../../lib/toast";
-import { Icon } from "../../lib/ui";
+import { Drawer, Icon } from "../../lib/ui";
 
 const STATUS_OPTIONS: Array<{ value: CheckInStatus; desc: string; tone: string }> = [
   { value: "on_track", desc: "按计划接近成功标准", tone: "green" },
@@ -53,19 +55,8 @@ export function CheckInDrawer({
   const [createFollowUp, setCreateFollowUp] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const requestId = useRef<string | null>(null);
   const closing = decision === "complete" || decision === "stop";
-
-  useEffect(() => {
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape") onClose();
-    };
-    document.addEventListener("keydown", onKey);
-    document.documentElement.style.overflow = "hidden";
-    return () => {
-      document.removeEventListener("keydown", onKey);
-      document.documentElement.style.overflow = "";
-    };
-  }, [onClose]);
 
   async function submit(event: FormEvent): Promise<void> {
     event.preventDefault();
@@ -78,6 +69,7 @@ export function CheckInDrawer({
       return setError("请填写本次指标值");
     }
     const input: CreateCheckInInput = {
+      clientRequestId: requestId.current ?? (requestId.current = crypto.randomUUID()),
       status,
       result: result.trim(),
       blockers: blockers.trim() || null,
@@ -88,19 +80,12 @@ export function CheckInDrawer({
       createFollowUp: createFollowUp && nextStep.trim().length > 0,
     };
 
+    if (!projectId) return setError("请选择项目");
     setBusy(true);
     try {
-      await objectivesApi.submitCheckIn(objective.id, input);
-      if (projectId) {
-        await Promise.all([
-          queryClient.invalidateQueries({ queryKey: ["objectives", projectId] }),
-          queryClient.invalidateQueries({ queryKey: ["objective", objective.id, projectId] }),
-          queryClient.invalidateQueries({ queryKey: ["objective-work-items", objective.id, projectId] }),
-          queryClient.invalidateQueries({ queryKey: ["objective-check-ins", objective.id, projectId] }),
-          queryClient.invalidateQueries({ queryKey: ["objective-activity", objective.id, projectId] }),
-          queryClient.invalidateQueries({ queryKey: ["dashboard"] }),
-        ]);
-      }
+      await objectivesApi.submitCheckIn(projectId, objective.id, input);
+      requestId.current = null;
+      await invalidateObjectiveViews(queryClient, projectId, objective.id);
       toast.showToast(
         decision === "complete" ? "目标已完成，检查与复盘已保存" : decision === "stop" ? "目标已终止" : "检查已提交，下一轮检查已安排",
       );
@@ -114,17 +99,11 @@ export function CheckInDrawer({
   }
 
   return (
-    <div
-      className="drawer-overlay"
-      onMouseDown={(event) => {
-        if (event.target === event.currentTarget) onClose();
-      }}
-    >
-      <section className="drawer" role="dialog" aria-modal="true" aria-labelledby="checkin-title" onMouseDown={(event) => event.stopPropagation()}>
+    <Drawer onClose={onClose} titleId="checkin-title">
         <header className="drawer__header">
           <div className="drawer__header-main">
             <div className="drawer__eyebrow">检查 · CHECK</div>
-            <h2 id="checkin-title">写检查</h2>
+            <Dialog.Title id="checkin-title">写检查</Dialog.Title>
             <p>{objective.title}</p>
           </div>
           <button className="drawer__close" type="button" aria-label="关闭" onClick={onClose}>
@@ -172,7 +151,7 @@ export function CheckInDrawer({
               id="checkin-result"
               className="textarea"
               rows={4}
-              autoFocus
+              data-autofocus
               placeholder="写下实际发生了什么，以及你用来判断的依据。"
               value={result}
               onChange={(event) => setResult(event.target.value)}
@@ -223,7 +202,7 @@ export function CheckInDrawer({
             <label className="follow-task-row">
               <input type="checkbox" checked={createFollowUp} onChange={(event) => setCreateFollowUp(event.target.checked)} />
               <span>把“下一步”直接创建为任务</span>
-              <span>归入本目标</span>
+              <span>{closing ? "创建为独立后续任务" : "归入本目标"}</span>
             </label>
 
             <div className="field-label">本次检查后</div>
@@ -267,7 +246,6 @@ export function CheckInDrawer({
             </div>
           </footer>
         </form>
-      </section>
-    </div>
+    </Drawer>
   );
 }

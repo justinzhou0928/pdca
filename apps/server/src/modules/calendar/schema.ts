@@ -29,6 +29,7 @@ export const recurringTaskSeries = calendarSchema.table(
     allDay: boolean("all_day").notNull().default(true),
     reminderOffsetsMinutes: jsonb("reminder_offsets_minutes").$type<number[]>().notNull().default([]),
     active: boolean("active").notNull().default(true),
+    materializedUntil: timestamp("materialized_until", { withTimezone: true }).notNull(),
     createdBy: text("created_by").references(() => user.id, { onDelete: "set null" }),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull(),
@@ -52,11 +53,10 @@ export const reminders = calendarSchema.table(
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull(),
   },
   (table) => [
-    uniqueIndex("reminders_unique").on(
+    uniqueIndex("reminders_schedule_uidx").on(
       table.workItemId,
       table.userId,
       table.offsetMinutes,
-      table.remindAt,
     ),
     index("reminders_project_user_remind_idx").on(table.projectId, table.userId, table.remindAt),
     index("reminders_work_item_idx").on(table.workItemId),

@@ -1,65 +1,58 @@
-import { and, asc, eq } from "drizzle-orm";
-import rrulePkg from "rrule";
-import type { Options as RRuleOptions } from "rrule";
+import { and, asc, eq, gte, lt, lte, sql } from "drizzle-orm";
+import { Temporal } from "@js-temporal/polyfill";
+import { RRuleTemporal } from "rrule-temporal";
 import {
   DAY_MS,
   type CreateWorkItemInput,
-  type RecurrenceFrequency,
   type RecurrenceInput,
-  type WeekdayCode,
   type WorkItem,
 } from "@pdca/shared";
-import type { PgDb, ProjectContext } from "../../infra/db.js";
+import { readServerConfig } from "../../infra/config.js";
+import type { PgDb, PgPool, ProjectContext } from "../../infra/db.js";
 import { actorOf, loadActors } from "../../infra/actors.js";
 import { badRequest, notFound } from "../../infra/errors.js";
 import { objectives } from "../objectives/schema.js";
 import { writeActivity } from "../timeline/write.js";
 import { toWorkItem, type WorkItemRow } from "../work/dto.js";
 import { workItems } from "../work/schema.js";
-import { normalizeReminderOffsets, replaceRemindersForWorkItem } from "./reminder-service.js";
+import { normalizeReminderOffsets, reconcileRemindersForWorkItem } from "./reminder-service.js";
 import { recurringTaskSeries } from "./schema.js";
 
-const SERIES_HORIZON_DAYS = 90;
-
-// rrule ships a CommonJS build; Node ESM cannot decode its named exports.
-const { RRule } = rrulePkg as unknown as typeof import("rrule");
-type RRuleInstance = InstanceType<typeof RRule>;
-
-const WEEKDAYS: Record<WeekdayCode, number> = {
-  MO: 0,
-  TU: 1,
-  WE: 2,
-  TH: 3,
-  FR: 4,
-  SA: 5,
-  SU: 6,
-};
-
-const FREQUENCIES: Record<RecurrenceFrequency, RRuleOptions["freq"]> = {
-  DAILY: RRule.DAILY,
-  WEEKLY: RRule.WEEKLY,
-  MONTHLY: RRule.MONTHLY,
-  YEARLY: RRule.YEARLY,
-};
+export const SERIES_HORIZON_DAYS = 90;
+export const SERIES_BACKFILL_DAYS = 30;
+const EXTENSION_GRACE_MS = DAY_MS;
+const MATERIALIZE_LOCK = 73_821_121;
 
 type SeriesRow = typeof recurringTaskSeries.$inferSelect;
 
-/** Build the stored RRULE line (without DTSTART) from the structured UI input. */
-export function buildRRuleText(input: RecurrenceInput, dtstart: Date): string {
-  const options: Partial<RRuleOptions> = {
-    freq: FREQUENCIES[input.freq],
-    dtstart,
-    interval: input.interval ?? 1,
-  };
-  if (input.freq === "WEEKLY" && input.weekdays?.length) {
-    options.byweekday = input.weekdays.map((day) => WEEKDAYS[day]);
+function toZoned(date: Date, timezone: string): Temporal.ZonedDateTime {
+  return Temporal.Instant.fromEpochMilliseconds(date.getTime()).toZonedDateTimeISO(timezone);
+}
+
+/** Build the stored RRULE line (without DTSTART) using an explicit IANA timezone. */
+export function buildRRuleText(input: RecurrenceInput, dtstart: Date, timezone: string): string {
+  let rule;
+  try {
+    rule = new RRuleTemporal({
+      freq: input.freq,
+      dtstart: toZoned(dtstart, timezone),
+      tzid: timezone,
+      interval: input.interval ?? 1,
+      ...(input.freq === "WEEKLY" && input.weekdays?.length
+        ? { byDay: [...input.weekdays] }
+        : {}),
+      ...(input.freq === "MONTHLY" && input.monthDay != null
+        ? { byMonthDay: [input.monthDay] }
+        : {}),
+      ...(input.count != null ? { count: input.count } : {}),
+      ...(input.until != null
+        ? { until: toZoned(new Date(input.until), timezone) }
+        : {}),
+      temporal: Temporal,
+    });
+  } catch (error) {
+    throw badRequest(`无法生成重复规则：${(error as Error).message}`);
   }
-  if (input.freq === "MONTHLY" && input.monthDay != null) {
-    options.bymonthday = input.monthDay;
-  }
-  if (input.count != null) options.count = input.count;
-  if (input.until != null) options.until = new Date(input.until);
-  const rule = new RRule(options as RRuleOptions);
   const line = rule
     .toString()
     .split("\n")
@@ -68,27 +61,31 @@ export function buildRRuleText(input: RecurrenceInput, dtstart: Date): string {
   return line.replace(/^RRULE:/, "");
 }
 
-function ruleOf(series: SeriesRow): RRuleInstance {
-  let parsed: Partial<RRuleOptions>;
+function ruleOf(series: Pick<SeriesRow, "rrule" | "timezone" | "dtstart">) {
   try {
-    parsed = RRule.parseString(series.rrule);
-  } catch {
-    throw badRequest("任务的重复规则无效");
+    return new RRuleTemporal({
+      rruleString: series.rrule,
+      dtstart: toZoned(series.dtstart, series.timezone),
+      tzid: series.timezone,
+      temporal: Temporal,
+      strict: true,
+    });
+  } catch (error) {
+    throw badRequest(`任务的重复规则无效：${(error as Error).message}`);
   }
-  return new RRule({
-    ...parsed,
-    dtstart: series.dtstart,
-    tzid: series.timezone,
-  } as RRuleOptions);
 }
 
-function occurrencesBetween(series: SeriesRow, from: Date, to: Date): Date[] {
+/** Occurrences are always computed in the series timezone, independent of process.env.TZ. */
+export function occurrencesBetween(
+  series: Pick<SeriesRow, "rrule" | "timezone" | "dtstart">,
+  from: Date,
+  to: Date,
+  inclusive = true,
+): Date[] {
   if (from.getTime() > to.getTime()) return [];
-  try {
-    return ruleOf(series).between(from, to, true);
-  } catch {
-    return [];
-  }
+  return ruleOf(series)
+    .between(from, to, inclusive)
+    .map((occurrence) => new Date(occurrence.epochMilliseconds));
 }
 
 async function materializeOccurrences(
@@ -97,11 +94,34 @@ async function materializeOccurrences(
   from: Date,
   to: Date,
   now: Date,
+  excludeAtOrBefore?: Date,
 ): Promise<WorkItemRow[]> {
-  const occurrences = occurrencesBetween(series, from, to);
+  const occurrences = occurrencesBetween(series, from, to).filter(
+    (occurrence) =>
+      !excludeAtOrBefore || occurrence.getTime() > excludeAtOrBefore.getTime(),
+  );
   if (occurrences.length === 0) return [];
+
+  const existingRows = await db
+    .select({ occurrenceAt: workItems.occurrenceAt })
+    .from(workItems)
+    .where(
+      and(
+        eq(workItems.projectId, series.projectId),
+        eq(workItems.recurrenceSeriesId, series.id),
+        gte(workItems.occurrenceAt, from),
+        lte(workItems.occurrenceAt, to),
+      ),
+    );
+  const existing = new Set(
+    existingRows
+      .map((row) => row.occurrenceAt?.getTime())
+      .filter((value): value is number => value !== undefined),
+  );
+
   const created: WorkItemRow[] = [];
   for (const occurrence of occurrences) {
+    if (existing.has(occurrence.getTime())) continue;
     const row = (
       await db
         .insert(workItems)
@@ -131,7 +151,7 @@ async function materializeOccurrences(
     )[0];
     if (!row) continue;
     created.push(row);
-    await replaceRemindersForWorkItem(db, series.projectId, row, now);
+    await reconcileRemindersForWorkItem(db, series.projectId, row, now);
     await writeActivity(db, {
       projectId: series.projectId,
       objectiveId: series.objectiveId,
@@ -145,32 +165,99 @@ async function materializeOccurrences(
   return created;
 }
 
-/** Materialize active series occurrences for a visible calendar range and the next horizon. */
-export async function ensureOccurrencesForProject(
-  db: PgDb,
-  projectId: string,
-  from: Date,
-  to: Date,
+/**
+ * Materialize all active series into a bounded window. Runs under the shared transaction lock;
+ * the cursor `materialized_until` prevents deleted occurrences from being resurrected.
+ */
+export async function materializeRecurringTasks(
+  pool: PgPool,
   now: Date = new Date(),
-): Promise<void> {
-  const seriesRows = await db
-    .select()
-    .from(recurringTaskSeries)
-    .where(and(eq(recurringTaskSeries.projectId, projectId), eq(recurringTaskSeries.active, true)));
-  if (seriesRows.length === 0) return;
-  const baseStart = Math.min(from.getTime(), now.getTime() - 30 * DAY_MS);
-  const horizon = Math.max(to.getTime() + 7 * DAY_MS, now.getTime() + SERIES_HORIZON_DAYS * DAY_MS);
-  for (const series of seriesRows) {
-    const start = new Date(Math.max(series.dtstart.getTime(), baseStart));
-    const end = new Date(horizon);
-    if (start.getTime() > end.getTime()) continue;
-    await materializeOccurrences(db, series, start, end, now);
-  }
+): Promise<number> {
+  return pool.transaction(async (db) => {
+    await db.execute(sql`select pg_advisory_xact_lock(${MATERIALIZE_LOCK})`);
+    const horizon = new Date(now.getTime() + SERIES_HORIZON_DAYS * DAY_MS);
+    const threshold = new Date(horizon.getTime() - EXTENSION_GRACE_MS);
+    const candidates = await db
+      .select({
+        id: recurringTaskSeries.id,
+        projectId: recurringTaskSeries.projectId,
+        objectiveId: recurringTaskSeries.objectiveId,
+      })
+      .from(recurringTaskSeries)
+      .where(
+        and(
+          eq(recurringTaskSeries.active, true),
+          lt(recurringTaskSeries.materializedUntil, threshold),
+        ),
+      )
+      .orderBy(asc(recurringTaskSeries.materializedUntil))
+      .limit(100);
+
+    let createdCount = 0;
+    for (const candidate of candidates) {
+      if (candidate.objectiveId !== null) {
+        const objective = (
+          await db
+            .select({ status: objectives.status })
+            .from(objectives)
+            .where(
+              and(
+                eq(objectives.projectId, candidate.projectId),
+                eq(objectives.id, candidate.objectiveId),
+              ),
+            )
+            .limit(1)
+            .for("update")
+        )[0];
+        if (!objective || objective.status === "achieved" || objective.status === "cancelled") {
+          await db
+            .update(recurringTaskSeries)
+            .set({ active: false, updatedAt: now })
+            .where(eq(recurringTaskSeries.id, candidate.id));
+          continue;
+        }
+      }
+      const series = (
+        await db
+          .select()
+          .from(recurringTaskSeries)
+          .where(eq(recurringTaskSeries.id, candidate.id))
+          .limit(1)
+          .for("update")
+      )[0];
+      if (!series || !series.active) continue;
+      if (series.materializedUntil.getTime() >= threshold.getTime()) continue;
+      const windowStart = new Date(
+        Math.max(
+          series.dtstart.getTime(),
+          series.materializedUntil.getTime(),
+          now.getTime() - SERIES_BACKFILL_DAYS * DAY_MS,
+        ),
+      );
+      const rows =
+        windowStart.getTime() <= horizon.getTime()
+          ? await materializeOccurrences(
+              db,
+              series,
+              windowStart,
+              horizon,
+              now,
+              series.materializedUntil,
+            )
+          : [];
+      createdCount += rows.length;
+      await db
+        .update(recurringTaskSeries)
+        .set({ materializedUntil: horizon, updatedAt: now })
+        .where(eq(recurringTaskSeries.id, series.id));
+    }
+    return createdCount;
+  });
 }
 
 type CreateRecurringInput = CreateWorkItemInput & { objectiveId?: number | null };
 
-/** Create a series, materialize its first 90 days and return the first generated task. */
+/** Create a series, materialize its first bounded window and return the first generated task. */
 export async function createRecurringTask(
   db: PgDb,
   ctx: ProjectContext,
@@ -189,18 +276,28 @@ export async function createRecurringTask(
   if (objectiveId != null) {
     const objective = (
       await db
-        .select({ id: objectives.id })
+        .select()
         .from(objectives)
         .where(and(eq(objectives.projectId, ctx.projectId), eq(objectives.id, objectiveId)))
         .limit(1)
+        .for("update")
     )[0];
     if (!objective) throw notFound("目标不存在");
+    if (objective.status === "achieved" || objective.status === "cancelled") {
+      throw badRequest("目标已关闭，不能创建定期任务");
+    }
   }
   const allDay = input.allDay ?? true;
-  const timezone = process.env.TZ?.trim() || "Asia/Shanghai";
+  const timezone = readServerConfig().timezone;
   const reminderOffsets = normalizeReminderOffsets(input.reminderOffsetsMinutes);
-  const rrule = buildRRuleText(recurrence, dtstart);
+  const rrule = buildRRuleText(recurrence, dtstart, timezone);
   const now = new Date();
+  const horizon = new Date(
+    Math.max(
+      now.getTime() + SERIES_HORIZON_DAYS * DAY_MS,
+      dtstart.getTime(),
+    ),
+  );
   const ownerId = input.ownerId ?? ctx.userId;
   const series = (
     await db
@@ -217,6 +314,7 @@ export async function createRecurringTask(
         allDay,
         reminderOffsetsMinutes: reminderOffsets,
         active: true,
+        materializedUntil: horizon,
         createdBy: ctx.userId,
         createdAt: now,
         updatedAt: now,
@@ -225,10 +323,12 @@ export async function createRecurringTask(
   )[0];
   if (!series) throw notFound("定期任务创建失败");
 
-  const horizon = new Date(
-    Math.max(now.getTime() + SERIES_HORIZON_DAYS * DAY_MS, dtstart.getTime() + SERIES_HORIZON_DAYS * DAY_MS),
+  const windowStart = new Date(
+    Math.max(
+      dtstart.getTime(),
+      now.getTime() - SERIES_BACKFILL_DAYS * DAY_MS,
+    ),
   );
-  const windowStart = new Date(Math.max(dtstart.getTime(), now.getTime() - 30 * DAY_MS));
   let rows = await materializeOccurrences(db, series, windowStart, horizon, now);
   if (rows.length === 0) {
     rows = await db

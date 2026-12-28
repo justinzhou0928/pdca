@@ -9,19 +9,19 @@ export const optionalText = (max: number) =>
 
 export const requiredText = (label: string, max: number) =>
   z
-    .string({ required_error: `${label}不能为空` })
+    .string({ error: `${label}不能为空` })
     .trim()
     .min(1, `${label}不能为空`)
     .max(max, `${label}最多 ${max} 个字符`);
 
 /** Unix milliseconds. Nullable so the field can be explicitly cleared in a PATCH. */
 export const timestampSchema = z
-  .number({ invalid_type_error: "时间必须是 Unix 毫秒时间戳" })
+  .number({ error: "时间必须是 Unix 毫秒时间戳" })
   .int("时间必须是整数时间戳")
   .positive("时间不合法")
   .nullable();
 
-export const idSchema = z.number({ invalid_type_error: "ID 必须是数字" }).int().positive();
+export const idSchema = z.number({ error: "ID 必须是数字" }).int().positive();
 
-export const emptyToUndefined = <T extends z.ZodTypeAny>(schema: T) =>
+export const emptyToUndefined = <T extends z.ZodType>(schema: T) =>
   z.preprocess((value) => (value === "" ? undefined : value), schema);

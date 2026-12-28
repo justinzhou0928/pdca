@@ -1,9 +1,16 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod config;
+mod guard;
+mod handshake;
+mod logging;
+mod navigation;
 mod server;
 
-use config::{append_log, load_or_create_config, resolve_data_dir, resolve_runtime_dir, DesktopPaths};
+use config::{load_or_create_config, resolve_data_dir, resolve_runtime_dir, DesktopPaths};
+use guard::bootstrap_guard_script;
+use logging::append_log;
+use navigation::{classify_navigation, is_same_local_origin, NavigationDecision};
 use server::{start_server, DesktopServer};
 use std::{
     fs,
@@ -71,13 +78,6 @@ fn build_menu(app: &AppHandle) -> Result<(), String> {
     Ok(())
 }
 
-fn bootstrap_guard_script(bootstrap_url: &str) -> String {
-    let escaped = bootstrap_url.replace('\\', "\\\\").replace('\'', "\\'");
-    format!(
-        "(function(){{var target='{escaped}';setInterval(function(){{if(location.pathname.startsWith('/login')){{location.replace(target);}}}},800);}})();"
-    )
-}
-
 fn setup(app: &mut tauri::App) -> Result<(), String> {
     let handle = app.handle().clone();
     let data_dir = resolve_data_dir()?;
@@ -106,36 +106,42 @@ fn setup(app: &mut tauri::App) -> Result<(), String> {
     app.manage(Arc::clone(&state));
     build_menu(&handle)?;
 
-    let bootstrap_url = server.bootstrap_url();
-    let bootstrap_clone = bootstrap_url.clone();
     let base_url = server.base_url();
+    let token = server.token.clone();
+    let window_url = base_url
+        .parse()
+        .map_err(|error| format!("无法解析本地服务地址：{error}"))?;
+    let navigation_base = base_url.clone();
     let opener = handle.clone();
+    let guard_base = base_url.clone();
+    let guard_token = token.clone();
+    let guard_log_dir = log_dir.display().to_string();
     let window = WebviewWindowBuilder::new(
         &handle,
         "main",
-        WebviewUrl::External(
-            bootstrap_url
-                .parse()
-                .map_err(|error| format!("无法解析本地登录地址：{error}"))?,
-        ),
+        WebviewUrl::External(window_url),
     )
     .title("PDCA 工作台")
     .inner_size(1440.0, 920.0)
     .min_inner_size(1024.0, 700.0)
     .visible(false)
     .on_navigation(move |url| {
-        let value = url.as_str();
-        if value.starts_with(&base_url) || value.starts_with("about:blank") {
-            return true;
+        match classify_navigation(url.as_str(), &navigation_base) {
+            NavigationDecision::Allow => true,
+            NavigationDecision::OpenExternal => {
+                let _ = opener.opener().open_url(url.as_str(), None::<&str>);
+                false
+            }
+            NavigationDecision::Deny => false,
         }
-        if value.starts_with("http://") || value.starts_with("https://") {
-            let _ = opener.opener().open_url(value, None::<&str>);
-        }
-        false
     })
     .on_page_load(move |webview, payload| {
         if let tauri::webview::PageLoadEvent::Finished = payload.event() {
-            let _ = webview.eval(bootstrap_guard_script(&bootstrap_clone));
+            // Only pages that are actually on this launch's loopback origin may receive
+            // the guard script containing the bootstrap token.
+            if is_same_local_origin(payload.url(), &guard_base) {
+                let _ = webview.eval(bootstrap_guard_script(&guard_token, &guard_log_dir));
+            }
             let _ = webview.show();
         }
     })

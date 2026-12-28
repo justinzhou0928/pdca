@@ -57,7 +57,7 @@ export function CreateProjectDialog({ onClose }: { onClose: () => void }) {
           <span className="form-label">项目名称</span>
           <input
             className="form-input"
-            autoFocus
+            data-autofocus
             maxLength={100}
             placeholder="例如：Q4 交付改进"
             value={name}
@@ -71,21 +71,23 @@ export function CreateProjectDialog({ onClose }: { onClose: () => void }) {
 }
 
 export function ProjectSettingsDialog({
-  project,
   onClose,
 }: {
-  project: ProjectSummary;
   onClose: () => void;
 }) {
   const queryClient = useQueryClient();
   const toast = useToast();
-  const canManage = project.role === "owner";
+  const { currentProject: project, can } = useProject();
+  const projectId = project?.id;
+  const canUpdateProject = can("project:update");
+  const canManageMembers = can("project:members:manage");
   const detail = useQuery({
-    queryKey: ["project-detail", project.id],
-    queryFn: () => projectsApi.detail(project.id),
+    queryKey: ["project-detail", projectId],
+    queryFn: () => projectsApi.detail(projectId!),
+    enabled: Boolean(projectId),
   });
-  const [name, setName] = useState(project.name);
-  const [visibility, setVisibility] = useState<ProjectVisibility>(project.visibility);
+  const [name, setName] = useState(project?.name ?? "");
+  const [visibility, setVisibility] = useState<ProjectVisibility>(project?.visibility ?? "private");
   const [email, setEmail] = useState("");
   const [inviteRole, setInviteRole] = useState<"editor" | "viewer">("viewer");
   const [inviteLink, setInviteLink] = useState<string | null>(null);
@@ -93,23 +95,26 @@ export function ProjectSettingsDialog({
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
+    if (!project) return;
     setName(project.name);
     setVisibility(project.visibility);
-  }, [project.id, project.name, project.visibility]);
+  }, [project?.id, project?.name, project?.visibility]);
 
   async function refreshAll(): Promise<void> {
+    if (!projectId) return;
     await Promise.all([
       queryClient.invalidateQueries({ queryKey: ["projects"] }),
-      queryClient.invalidateQueries({ queryKey: ["project-detail", project.id] }),
+      queryClient.invalidateQueries({ queryKey: ["project-detail", projectId] }),
     ]);
   }
 
   async function saveSettings(event: FormEvent): Promise<void> {
     event.preventDefault();
+    if (!projectId) return;
     setBusy(true);
     setError(null);
     try {
-      const updated = await projectsApi.update(project.id, { name: name.trim(), visibility });
+      const updated = await projectsApi.update(projectId, { name: name.trim(), visibility });
       queryClient.setQueryData<ProjectSummary[]>(["projects"], (old) =>
         old?.map((item) => (item.id === updated.id ? updated : item)),
       );
@@ -124,11 +129,11 @@ export function ProjectSettingsDialog({
 
   async function invite(event: FormEvent): Promise<void> {
     event.preventDefault();
-    if (!email.trim()) return;
+    if (!projectId || !email.trim()) return;
     setBusy(true);
     setError(null);
     try {
-      const member = await projectsApi.invite(project.id, email.trim(), inviteRole);
+      const member = await projectsApi.invite(projectId, email.trim(), inviteRole);
       setEmail("");
       if (member.inviteToken) {
         setInviteLink(`${window.location.origin}/join?token=${encodeURIComponent(member.inviteToken)}`);
@@ -155,10 +160,11 @@ export function ProjectSettingsDialog({
   }
 
   async function exportProject(): Promise<void> {
+    if (!projectId) return;
     setBusy(true);
     setError(null);
     try {
-      await downloadExport();
+      await downloadExport(projectId);
       toast.showToast("当前项目已导出为 JSON");
     } catch (cause) {
       setError(cause instanceof ApiError ? cause.message : "导出失败，请重试");
@@ -168,11 +174,11 @@ export function ProjectSettingsDialog({
   }
 
   async function removeMember(memberId: string): Promise<void> {
-    if (!window.confirm("移除这个成员？对方将立即失去项目访问权限。")) return;
+    if (!projectId || !window.confirm("移除这个成员？对方将立即失去项目访问权限。")) return;
     setBusy(true);
     setError(null);
     try {
-      await projectsApi.removeMember(project.id, memberId);
+      await projectsApi.removeMember(projectId, memberId);
       await refreshAll();
       toast.showToast("成员已移除");
     } catch (cause) {
@@ -183,6 +189,8 @@ export function ProjectSettingsDialog({
   }
 
   const members = detail.data?.members ?? [];
+
+  if (!project) return null;
 
   return (
     <Modal title="项目设置" subtitle={project.name} onClose={onClose}>
@@ -197,7 +205,7 @@ export function ProjectSettingsDialog({
               className="form-input"
               value={name}
               maxLength={100}
-              disabled={!canManage}
+              disabled={!canUpdateProject}
               onChange={(event) => setName(event.target.value)}
             />
           </div>
@@ -207,19 +215,19 @@ export function ProjectSettingsDialog({
               id="settings-project-visibility"
               className="form-select"
               value={visibility}
-              disabled={!canManage}
+              disabled={!canUpdateProject}
               onChange={(event) => setVisibility(event.target.value as ProjectVisibility)}
             >
               <option value="private">私有（仅自己）</option>
               <option value="shared">共享（指定成员）</option>
             </select>
           </div>
-          {canManage && (
+          {canUpdateProject && (
             <button className="btn btn--primary btn--small" type="submit" disabled={busy}>
               保存
             </button>
           )}
-          {!canManage && <p className="form-hint">只有项目所有者可以修改项目或管理成员。</p>}
+          {!canUpdateProject && <p className="form-hint">只有项目所有者可以修改项目或管理成员。</p>}
         </div>
       </form>
 
@@ -238,7 +246,7 @@ export function ProjectSettingsDialog({
                   <strong>{member.email}</strong>
                   <small>{ROLE_LABELS[member.role]}{member.userId ? "" : " · 待接受邀请"}</small>
                 </div>
-                {canManage && member.role !== "owner" && (
+                {canManageMembers && member.role !== "owner" && (
                   <button
                     className="btn btn--text btn--small"
                     type="button"
@@ -252,7 +260,7 @@ export function ProjectSettingsDialog({
             ))}
           </div>
         )}
-        {canManage && (
+        {canManageMembers && (
           <form className="invite-form" onSubmit={(event) => void invite(event)}>
             <label className="form-field invite-form__email">
               <span className="form-label">添加成员</span>

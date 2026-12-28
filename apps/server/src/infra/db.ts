@@ -2,6 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import pg, { type PoolClient } from "pg";
 import { PGlite } from "@electric-sql/pglite";
+import { Mutex } from "async-mutex";
 import { drizzle as drizzlePglite } from "drizzle-orm/pglite";
 import { drizzle as drizzleNode } from "drizzle-orm/node-postgres";
 import type { PgDatabase } from "drizzle-orm/pg-core";
@@ -33,10 +34,9 @@ export interface PgPool {
   readonly orm: PgDb;
   query<T = Record<string, unknown>>(text: string, params?: unknown[]): Promise<QueryResult<T>>;
   connect(): Promise<DbClient>;
-  transaction<T>(
-    context: ProjectContext,
-    run: (db: PgDb, ctx: ProjectContext) => Promise<T>,
-  ): Promise<T>;
+  transaction<T>(run: (db: PgDb) => Promise<T>): Promise<T>;
+  /** Serialize work on PGlite's single connection. External PostgreSQL runs immediately. */
+  exclusive<T>(run: () => Promise<T>): Promise<T>;
   end(): Promise<void>;
 }
 
@@ -80,15 +80,16 @@ function createEmbeddedPool(): PgPool {
   const pglite = new PGlite(dir);
   const orm = drizzlePglite(pglite, { schema }) as unknown as PgDb;
   const query = pgliteQuery(pglite);
+  const mutex = new Mutex();
   return {
     embedded: true,
     orm,
     query,
-    // PGlite has one connection. The HTTP layer serializes requests in embedded mode, so a
-    // request's begin/commit never interleaves with another request on this same connection.
+    // PGlite has one connection. Callers acquire an exclusive lease before any raw query,
+    // transaction or explicit client lease. The same lock is shared by HTTP and background jobs.
     connect: async () => ({ query, release: () => {} }),
-    transaction: (context, run) =>
-      orm.transaction(async (tx) => run(tx as unknown as PgDb, context)),
+    transaction: (run) => orm.transaction(async (tx) => run(tx as unknown as PgDb)),
+    exclusive: (run) => mutex.runExclusive(run),
     end: async () => {
       await pglite.close();
     },
@@ -124,25 +125,8 @@ function createExternalPool(connectionString: string): PgPool {
       return { rows: result.rows as T[], rowCount: result.rowCount };
     },
     connect: async () => wrapClient(await native.connect()),
-    transaction: async (context, run) => {
-      const client = await native.connect();
-      try {
-        await client.query("begin");
-        const db = drizzleNode(client, { schema }) as unknown as PgDb;
-        const result = await run(db, context);
-        await client.query("commit");
-        return result;
-      } catch (error) {
-        try {
-          await client.query("rollback");
-        } catch {
-          // The original error is more useful than a rollback failure on a dead connection.
-        }
-        throw error;
-      } finally {
-        client.release();
-      }
-    },
+    transaction: (run) => orm.transaction(async (tx) => run(tx as unknown as PgDb)),
+    exclusive: (run) => run(),
     end: () => native.end(),
   };
 }
@@ -176,5 +160,5 @@ export async function withTransaction<T>(
   context: ProjectContext,
   run: (db: PgDb, ctx: ProjectContext) => Promise<T>,
 ): Promise<T> {
-  return pool.transaction(context, run);
+  return pool.transaction((db) => run(db, context));
 }

@@ -10,7 +10,7 @@
 - **两种分发形态**：
   - `PDCA-<版本>-setup.exe`：NSIS 按当前用户安装的安装包，不需要管理员权限。
   - `PDCA-<版本>-portable.zip`：解压后直接运行 `PDCA.exe`，不安装、不写注册表。
-- **前置条件：系统 WebView2 Runtime**：Windows 11 与多数已更新的 Windows 10 已自带。安装包与便携包均**不包含** WebView2 离线安装器或固定版本运行时；如果目标机器没有 WebView2，需要提前安装 Microsoft Edge WebView2 Evergreen Runtime，否则窗口无法创建。
+- **前置条件：系统 WebView2 Runtime**：Windows 11 与多数已更新的 Windows 10 已自带。NSIS 安装包使用 `downloadBootstrapper`：目标机器缺少 WebView2 时，安装程序会联网下载并静默安装 Evergreen Runtime；**首次安装需要联网**。便携包不包含 WebView2 安装器，目标机器必须已经安装 WebView2，否则窗口无法创建。两种形态都不包含离线安装器或固定版本运行时。
 - **首发范围**：Windows x64。macOS/Linux 桌面包、自动更新、代码签名、系统级通知与云端同步不在范围内。
 
 ## 2. 运行结构
@@ -18,25 +18,35 @@
 ```text
 PDCA.exe（Tauri 2 外壳，Rust 编译，约 4.5 MiB）
    │  1. 使用 %APPDATA%\PDCA 下的 desktop-config.json 和 PGlite 数据目录
-   │  2. 为本机回环地址选择空闲端口，生成随机启动令牌
+   │  2. 生成本轮随机启动令牌与健康挑战值，删除上一次的握手文件
+   │     以 PORT=0 启动内置 Node，由操作系统分配回环端口
    ▼
 runtime/node.exe → runtime/apps/server/dist/index.js（现有 Hono + PGlite 服务）
+   ├─ 真正 listen 后原子写入 <数据目录>\runtime-handshake.json：{ port, pid, challenge }
    ├─ 托管 runtime/apps/web/dist 静态前端
    └─ 数据写入 %APPDATA%\PDCA\pglite
-   │  3. Tauri 等待 /api/health 通过
+   │  3. Tauri 等待握手文件，校验 challenge 与子进程 pid 属于本轮并读取实际端口；
+   │     再请求 GET /api/health?challenge=<challenge>，仅当 proof 等于
+   │     hex(HMAC-SHA256(启动令牌, "pdca-health:" + challenge)) 才视为就绪
    ▼
-WebView2 窗口 → http://127.0.0.1:<临时端口>/api/desktop/session?token=…
-   └─ 服务端校验启动令牌、登录/创建本机账号并写入会话 Cookie，302 到 /today
+WebView2 窗口 → http://127.0.0.1:<实际端口>/（URL 中不携带令牌）
+   └─ 页面加载完成后，外壳只在同一本地 origin 注入守卫脚本：初始化与每 1.5 秒检查
+      GET /api/auth/get-session；没有 user 时 POST /api/desktop/session，并在请求头
+      x-desktop-bootstrap-token 中携带启动令牌；成功后 reload。
+      失败时用 DOM API 显示中文覆盖提示（含「重试」与日志目录），不展示服务端原始 JSON。
 ```
 
-- 服务只监听 `127.0.0.1`，不对局域网开放；每次启动使用新的临时端口。
-- 自动登录入口只对设置了桌面环境变量与启动令牌的进程开放，普通服务器部署不会注册这个路由。
+- 服务只监听 `127.0.0.1`，不对局域网开放；`PORT=0` 由操作系统分配空闲端口，避免外壳先探测端口再启动服务的竞态。实际端口只通过握手文件交给外壳。
+- 启动前外壳删除旧的 `runtime-handshake.json`；若握手超时、challenge/pid 不匹配、子进程提前退出、健康检查非 200 或 `proof` 缺失/不匹配，外壳会结束 Node 子进程并显示可读错误（附 `server.log` 路径），不会打开窗口。
+- 自动登录入口只接受 `POST /api/desktop/session`，令牌放在 `x-desktop-bootstrap-token` 请求头中，不再出现在 URL 或历史记录里；普通服务器部署不会注册这个路由，错误令牌返回 404。成功时返回 200 JSON 并设置会话 Cookie。
+- 主窗口直接打开本地 base URL。WebView2 原生保存会话 Cookie；Cookie 过期后，守卫不再依赖 `/login` 路径判断，而是发现 `/api/auth/get-session` 没有 `user` 即重新建立会话并刷新页面，因此不会卡在登录页。
+- 守卫脚本只在 `http://127.0.0.1:<实际端口>` 的页面加载完成后注入；令牌以转义后的 JS 字符串字面量嵌入（覆盖引号、反斜杠、控制字符、`<`/`>`/`&`、U+2028/2029），不写入 DOM。失败覆盖层完全用 DOM API 创建，不使用 `innerHTML`，也不显示服务端错误 JSON。
+- CSP：页面响应由 Node 的 `secureHeaders` 下发严格 CSP，Tauri 的 `security.csp` 同步收紧。至少包含 `default-src 'self'`、`script-src 'self'`、`connect-src 'self'`、`img-src 'self' data: blob:`、`style-src 'self' 'unsafe-inline'`、`font-src 'self' data:`、`object-src 'none'`、`frame-ancestors 'none'`、`base-uri 'self'`、`form-action 'self'`，不含 `unsafe-eval`。守卫脚本通过 WebView2 宿主脚本注入（Tauri `eval`）执行，不受页面 CSP 的脚本源限制；实测页面内 `eval` 被 CSP 拒绝时守卫仍正常工作，因此不需要放宽 `script-src`。
 - 桌面运行模式由服务端通过 `/api/setup/status` 显式返回；界面不解析浏览器 User-Agent，桌面侧栏因此不显示无意义的「退出」入口。
-- 若页面会话过期并导航到 `/login`，外壳注入的轻量守卫会重新访问自动登录入口。
 - 关闭窗口或菜单「退出」时，外壳关闭 Node 子进程的 stdin；服务收到 EOF 后停止接收请求并关闭 PGlite，超时 5 秒才会强制结束子进程。
 - 外壳在把资源目录交给 Node 前会去除 Windows `\\?\` 扩展路径前缀，确保随包的 Node 22 与 Node 26 都能正确解析服务入口。
 - 服务进程异常退出时，外壳会显示错误对话框并退出；单实例插件保证第二次启动只会激活已打开窗口。
-- 外部链接交给系统浏览器；WebView 只允许访问本次启动的本机回环地址。
+- 导航白名单解析 URL 后精确比较 scheme/host/port，且拒绝带 userinfo 的 URL（包括 `http://127.0.0.1:<端口>@evil.example` 这类伪装）；WebView 只允许本轮 `http://127.0.0.1:<实际端口>` 与 `about:blank`。其他 `http(s)` 链接交给系统浏览器，其他 scheme 一律拒绝。
 - 与 Electron 版不同，便携包运行时不向 `%TEMP%` 自解压，不需要每次启动都展开数百 MB 文件。
 
 ## 3. 本地账号与配置
@@ -51,9 +61,14 @@ WebView2 窗口 → http://127.0.0.1:<临时端口>/api/desktop/session?token=�
 ```
 
 - 本地密码由 `authSecret` 通过 HMAC-SHA256 派生（与 Electron 版算法一致），不单独保存明文或加密密码。
-- Tauri 启动时把邮箱、密钥和本次启动的随机令牌通过环境变量传给 Node 服务；Node 服务负责实际登录/注册并设置会话 Cookie。
+- 配置文件先写同目录临时文件 `.desktop-config.json.<随机>.tmp`，`sync_all` 落盘后再 `rename` 原子替换目标；保存失败会清理临时文件，避免留下半写配置。
+- 加载规则：
+  - JSON 损坏或缺少 `email` / `authSecret`，且数据目录中没有 `pglite/PG_VERSION`：旧文件保留为 `desktop-config.json.corrupt-<毫秒时间戳>`（同名时追加序号），随后生成新的 32 字节随机十六进制 `authSecret` 配置；首次启动（无配置、无数据库）仍直接生成。
+  - JSON 损坏或缺少字段但已有数据库，或配置缺失但已有数据库：拒绝启动并提示从备份恢复，不移动、不覆盖旧文件，也不会生成新密钥。
+  - 校验规则保持原样：旧配置中的短 `authSecret` 仍然接受，以免破坏旧数据库；新生成的一律为 64 位随机十六进制。
+- Tauri 启动时把邮箱、密钥、本轮随机启动令牌、健康挑战值和握手文件路径通过环境变量传给 Node 服务；Node 服务负责实际登录/注册并设置会话 Cookie。
 - 不提供找回密码界面。删除配置而保留数据库会导致新密钥无法登录旧账号，因此不要把两者拆开备份或替换。
-- 配置文件损坏或缺失时不会静默生成新密钥覆盖；若检测到已有 PGlite 数据但缺少配置，应用会报错并要求先从备份恢复 `desktop-config.json`。
+- `desktop-config.json.corrupt-*` 仅用于事后排查；确认无需恢复后可手动删除。若已生成新配置和新数据库，不要再用旧数据库搭配新密钥。
 
 ## 4. 数据目录、菜单与备份
 
@@ -63,9 +78,13 @@ WebView2 窗口 → http://127.0.0.1:<临时端口>/api/desktop/session?token=�
 |---|---|
 | `pglite/` | 全部业务数据（PGlite 数据库、WAL） |
 | `desktop-config.json` | 本地账号邮箱与随机 `authSecret` |
-| `logs/desktop.log` | 外壳启动、窗口与退出日志 |
+| `desktop-config.json.corrupt-<timestamp>` | 配置损坏且无数据库时自动保留的旧配置，不参与正常启动 |
+| `runtime-handshake.json` | 每次启动由 Node 写入的握手文件（实际端口、PID、challenge）；正常退出时删除，下次启动前也会清理，不参与备份 |
+| `logs/desktop.log` | 外壳启动、窗口与退出日志；写前按大小轮转，超过 5 MiB 时保留 `.1`、`.2`、`.3` 三份备份 |
 | `logs/server.log` | 内置服务、迁移与数据库日志 |
 | WebView2 缓存目录 | Tauri 的本地应用数据目录中被 WebView2 管理的缓存，可丢弃，不参与备份 |
+
+`logs/desktop.log` 由 Rust 外壳写入：每条日志写入前检查当前文件大小，若追加该行会超过 5 MiB（`5 * 1024 * 1024` 字节），先把 `.2` 轮转为 `.3`、`.1` 轮转为 `.2`、当前文件轮转为 `.1`（最多保留 3 份备份），再写新文件。`logs/server.log` 由 Node 进程通过继承的标准输出句柄直接写入，外壳无法在 Node 持有句柄时安全轮转它；目前**不对其轮转**，留待 Node 侧处理。
 
 旧 Electron 桌面版升级时无需迁移：沿用同一数据目录和配置格式，首次用 Tauri 版启动仍会自动登录原本地账号。
 
@@ -85,21 +104,25 @@ WebView2 窗口 → http://127.0.0.1:<临时端口>/api/desktop/session?token=�
 
 ## 5. 开发与运行
 
-前置要求：Node.js 22+、npm、Rust stable（1.97+）、带「使用 C++ 的桌面开发」工作负载的 Visual Studio（含 MSVC 生成工具和 Windows SDK）、Windows x64。仓库根目录先构建，再准备桌面运行时：
+前置要求：Node.js **22.24.0**（构建时与 `.node-version` 精确一致；发布工作流强制）、npm 11.20.0、Rust 1.101.0（见 `rust-toolchain.toml`）、带「使用 C++ 的桌面开发」工作负载的 Visual Studio（含 MSVC 生成工具和 Windows SDK）、Windows x64。仓库根目录先构建，再准备桌面运行时：
 
 ```bash
-npm install
+npm ci
 npm run build
 cd desktop
-npm install
+npm ci
 npm run prepare:runtime
 npm start
 ```
 
 - `npm start` 会先运行 `prepare:runtime`，再执行 `tauri dev`。
-- `prepare:runtime` 把服务端最小生产依赖、构建产物和当前构建机的 `node.exe` 整理到 `desktop/runtime`。不会包含 Vitest、Vite、Rollup、esbuild 或 React 等开发/前端依赖，也会剔除 source map 与类型声明。
+- `npm run build` 在根目录写入 `.build-stamp.json`（输入源码与锁文件的哈希、三份 dist 的哈希）。`prepare:runtime` 会校验构建戳：缺少构建戳、源码/锁文件变化而 dist 未重建、或 dist 被手工改动都会失败，从而拒绝打包旧前端/服务端。
+- `prepare:runtime` 按提交在仓库中的 `desktop/runtime-lock.json` 执行 `npm ci --omit=dev`，只安装服务端生产依赖；该锁的根依赖必须与 `apps/server/package.json` 完全一致，否则失败。服务端依赖变化时运行 `node desktop/scripts/prepare-runtime.mjs --update-lock` 重新生成锁并提交。不会包含 Vitest、Vite、Rollup、esbuild 或 React 等开发/前端依赖，也会剔除 source map 与类型声明。
+- 复制的是当前 Node 可执行文件；默认要求其版本与 `.node-version` 精确相等。仅本地开发可通过 `PDCA_DESKTOP_ALLOW_NODE_MISMATCH=1` 跳过（会打印警告，发布构建不设置该变量）。
+- `runtime/runtime-manifest.json` 记录运行时版本、源码/产物/锁文件哈希、Node 版本与可执行文件 SHA-256；`smoke:runtime` 会校验 Node 哈希与版本要求。
 - Tauri 开发态使用同一份运行时；它会在找不到资源目录时回退到 `desktop/runtime`。
 - 测试用 `PDCA_DESKTOP_DATA_DIR` 指定隔离的数据目录。
+- 真实 WebView 验证可给 WebView2 设置 `WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS=--remote-debugging-port=<端口>`，再用 Playwright 的 `chromium.connectOverCDP` 检查自动登录、CSP、Cookie 过期恢复与失败重试。
 - 桌面构建需要网络下载 Cargo 依赖与 Tauri 的 NSIS 工具链；首次下载后可复用缓存。终端用户运行应用不需要这些工具。
 
 不启动窗口也可以验证运行时的完整登录链路：
@@ -108,7 +131,13 @@ npm start
 npm run smoke:runtime
 ```
 
-它会启动整理后的 Node 服务，验证健康检查、错误令牌被拒绝、自动登录创建会话、Web 页面可访问，以及关闭 stdin 后服务以代码 0 退出。
+脚本先校验 `runtime-manifest.json` 的 Node 版本/哈希，然后以与外壳相同的方式启动服务：`PORT=0`、本轮 `PDCA_DESKTOP_HEALTH_CHALLENGE`、`PDCA_DESKTOP_HANDSHAKE_FILE` 和 `PDCA_DESKTOP_BOOTSTRAP_TOKEN`，不设置 `BETTER_AUTH_URL`。它验证握手文件（challenge、pid、实际端口）、`/api/health?challenge=...` 的 HMAC proof（普通 `/api/health` 不返回 proof）、错误令牌返回 404、`POST /api/desktop/session` + 请求头 bootstrap 建立会话、两次 bootstrap 都可用、Web 页面及其 CSP 响应头可访问，以及关闭 stdin 后服务以代码 0 退出并删除握手文件。
+
+Rust 单测（握手解析与端口、HMAC/proof、导航同源判断、配置原子写与损坏恢复、日志轮转、守卫脚本字符串转义）：
+
+```bash
+cargo test --manifest-path desktop/src-tauri/Cargo.toml
+```
 
 ## 6. 构建 Windows 安装包与便携包
 
@@ -123,12 +152,12 @@ npm run dist:win
 - `release/PDCA-<版本>-portable.zip`：免安装包，包含 `PDCA.exe` 与 `runtime/`。
 - 打包脚本会打印两个文件的 SHA-256；CI 还会生成 `SHA256SUMS.txt`。
 
-当前本机构建实测（Node 26、Rust 1.101、Tauri CLI 2.13.1）；GitHub Actions 使用 Node 22，产物通常更小：
+本机构建实测（Node 22.24.0、Rust 1.101、Tauri CLI 2.13.1；未签名，仅本地验证）：
 
 | 产物 | 大小 | 说明 |
 |---|---:|---|
-| 本地构建的安装包（Node 26） | 34.0 MiB | NSIS 按当前用户安装，已执行静默安装、启动与卸载验证 |
-| 本地构建的便携包（Node 26） | 53.8 MiB | 解压后可直接运行，已执行真实窗口验证 |
+| 本地构建 0.3.0 安装包（Node 22.24.0） | 31.4 MiB | NSIS 按当前用户安装；本轮未在干净机器执行安装/卸载 |
+| 本地构建 0.3.0 便携包（Node 22.24.0） | 50.0 MiB | 由同一 release 可执行文件与运行时打包 |
 | GitHub Release `v0.2.1` 安装包（Node 22） | 30.3 MiB | 从 Release 下载并校验摘要，已实际安装、启动与卸载验证 |
 | GitHub Release `v0.2.1` 便携包（Node 22） | 48.7 MiB | 发布工作流构建；Node 22 运行时已验证真实窗口 |
 | 便携包内的 `PDCA.exe` | 4.5 MiB | Tauri 外壳，不含 Chromium |
@@ -136,28 +165,28 @@ npm run dist:win
 
 作为对比，迁移前 Electron 免安装单文件为 121.5 MiB，解包后约 476.9 MiB；安装包下降约 72%。便携包使用 ZIP 压缩，比 NSIS 安装包大约 20 MiB。便携包内的运行时包含当前构建机的完整 Node 可执行文件；进一步压缩需要替换 Node 运行时并改用 SQLite，这不在本次迁移范围内。
 
-NSIS 安装包当前**未进行代码签名**，Windows SmartScreen 可能提示未知发布者；正式分发前应配置证书并在可信环境验证。WebView2 存在性不会在打包或安装时自动检查或补装，详见第 7 节。
+本地直接运行 `npm run dist:win` 生成的安装包是未签名产物，只用于开发验证。正式发布工作流在 Windows 作业开始前强制检查 `WINDOWS_SIGNING_PFX_BASE64` 与 `WINDOWS_SIGNING_PFX_PASSWORD` 两个受保护 environment secret，并使用 `signtool` 签名应用可执行文件与安装器、校验 `Get-AuthenticodeSignature` 状态为 `Valid`；缺少证书时作业失败，不会悄悄发布“正式”未签名版本。历史 `v0.2.1` 是签名接入前的未签名版本。
 
 应用图标源文件为 `desktop/assets/icon.png` 与 `desktop/assets/icon.ico`，Tauri 使用 `desktop/src-tauri/icons/icon.ico`。
 
 ## 7. 已知限制
 
 - 桌面版与服务器版共享完整界面，包括项目创建、成员邀请与平台管理入口；但服务只监听本机，邀请链接仅在应用运行期间对本机有效，实际是单机单用户使用。
-- 依赖系统 WebView2；安装包目前使用 `webviewInstallMode: "skip"`，不会联网下载也不会离线安装 WebView2。需要完全离线且无 WebView2 的机器应在分发前预装运行时，或改用固定版本 WebView2（会显著增大体积）。
+- 依赖系统 WebView2；NSIS 安装包使用 `webviewInstallMode: "downloadBootstrapper"`，缺少运行时的机器首次安装需要联网下载 Evergreen Bootstrapper。便携包不包含 WebView2 安装器；完全离线且无 WebView2 的机器需要预先安装或后续改用固定版本 WebView2（会显著增大体积）。
 - 没有自动更新、崩溃上报、系统托盘、开机自启或系统通知；提醒仍只在界面内显示。
 - 没有内置自动备份或云同步；整库备份需要先退出应用。
 - 登录会话过期会自动恢复，但本地密码不对用户开放；不提供切换本地账号的能力。
 - 便携包不再是单文件 exe，而是包含外壳与 `runtime/` 的 ZIP；换来的是启动时无需反复自解压。
 - 构建机需要 Rust、MSVC 生成工具和 Windows SDK；不要把它们和终端用户运行时要求混为一谈。
-- 单文件/安装包未签名，尚未在干净 Windows 虚拟机中由非管理员用户实测。
+- 本地开发构建未签名；正式发布必须经代码签名。干净 Windows 虚拟机与非管理员用户安装/升级矩阵仍需在具备签名证书和发布凭据后执行。
 
 ## 8. 已执行的验证
 
-- `npm run verify`：类型检查、29 个服务端测试、覆盖率、构建与护栏全部通过（重复率 0.36%）。
-- `npm run test:e2e`：Playwright 6 个浏览器流程全部通过（包含桌面运行模式隐藏退出入口）。
-- `desktop/scripts/smoke-runtime.mjs`：最小运行时的健康检查、错误令牌拒绝、自动登录、Web 静态资源与 stdin 优雅退出全部通过。
-- Rust 外壳 `cargo test --release`：5 个配置与数据保护单元测试通过（首次创建、读取旧配置字段、配置损坏不覆盖、已有数据库不生成新密钥、Windows 扩展路径规范化）。
-- 最终便携包通过 WebView2 调试协议连接真实 Tauri 窗口复验：自动登录为本地用户，今日页与原生菜单正常显示，桌面侧栏不显示「退出」，并能在界面中创建任务。
-- Node 22 兼容性复验：使用 Node 22.24.0 运行时与修复后的外壳启动真实 Tauri 窗口，自动登录、隐藏退出和任务创建全部通过。
-- 关闭与重启：同一外壳的便携包测试中，关闭窗口后外壳与服务均以退出码 0 结束；同一数据目录重启后仍为自动登录状态，任务列表保留刚创建的验证任务。
+- `npm run verify`（2026-12-28 最终）：类型检查、服务端 20 个文件 / 68 条测试与覆盖率（Statements 78.38%、Branches 65.29%、Functions 76.29%、Lines 83.8%）、前端 14 个文件 / 37 条测试、构建与构建戳、版本/配置校验、护栏全部通过（重复率 0.31%）。
+- `npm run test:e2e`：Playwright 6 条浏览器流程全部通过（安装/管理员、邀请、任务、检查关闭重开、日历周期与提醒、桌面运行模式隐藏退出入口）。
+- 运行时冒烟：`desktop/scripts/smoke-runtime.mjs` 通过（PORT=0 握手、健康 challenge 的 HMAC proof、错误令牌拒绝、POST bootstrap 两次可用、Web 资源与 CSP、stdin 优雅退出）；运行时由 Node 22.24.0 精确生成，`runtime-manifest.json` 记录 Node 版本与 SHA-256 并由冒烟测试校验。
+- Rust 外壳：24 条单元测试通过（握手解析/HMAC、导航同源、配置原子写与损坏恢复、桌面日志与 `server.log` 轮转、守卫脚本转义）。
+- 真实 Tauri 0.3.0 release：通过 WebView2 调试协议连接真实窗口，自动登录为 `local@pdca.local`；清 Cookie 并 reload 后路径仍为 `/today`，项目切换器可见，Cookie 过期自动恢复成功；`bootstrapTokenInUrl:false`；服务端日志确认 `POST /api/desktop/session` 200。
+- 本机构建产物（未签名）：`PDCA-0.3.0-setup.exe` 31.4 MiB、`PDCA-0.3.0-portable.zip` 50.0 MiB；便携包由同一 release 与运行时打包。
+- 历史记录：v0.2.1 正式安装包已从 Release 下载、校验摘要、静默安装、自动登录、隐藏退出、任务创建与卸载清理；本地 Node 26 构建曾完成真实窗口验证。
 - GitHub Release `v0.2.1`：发布工作流全部作业成功；从 Release 下载的安装包 SHA-256 与资产摘要一致，静默安装成功，安装后的 `PDCA.exe`（ProductVersion 0.2.1，内置 Node 22.24.0）完成自动登录、隐藏退出和任务创建验证，卸载后程序目录、快捷方式、注册表卸载项与测试数据均清理干净。

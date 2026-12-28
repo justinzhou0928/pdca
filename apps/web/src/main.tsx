@@ -58,7 +58,14 @@ function Root() {
       </div>
     );
   }
-  if (runtime.setupRequired) return <SetupPage onConfigured={check} />;
+  if (runtime.setupRequired) {
+    return (
+      <SetupPage
+        stage={runtime.setupStage ?? "database"}
+        onConfigured={check}
+      />
+    );
+  }
   return (
     <QueryClientProvider client={queryClient}>
       <ToastProvider>

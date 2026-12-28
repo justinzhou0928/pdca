@@ -4,7 +4,7 @@ import type {
   ActivityKind,
   Comment,
   ExportPayload,
-  ProjectSummary,
+  ProjectDetail,
   Worklog,
 } from "@pdca/shared";
 import type { PgDb } from "../../infra/db.js";
@@ -15,9 +15,11 @@ import { workItems, worklogs } from "../work/schema.js";
 import { toWorkItem } from "../work/dto.js";
 import { activities, comments } from "../timeline/schema.js";
 import { activitySummary } from "../timeline/activity.js";
+import { recurringTaskSeries, reminders } from "../calendar/schema.js";
 
 /** Full project export for backup/portability. RLS scopes every query to the active project. */
-export async function exportAll(db: PgDb, project: ProjectSummary): Promise<ExportPayload> {
+export async function exportAll(db: PgDb, detail: ProjectDetail): Promise<ExportPayload> {
+  const project = detail.project;
   const objectiveRows = await db
     .select()
     .from(objectives)
@@ -48,6 +50,16 @@ export async function exportAll(db: PgDb, project: ProjectSummary): Promise<Expo
     .from(activities)
     .where(eq(activities.projectId, project.id))
     .orderBy(asc(activities.id));
+  const seriesRows = await db
+    .select()
+    .from(recurringTaskSeries)
+    .where(eq(recurringTaskSeries.projectId, project.id))
+    .orderBy(asc(recurringTaskSeries.createdAt), asc(recurringTaskSeries.id));
+  const reminderRows = await db
+    .select()
+    .from(reminders)
+    .where(eq(reminders.projectId, project.id))
+    .orderBy(asc(reminders.id));
 
   const actors = await loadActors(db, [
     ...workRows.map((row) => row.ownerId),
@@ -89,13 +101,42 @@ export async function exportAll(db: PgDb, project: ProjectSummary): Promise<Expo
   });
 
   return {
+    schemaVersion: 1,
     exportedAt: new Date().toISOString(),
     project,
+    members: detail.members,
     objectives: objectiveRows.map(toObjective),
     workItems: workRows.map((row) => toWorkItem(row, actorOf(actors, row.ownerId))),
     checkIns: checkRows.map((row) => toCheckIn(row, actorOf(actors, row.createdBy))),
     comments: mappedComments,
     worklogs: mappedWorklogs,
     activities: mappedActivities,
+    recurringSeries: seriesRows.map((row) => ({
+      id: row.id,
+      objectiveId: row.objectiveId,
+      title: row.title,
+      description: row.description,
+      ownerId: row.ownerId,
+      rrule: row.rrule,
+      timezone: row.timezone,
+      dtstart: row.dtstart.getTime(),
+      allDay: row.allDay,
+      reminderOffsetsMinutes: row.reminderOffsetsMinutes,
+      active: row.active,
+      materializedUntil: row.materializedUntil.getTime(),
+      createdBy: row.createdBy,
+      createdAt: row.createdAt.getTime(),
+      updatedAt: row.updatedAt.getTime(),
+    })),
+    reminders: reminderRows.map((row) => ({
+      id: row.id,
+      workItemId: row.workItemId,
+      userId: row.userId,
+      offsetMinutes: row.offsetMinutes,
+      remindAt: row.remindAt.getTime(),
+      status: row.status,
+      createdAt: row.createdAt.getTime(),
+      updatedAt: row.updatedAt.getTime(),
+    })),
   };
 }

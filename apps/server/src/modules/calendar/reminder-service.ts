@@ -26,32 +26,67 @@ interface ReminderSource {
   reminderOffsetsMinutes: number[];
 }
 
-/** Rebuild the pending reminder rows for one task after it is created or rescheduled. */
-export async function replaceRemindersForWorkItem(
+/**
+ * Reconcile reminders in place. Unchanged rows keep their ID and read/snooze state; only
+ * changes to the effective recipient, offset or computed reminder time update a row.
+ */
+export async function reconcileRemindersForWorkItem(
   db: PgDb,
   projectId: string,
   item: ReminderSource,
   now: Date = new Date(),
 ): Promise<void> {
-  await db
-    .delete(reminders)
+  const existing = await db
+    .select()
+    .from(reminders)
     .where(and(eq(reminders.projectId, projectId), eq(reminders.workItemId, item.id)));
-  if (item.status === "done" || item.status === "cancelled" || !item.dueAt) return;
+  const inactive = item.status === "done" || item.status === "cancelled" || !item.dueAt;
   const userId = item.ownerId ?? item.createdBy;
-  if (!userId) return;
-  const offsets = normalizeReminderOffsets(item.reminderOffsetsMinutes);
-  if (offsets.length === 0) return;
-  const rows = offsets.map((offsetMinutes) => ({
-    projectId,
-    workItemId: item.id,
-    userId,
-    offsetMinutes,
-    remindAt: new Date(item.dueAt!.getTime() - offsetMinutes * 60_000),
-    status: "pending" as const,
-    createdAt: now,
-    updatedAt: now,
-  }));
-  await db.insert(reminders).values(rows).onConflictDoNothing();
+  const offsets = inactive || !userId ? [] : normalizeReminderOffsets(item.reminderOffsetsMinutes);
+  const desired = new Map(
+    offsets.map((offsetMinutes) => [
+      offsetMinutes,
+      new Date(item.dueAt!.getTime() - offsetMinutes * 60_000),
+    ]),
+  );
+  const desiredUser = userId ?? "";
+
+  const staleIds = existing
+    .filter((row) => row.userId !== desiredUser || !desired.has(row.offsetMinutes))
+    .map((row) => row.id);
+  if (staleIds.length > 0) {
+    await db
+      .delete(reminders)
+      .where(and(eq(reminders.projectId, projectId), inArray(reminders.id, staleIds)));
+  }
+
+  for (const [offsetMinutes, remindAt] of desired) {
+    const current = existing.find(
+      (row) => row.userId === desiredUser && row.offsetMinutes === offsetMinutes,
+    );
+    if (!current) {
+      await db
+        .insert(reminders)
+        .values({
+          projectId,
+          workItemId: item.id,
+          userId: desiredUser,
+          offsetMinutes,
+          remindAt,
+          status: "pending",
+          createdAt: now,
+          updatedAt: now,
+        })
+        .onConflictDoNothing();
+      continue;
+    }
+    if (current.remindAt.getTime() !== remindAt.getTime()) {
+      await db
+        .update(reminders)
+        .set({ remindAt, status: "pending", updatedAt: now })
+        .where(eq(reminders.id, current.id));
+    }
+  }
 }
 
 function toReminderItem(row: {
@@ -114,7 +149,8 @@ export async function listDueReminders(
         inArray(workItems.status, ["todo", "doing"]),
       ),
     )
-    .orderBy(asc(reminders.remindAt));
+    .orderBy(asc(reminders.remindAt))
+    .limit(500);
   const items = rows.map(toReminderItem);
   return { items, dueCount: items.length };
 }

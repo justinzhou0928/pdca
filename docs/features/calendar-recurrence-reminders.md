@@ -1,6 +1,6 @@
 # 日历、定期任务与提醒 — 需求整理与方案调研
 
-> 状态：第一阶段已实现（2026-12-27）；提醒仅界面内显示。实现范围见第 9 节。
+> 状态：第一阶段已实现（2026-12-27），并在工业级整改中修正了时区、物化、提醒对账与关闭语义（见第 9.1 节）；提醒仅界面内显示。实现范围见第 9 节。
 >
 > 效果图：[今日页日历](../design/prototype/calendar-today.html)（[截图](../design/screenshots/calendar-today-mockup.png)）、
 > [新建定期任务](../design/prototype/recurring-task-dialog.html)（[截图](../design/screenshots/recurring-task-dialog-mockup.png)）。
@@ -249,11 +249,11 @@ Outlook Calendar 的组合方式与我们要做的方向一致：
 - **日历**：使用 `@fullcalendar/react` 7.2.0（MIT 标准版）的 `dayGridMonth` / `timeGridWeek` / `multiMonthYear` / `listMonth` 视图，配合 `skeleton.css` 与项目自定义样式。默认月视图、周一为一周开始、默认“我负责的”，可切“项目全部”。月历格子最多展示 2 条（窗口高度 <820px 时 1 条），其余折叠为“+N 更多”；点击日期、更多或事件会联动右侧详情与编辑。
 - **年视图**：今日页新增“年”标签，`multiMonthYear` 以多列卡片展示 12 个紧凑月历（宽屏 4 列、窄一些自动降到 2–3 列）。事件压缩为按类型着色的细条，悬停可看标题；点击日期仍更新右侧当天安排；切换到“月”会打开选中日期所在月份；上/下页按年切换，跨年时自动补齐定期任务实例。年视图在日历区域内滚动，页面与右侧栏保持一屏不动。
 - **事件**：普通任务、定期任务实例、目标下一次检查、已完成任务和逾期任务。右侧“全部”会把逾期事项置顶；“待提醒”只筛出有到期提醒的事项。目标检查在当前阶段只作为日历事件，不单独生成提醒。
-- **定期任务**：新增 `app.recurring_task_series`，`work_items` 增加 `recurrence_series_id / occurrence_at / all_day / reminder_offsets_minutes`。使用 `rrule` 2.8.1（BSD-3-Clause）生成实例；支持每天、每周（多选星期）、每月（1–31 日或最后一天）、每年；间隔 1–99；结束条件为永不、指定日期或次数。创建时生成约 90 天内的实例（可回溯 30 天），之后在日历查询时按需补齐；`(recurrence_series_id, occurrence_at)` 唯一约束防止重复生成。每个实例都是普通 `WorkItem`，可以独立完成、取消、改期和写工时。
+- **定期任务**：新增 `app.recurring_task_series`，`work_items` 增加 `recurrence_series_id / occurrence_at / all_day / reminder_offsets_minutes`。使用 `rrule-temporal` + `@js-temporal/polyfill` 按系列持久化的 IANA 时区生成实例；支持每天、每周（多选星期）、每月（1–31 日或最后一天）、每年；间隔 1–99；结束条件为永不、指定日期或次数。实例由后台调度器有界生成并记录 `materialized_until`；`(recurrence_series_id, occurrence_at)` 唯一约束防止重复生成。每个实例都是普通 `WorkItem`，可以独立完成、取消、改期和写工时；已删除的实例不会被调度器复活。
 - **任务弹窗**：统一为“新建任务 / 编辑任务”。新建入口合并了“新建定期任务”和“新建任务”，弹窗内包含“重复”“提醒”区块；可选择所属目标或独立任务；截止时间支持“全天”（当天 23:59）或具体时刻。编辑定期实例只修改当前这一次，弹窗会明确提示。暂不支持把已有普通任务改成定期任务。
-- **界面内提醒**：新增 `app.reminders`，任务或定期实例可设置多个提前量（预设 0 / 15 / 60 分钟、1 天、3 天，范围 0–43200 分钟，最多 10 个）。接收人为负责人，未分配时回退到创建人。任务完成或取消后，对应提醒会被清除；任务改期时按新的截止时间重建。顶部铃铛（60 秒轮询）显示到期未读数量并跳转今日页；右侧“当天安排”支持“稍后”（10 分钟）、“知道了”和“全部已读”。第一阶段不发送邮件、短信或系统推送。
-- **接口**：`GET /api/calendar?from&to&scope`（区间最长 380 天，覆盖年视图可见的约 53 周）、`GET /api/work-items/:id`、`GET /api/reminders`、`POST /api/reminders/:id/read`、`POST /api/reminders/:id/snooze`、`POST /api/reminders/read-all`。所有接口继续在应用层按项目与角色权限校验，不使用 RLS 或第二套数据库角色。
-- **迁移**：`apps/server/src/db/pg/migrations/0001_calendar_recurrence_reminders.sql`。已有任务默认 `all_day=true`、无提醒；生成实例的 `due_at = occurrence_at`。定期任务暂不支持作为子任务。
+- **界面内提醒**：新增 `app.reminders`，任务或定期实例可设置多个提前量（预设 0 / 15 / 60 分钟、1 天、3 天，范围 0–43200 分钟，最多 10 个）。接收人为负责人，未分配时回退到创建人。任务完成或取消后，对应提醒会被清除；提醒按稳定键 `(work_item_id, user_id, offset_minutes)` 对账，无关字段或状态更新不会改变提醒 ID 和已读/稍后状态，仅截止时间、负责人或提前量实际变化时重置。顶部铃铛（60 秒轮询）显示到期未读数量并跳转今日页；右侧“当天安排”支持“稍后”（10 分钟）、“知道了”和“全部已读”。第一阶段不发送邮件、短信或系统推送。
+- **接口**：`GET /api/calendar?from&to&scope`（区间最长 380 天，仅只读查询，不会触发生成实例）、`GET /api/work-items/:id`、`GET /api/reminders`、`POST /api/reminders/:id/read`、`POST /api/reminders/:id/snooze`、`POST /api/reminders/read-all`。所有接口继续在应用层按项目与角色权限校验，不使用 RLS 或第二套数据库角色。
+- **迁移**：`0001_calendar_recurrence_reminders.sql` 建立日历表；`0002_integrity_remediation.sql` 增加 `materialized_until`、检查幂等键、提醒稳定唯一索引并修正外键。已有任务默认 `all_day=true`、无提醒；生成实例的 `due_at = occurrence_at`。定期任务暂不支持作为子任务。
 - **测试**：新增浏览器用例 `e2e/calendar.spec.ts`（统一弹窗创建定期任务、跨周实例、年视图 12 个月与跨年实例、提醒到期、稍后/知道了/全部已读、一屏校验）；当时已有的 4 条 E2E 保持通过。临时 API 验证覆盖定期生成、月底规则、提醒生命周期、跨项目隔离与 viewer 权限。
 
 ### 与规划的差异（有意延后）
@@ -261,6 +261,14 @@ Outlook Calendar 的组合方式与我们要做的方向一致：
 - 定期系列的“系列编辑 / 暂停 / 跳过某一次”未做，当前只支持单次实例编辑。
 - 未做拖拽改期、点击空白日期新建时自动带入日期、目标检查提醒、默认提醒偏好和移动端专项优化。
 - 甘特图仍暂缓，等待开始时间、工期和依赖等数据基础。
+
+### 9.1 工业级整改后的实现变更（2026-12-28）
+
+- **时区与 DST**：RRULE 不再使用进程本地时区。系列持久化 IANA 时区，计算时先把绝对时刻转成该时区的本地墙钟时间，再交给 `rrule-temporal`，输出再转回真实 UTC 时刻；跨春季/秋季 DST 保持本地钟面时间。
+- **只读读取与有界调度**：`GET /api/calendar` 只读。后台调度器每 5 分钟运行一次，最多回补 30 天、预生成未来 90 天，单批最多 100 个系列；所有数据库访问经 PGlite 的 `pool.exclusive` 租约与 HTTP 串行。`materialized_until` 防止已删除实例被重新生成。viewer 或只读请求不再产生写放大。
+- **关闭目标语义**：检查提交在同一事务内取消未完成的 todo/doing 任务、删除提醒、停用重复系列并写 Activity。关闭时生成的后续任务为独立任务（`objectiveId = null`）；重开不自动恢复重复系列。
+- **检查幂等**：检查提交必须携带客户端 `clientRequestId`，每个目标下唯一；重试返回同一条检查、Activity 与后续任务。前端在重试期间复用同一请求 ID。
+- **并发与限制**：周期任务物化、任务更新与重排使用目标行锁/事务级 advisory lock 协议；检查提交、周期生成均有跨项目集成测试。
 
 ## 10. 参考链接
 

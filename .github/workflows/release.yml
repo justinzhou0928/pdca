@@ -16,22 +16,27 @@ jobs:
   test:
     name: Verify and E2E
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 25
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
         with:
-          node-version: 22
+          node-version-file: .node-version
           cache: npm
           cache-dependency-path: |
             package-lock.json
             desktop/package-lock.json
 
+      - name: Activate the pinned npm version
+        run: |
+          npm install -g npm@11.20.0
+          npm --version
+
       - name: Install dependencies
         run: npm ci
 
-      - name: Typecheck, unit tests, build and guard
+      - name: Typecheck, coverage, build and guard
         run: npm run verify
 
       - name: Install Playwright Chromium
@@ -41,20 +46,43 @@ jobs:
         run: npm run test:e2e
 
   windows-portable:
-    name: Windows installer and portable archive
+    name: Signed Windows installer and portable archive
     runs-on: windows-latest
     timeout-minutes: 60
     needs: test
+    environment: release
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
+    env:
+      WINDOWS_SIGNING_PFX_BASE64: ${{ secrets.WINDOWS_SIGNING_PFX_BASE64 }}
+      WINDOWS_SIGNING_PFX_PASSWORD: ${{ secrets.WINDOWS_SIGNING_PFX_PASSWORD }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
 
-      - uses: actions/setup-node@v4
+      - name: Require a trusted Windows signing certificate
+        shell: pwsh
+        run: |
+          if ([string]::IsNullOrWhiteSpace($env:WINDOWS_SIGNING_PFX_BASE64)) {
+            throw "WINDOWS_SIGNING_PFX_BASE64 is not configured. Formal releases must be Authenticode signed."
+          }
+          if ([string]::IsNullOrWhiteSpace($env:WINDOWS_SIGNING_PFX_PASSWORD)) {
+            throw "WINDOWS_SIGNING_PFX_PASSWORD is not configured."
+          }
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
         with:
-          node-version: 22
+          node-version-file: .node-version
           cache: npm
           cache-dependency-path: |
             package-lock.json
             desktop/package-lock.json
+
+      - name: Activate the pinned npm version
+        run: |
+          npm install -g npm@11.20.0
+          npm --version
 
       - name: Install application dependencies
         run: npm ci
@@ -62,11 +90,11 @@ jobs:
       - name: Build shared, server and web
         run: npm run build
 
-      - name: Set up Rust
-        uses: dtolnay/rust-toolchain@stable
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1
+        with:
+          toolchain: 1.101.0
 
-      - name: Cache Rust build artifacts
-        uses: swatinem/rust-cache@v2
+      - uses: swatinem/rust-cache@e9d7b9f1e587218970671bac74e5511ed9506e6a
         with:
           workspaces: desktop/src-tauri -> target
 
@@ -77,17 +105,71 @@ jobs:
           npm ci
           $version = "${{ github.ref_name }}".Substring(1)
           npm run set-version -- $version
-          npm run dist:win
-          npm run smoke:runtime
+          npm run build
 
-      - name: Write SHA-256 checksum
+      - name: Smoke-test the packaged desktop runtime
+        working-directory: desktop
+        run: npm run smoke:runtime
+
+      - name: Sign the application binary
+        shell: pwsh
+        run: |
+          $pfxPath = Join-Path $env:RUNNER_TEMP "pdca-signing.pfx"
+          [IO.File]::WriteAllBytes($pfxPath, [Convert]::FromBase64String($env:WINDOWS_SIGNING_PFX_BASE64))
+          "PDCA_SIGN_PFX=$pfxPath" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+          $signtool = Get-ChildItem -Path "${env:ProgramFiles(x86)}\Windows Kits\10\bin" -Filter signtool.exe -Recurse -ErrorAction SilentlyContinue |
+            Where-Object { $_.FullName -match '\\x64\\' } |
+            Sort-Object FullName -Descending |
+            Select-Object -First 1 -ExpandProperty FullName
+          if (-not $signtool) { throw "signtool.exe was not found in the Windows SDK" }
+          $exe = Resolve-Path "desktop\src-tauri\target\release\PDCA.exe"
+          & $signtool sign /fd SHA256 /td SHA256 /tr http://timestamp.digicert.com /f $pfxPath /p $env:WINDOWS_SIGNING_PFX_PASSWORD $exe
+          if ($LASTEXITCODE -ne 0) { throw "Signing PDCA.exe failed" }
+          $signature = Get-AuthenticodeSignature -FilePath $exe
+          if ($signature.Status -ne "Valid") { throw "PDCA.exe signature is not valid: $($signature.Status)" }
+
+      - name: Package installer and portable archive
+        working-directory: desktop
+        shell: pwsh
+        run: node scripts/package-windows.mjs
+
+      - name: Sign the installer
+        shell: pwsh
+        run: |
+          $signtool = Get-ChildItem -Path "${env:ProgramFiles(x86)}\Windows Kits\10\bin" -Filter signtool.exe -Recurse -ErrorAction SilentlyContinue |
+            Where-Object { $_.FullName -match '\\x64\\' } |
+            Sort-Object FullName -Descending |
+            Select-Object -First 1 -ExpandProperty FullName
+          $installer = Get-ChildItem -Path "desktop\release" -Filter "PDCA-*-setup.exe" | Select-Object -First 1
+          if (-not $installer) { throw "The NSIS installer was not produced" }
+          & $signtool sign /fd SHA256 /td SHA256 /tr http://timestamp.digicert.com /f $env:PDCA_SIGN_PFX /p $env:WINDOWS_SIGNING_PFX_PASSWORD $installer.FullName
+          if ($LASTEXITCODE -ne 0) { throw "Signing the installer failed" }
+          $signature = Get-AuthenticodeSignature -FilePath $installer.FullName
+          if ($signature.Status -ne "Valid") { throw "Installer signature is not valid: $($signature.Status)" }
+          Remove-Item -LiteralPath $env:PDCA_SIGN_PFX -Force -ErrorAction SilentlyContinue
+
+      - name: Generate runtime SBOM
+        uses: anchore/sbom-action@dfcb83b97731532d72be422cbc51ee64adb6fd56
+        with:
+          path: desktop/runtime
+          format: spdx-json
+          output-file: desktop/release/pdca-windows-runtime.spdx.json
+          upload-artifact: false
+          upload-release-assets: false
+
+      - name: Write SHA-256 checksums
         working-directory: desktop
         shell: pwsh
         run: |
           $artifacts = Get-ChildItem -LiteralPath release -File |
-            Where-Object { $_.Name -match '^PDCA-.*-(setup\.exe|portable\.zip)$' } |
+            Where-Object {
+              $_.Name -match '^PDCA-.*-(setup\.exe|portable\.zip)$' -or
+              $_.Name -eq 'pdca-windows-runtime.spdx.json'
+            } |
             Sort-Object Name
-          if ($artifacts.Count -ne 2) { throw "expected setup.exe and portable.zip in desktop/release" }
+          if (-not ($artifacts.Name -match 'setup\.exe')) { throw "missing setup.exe in desktop/release" }
+          if (-not ($artifacts.Name -match 'portable\.zip')) { throw "missing portable.zip in desktop/release" }
+          if (-not ($artifacts.Name -match 'spdx\.json')) { throw "missing runtime SBOM in desktop/release" }
           $lines = foreach ($artifact in $artifacts) {
             $hash = (Get-FileHash -LiteralPath $artifact.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
             Write-Host "Built $($artifact.Name) ($([math]::Round($artifact.Length / 1MB, 1)) MB)"
@@ -95,79 +177,151 @@ jobs:
           }
           $lines | Set-Content -LiteralPath 'release\SHA256SUMS.txt' -Encoding ascii
 
+      - name: Attest build provenance
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8
+        with:
+          subject-checksums: desktop/release/SHA256SUMS.txt
+
       - name: Upload Windows artifacts
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
         with:
           name: pdca-windows-artifacts
           path: |
             desktop/release/PDCA-*-setup.exe
             desktop/release/PDCA-*-portable.zip
+            desktop/release/pdca-windows-runtime.spdx.json
             desktop/release/SHA256SUMS.txt
           if-no-files-found: error
           retention-days: 14
 
   container:
-    name: Linux container image
+    name: Signed Linux container image
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 40
     needs: test
+    environment: release
     permissions:
       contents: read
       packages: write
+      id-token: write
+      attestations: write
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
 
-      - uses: docker/setup-buildx-action@v3
+      - uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1
+
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069
 
       - name: Log in to GitHub Container Registry
-        uses: docker/login-action@v3
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Compute image tags and labels
+      - name: Compute immutable image tags and labels
         id: meta
-        uses: docker/metadata-action@v5
+        uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302
         with:
           images: ghcr.io/${{ github.repository }}
           tags: |
             type=ref,event=tag
             type=semver,pattern={{version}}
-            type=raw,value=latest,enable=${{ !contains(github.ref_name, '-') }}
 
-      - name: Build and push image
-        uses: docker/build-push-action@v6
+      - name: Build, attest and push multi-architecture image
+        id: build
+        uses: docker/build-push-action@4f58ea79222b3b9dc2c8bbdd6debcef730109a75
         with:
           context: .
-          platforms: linux/amd64
+          platforms: linux/amd64,linux/arm64
           push: true
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
+          provenance: mode=max
+          sbom: true
           cache-from: type=gha
           cache-to: type=gha,mode=max
+
+      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab
+
+      - name: Sign the container digest
+        run: cosign sign --yes "ghcr.io/${{ github.repository }}@${{ steps.build.outputs.digest }}"
+
+      - name: Smoke-test the container before publishing
+        shell: bash
+        run: |
+          set -euo pipefail
+          image="ghcr.io/${{ github.repository }}@${{ steps.build.outputs.digest }}"
+          secret="$(openssl rand -hex 32)"
+          setup_token="$(openssl rand -hex 32)"
+          docker run -d --name pdca-smoke \
+            --read-only --tmpfs /tmp --tmpfs /data \
+            --security-opt no-new-privileges:true --cap-drop ALL \
+            -p 127.0.0.1:33001:3000 \
+            -e BETTER_AUTH_SECRET="$secret" \
+            -e BETTER_AUTH_URL="http://127.0.0.1:33001" \
+            -e PDCA_SETUP_TOKEN="$setup_token" \
+            "$image"
+          cleanup() { docker rm -f pdca-smoke >/dev/null 2>&1 || true; }
+          trap cleanup EXIT
+          for attempt in $(seq 1 40); do
+            if curl -fsS http://127.0.0.1:33001/api/livez >/dev/null; then break; fi
+            sleep 1
+            if [ "$attempt" -eq 40 ]; then docker logs pdca-smoke; exit 1; fi
+          done
+          test "$(docker exec pdca-smoke id -u)" = "1000"
+          if docker exec pdca-smoke sh -c 'test -d /app/node_modules/vitest || test -d /app/apps/server/node_modules/vitest'; then
+            echo "test toolchain leaked into the production image"; exit 1
+          fi
+          status="$(docker exec pdca-smoke node -e "fetch('http://127.0.0.1:3000/api/setup/status').then(r=>r.text()).then(console.log)")"
+          echo "$status"
+          curl -fsS -X POST http://127.0.0.1:33001/api/setup/apply \
+            -H "content-type: application/json" \
+            -H "x-setup-token: $setup_token" \
+            -H "origin: http://127.0.0.1:33001" \
+            -d '{"database":{"type":"pglite"},"admin":{"email":"ci-admin@pdca.local","password":"ci-admin-password-123"}}'
+          curl -fsS http://127.0.0.1:33001/api/readyz
+          echo "container smoke test passed"
+
+      - name: Record image digest
+        run: echo "${{ steps.build.outputs.digest }}" > container-digest.txt
+
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: pdca-container-digest
+          path: container-digest.txt
+          retention-days: 14
 
   github-release:
     name: GitHub Release
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     needs:
       - windows-portable
       - container
+    environment: release
     permissions:
       contents: write
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with:
           name: pdca-windows-artifacts
           path: release-assets
 
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: pdca-container-digest
+          path: release-assets
+
       - name: Publish release
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@4b16ca36ffa01f3b44351ceb81325d21f48602d5
         with:
           files: |
             release-assets/PDCA-*-setup.exe
             release-assets/PDCA-*-portable.zip
+            release-assets/pdca-windows-runtime.spdx.json
             release-assets/SHA256SUMS.txt
+            release-assets/container-digest.txt
           generate_release_notes: true
           prerelease: ${{ contains(github.ref_name, '-') }}
           fail_on_unmatched_files: true

@@ -152,7 +152,8 @@ export async function listCheckInsFor(
     .select()
     .from(checkIns)
     .where(and(eq(checkIns.projectId, projectId), eq(checkIns.objectiveId, objectiveId)))
-    .orderBy(desc(checkIns.createdAt), desc(checkIns.id));
+    .orderBy(desc(checkIns.createdAt), desc(checkIns.id))
+    .limit(200);
   const actors = await loadActors(db, rows.map((row) => row.createdBy));
   return rows.map((row) => toCheckIn(row, actorOf(actors, row.createdBy)));
 }

@@ -40,29 +40,32 @@ export function ObjectiveDetailPage() {
 
   const objectiveQuery = useQuery({
     queryKey: ["objective", objectiveId, projectId],
-    queryFn: () => objectivesApi.get(objectiveId),
+    queryFn: () => objectivesApi.get(projectId!, objectiveId),
     enabled: validId && Boolean(projectId),
   });
   const workTreeQuery = useQuery({
     queryKey: ["objective-work-items", objectiveId, projectId],
-    queryFn: () => objectivesApi.workTree(objectiveId),
+    queryFn: () => objectivesApi.workTree(projectId!, objectiveId),
     enabled: validId && Boolean(projectId),
   });
   const checksQuery = useQuery({
     queryKey: ["objective-check-ins", objectiveId, projectId],
-    queryFn: () => objectivesApi.checkIns(objectiveId),
+    queryFn: () => objectivesApi.checkIns(projectId!, objectiveId),
     enabled: validId && Boolean(projectId),
   });
   const activityQuery = useQuery({
     queryKey: ["objective-activity", objectiveId, projectId],
-    queryFn: () => objectivesApi.activity(objectiveId),
+    queryFn: () => objectivesApi.activity(projectId!, objectiveId),
     enabled: validId && Boolean(projectId),
   });
 
   const reopen = useMutation({
-    mutationFn: () => objectivesApi.reopen(objectiveId),
-    onSuccess: () => {
-      if (projectId) invalidateObjectiveViews(queryClient, projectId, objectiveId);
+    mutationFn: () => {
+      if (!projectId) throw new Error("请选择项目");
+      return objectivesApi.reopen(projectId, objectiveId);
+    },
+    onSuccess: async () => {
+      if (projectId) await invalidateObjectiveViews(queryClient, projectId, objectiveId);
       toast.showToast("目标已重开");
     },
     onError: (cause) => toast.showToast(cause instanceof ApiError ? cause.message : "重开失败"),
@@ -85,7 +88,6 @@ export function ObjectiveDetailPage() {
   const taskDone = objective.workCounts.done;
   const taskTotal = objective.workCounts.total;
   const taskPercent = taskTotal > 0 ? Math.round((taskDone / taskTotal) * 100) : 0;
-  const taskEditable = !closed && can("work_item:update") && can("work_item:create");
   const activityCount = activityQuery.data
     ? activityQuery.data.comments.length + activityQuery.data.activities.length
     : 0;
@@ -191,7 +193,8 @@ export function ObjectiveDetailPage() {
               <TaskTree
                 objectiveId={objective.id}
                 nodes={workTreeQuery.data ?? []}
-                editable={taskEditable}
+                canCreate={!closed && can("work_item:create")}
+                canUpdate={!closed && can("work_item:update")}
                 isLoading={workTreeQuery.isPending}
               />
             </section>

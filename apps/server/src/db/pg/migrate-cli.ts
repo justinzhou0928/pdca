@@ -7,7 +7,7 @@ const { runMigrations } = await import("./migrate.js");
 
 const pool = getPool();
 try {
-  await runMigrations(pool);
+  await pool.exclusive(() => runMigrations(pool));
   const target = isEmbeddedDatabase() ? `内置 PGlite（${dataDirectory()}）` : "外部 PostgreSQL";
   console.log(`[db] ${target} 迁移完成`);
 } catch (error) {

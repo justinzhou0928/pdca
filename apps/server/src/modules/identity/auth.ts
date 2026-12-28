@@ -1,9 +1,13 @@
 import { randomUUID } from "node:crypto";
+import { eq, sql } from "drizzle-orm";
 import { betterAuth } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { getPool } from "../../infra/db.js";
+import { readServerConfig } from "../../infra/config.js";
 import { loadLocalEnv } from "../../infra/env.js";
 import * as schema from "../../db/schema.js";
+import { projectMembers, projects } from "../access/schema.js";
+import { user as userTable } from "./schema.js";
 
 loadLocalEnv();
 
@@ -11,86 +15,58 @@ loadLocalEnv();
 // Project isolation is enforced by the scoped application services, not by database roles.
 const pool = getPool();
 const db = pool.orm;
-
-const githubClientId = process.env.GITHUB_CLIENT_ID?.trim();
-const githubClientSecret = process.env.GITHUB_CLIENT_SECRET?.trim();
-const githubEnabled = Boolean(githubClientId && githubClientSecret);
+const config = readServerConfig();
 
 /** Public auth capabilities used by the login page. Secrets never leave the server. */
 export const authMethods = {
   password: true,
-  github: githubEnabled,
+  github: Boolean(config.github),
+  registration: config.allowRegistration && process.env.PDCA_DESKTOP !== "1",
 } as const;
 
 const BOOTSTRAP_ADMIN_LOCK = 73_821_119;
 
 /**
- * Runs after Better Auth commits a new user. In one transaction:
- * - the first local user becomes platform admin (single transaction-scoped advisory lock);
- * - every user gets their initial private project.
+ * Runs after Better Auth commits a new user. Every new account gets its initial private project.
+ * Platform administrator is granted only by the protected setup or desktop bootstrap flow.
  */
 async function initializeNewUser(userId: string, email: string): Promise<void> {
-  const client = await pool.connect();
-  try {
-    await client.query("begin");
-    await client.query("select pg_advisory_xact_lock($1)", [BOOTSTRAP_ADMIN_LOCK]);
-    const existingAdmin = await client.query<{ one: number }>(
-      'select 1 as one from auth."user" where role = $1 limit 1',
-      ["admin"],
-    );
-    if (!existingAdmin.rows[0]) {
-      await client.query('update auth."user" set role = $1 where id = $2', ["admin", userId]);
-    } else {
-      await client.query('update auth."user" set role = coalesce(role, $1) where id = $2', ["user", userId]);
-    }
+  await pool.transaction(async (tx) => {
+    const existingProject = (
+      await tx
+        .select({ id: projects.id })
+        .from(projects)
+        .where(eq(projects.ownerId, userId))
+        .limit(1)
+    )[0];
+    if (existingProject) return;
 
-    const existingProject = await client.query<{ id: string }>(
-      "select id from app.projects where owner_id = $1 limit 1",
-      [userId],
-    );
-    if (!existingProject.rows[0]) {
-      const projectId = randomUUID();
-      const now = new Date();
-      await client.query(
-        `insert into app.projects (id, name, owner_id, visibility, created_at, updated_at)
-         values ($1, $2, $3, 'private', $4, $4)`,
-        [projectId, "我的项目", userId, now],
-      );
-      await client.query(
-        `insert into app.project_members (project_id, user_id, email, role, created_at)
-         values ($1, $2, lower($3), 'owner', $4)
-         on conflict (project_id, email) do nothing`,
-        [projectId, userId, email, now],
-      );
-    }
-    await client.query("commit");
-  } catch (error) {
-    try {
-      await client.query("rollback");
-    } catch {
-      // Keep the original error.
-    }
-    throw error;
-  } finally {
-    client.release();
-  }
+    const projectId = randomUUID();
+    const now = new Date();
+    await tx.insert(projects).values({
+      id: projectId,
+      name: "我的项目",
+      ownerId: userId,
+      visibility: "private",
+      createdAt: now,
+      updatedAt: now,
+    });
+    await tx
+      .insert(projectMembers)
+      .values({
+        projectId,
+        userId,
+        email: email.toLowerCase(),
+        role: "owner",
+        createdAt: now,
+      })
+      .onConflictDoNothing();
+  });
 }
 
-const extraTrustedOrigins = (process.env.EXTRA_TRUSTED_ORIGINS ?? "")
-  .split(",")
-  .map((origin) => origin.trim())
-  .filter(Boolean);
-
-// Local development works without a config file. Production must set BETTER_AUTH_SECRET.
-const authSecret =
-  process.env.BETTER_AUTH_SECRET?.trim() ||
-  (process.env.NODE_ENV === "production"
-    ? undefined
-    : "pdca-local-dev-secret-0123456789abcdef");
-
 export const auth = betterAuth({
-  ...(authSecret ? { secret: authSecret } : {}),
-  baseURL: process.env.BETTER_AUTH_URL ?? "http://127.0.0.1:3000",
+  secret: config.authSecret,
+  baseURL: config.authUrl,
   database: drizzleAdapter(db, { provider: "pg", schema }),
   emailAndPassword: {
     enabled: true,
@@ -98,11 +74,12 @@ export const auth = betterAuth({
     maxPasswordLength: 128,
     autoSignIn: true,
   },
-  socialProviders: githubEnabled
+  socialProviders: config.github
     ? {
         github: {
-          clientId: githubClientId!,
-          clientSecret: githubClientSecret!,
+          clientId: config.github.clientId,
+          clientSecret: config.github.clientSecret,
+          disableSignUp: !config.allowRegistration,
         },
       }
     : undefined,
@@ -130,18 +107,71 @@ export const auth = betterAuth({
     accountLinking: { enabled: false },
   },
   disabledPaths: ["/update-user"],
-  advanced: {
-    ipAddress: {
-      ipAddressHeaders: ["x-forwarded-for", "x-real-ip"],
-      trustedProxies: ["127.0.0.1/32", "::1/128"],
+  rateLimit: {
+    enabled: true,
+    window: 60,
+    max: 120,
+    customRules: {
+      "/sign-in/email": { window: 60, max: 20 },
+      "/sign-up/email": { window: 60, max: 30 },
     },
   },
-  trustedOrigins: [
-    process.env.BETTER_AUTH_URL ?? "http://127.0.0.1:3000",
-    "http://127.0.0.1:5173",
-    "http://localhost:5173",
-    "http://127.0.0.1:3000",
-    "http://localhost:3000",
-    ...extraTrustedOrigins,
-  ],
+  advanced: {
+    ipAddress: {
+      // The HTTP layer normalizes this single header from the real socket and trusted proxies.
+      ipAddressHeaders: ["x-forwarded-for"],
+    },
+  },
+  trustedOrigins: config.trustedOrigins,
 });
+
+/** Grant the very first administrator. The caller must already be authorized by setup/desktop. */
+export async function grantInitialAdmin(userId: string): Promise<boolean> {
+  return pool.transaction(async (tx) => {
+    await tx.execute(sql`select pg_advisory_xact_lock(${BOOTSTRAP_ADMIN_LOCK})`);
+    const existing = (
+      await tx.select({ id: userTable.id }).from(userTable).where(eq(userTable.role, "admin")).limit(1)
+    )[0];
+    if (existing) return false;
+    await tx.update(userTable).set({ role: "admin" }).where(eq(userTable.id, userId));
+    return true;
+  });
+}
+
+/**
+ * Create the first administrator from the protected setup flow.
+ * The public HTTP route is not available while the setup handler is mounted.
+ */
+export async function createInitialAdmin(input: {
+  email: string;
+  password: string;
+  name?: string;
+}): Promise<void> {
+  const existing = (
+    await pool.orm.select({ id: userTable.id }).from(userTable).where(eq(userTable.role, "admin")).limit(1)
+  )[0];
+  if (existing) throw new Error("平台管理员已经存在");
+  const response = await auth.handler(
+    new Request(`${config.authUrl}/api/auth/sign-up/email`, {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        origin: config.authUrl,
+        "x-forwarded-for": "127.0.0.1",
+      },
+      body: JSON.stringify({
+        name: input.name?.trim() || "平台管理员",
+        email: input.email.trim().toLowerCase(),
+        password: input.password,
+      }),
+    }),
+  );
+  if (!response.ok) {
+    const payload = (await response.json().catch(() => null)) as { message?: string } | null;
+    throw new Error(payload?.message || `创建管理员失败（HTTP ${response.status}）`);
+  }
+  const payload = (await response.json()) as { user?: { id?: string } };
+  const userId = payload.user?.id;
+  if (!userId) throw new Error("创建管理员后未返回用户 ID");
+  if (!(await grantInitialAdmin(userId))) throw new Error("平台管理员已经存在");
+}

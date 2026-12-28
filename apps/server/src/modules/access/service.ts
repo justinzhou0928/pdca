@@ -1,4 +1,5 @@
 import { createHash, randomBytes, randomUUID } from "node:crypto";
+import { and, eq, gt, isNull, ne, sql } from "drizzle-orm";
 import type {
   ProjectDetail,
   ProjectMember,
@@ -6,9 +7,11 @@ import type {
   ProjectSummary,
   ProjectVisibility,
 } from "@pdca/shared";
-import type { PgPool } from "../../infra/db.js";
+import type { PgDb, PgPool } from "../../infra/db.js";
 import type { SessionUser } from "../../infra/http.js";
 import { AppError, badRequest, forbidden, notFound } from "../../infra/errors.js";
+import { user as userTable } from "../identity/schema.js";
+import { projectMembers, projects } from "./schema.js";
 
 /** Access module. Project membership is the authorization boundary for every business query. */
 
@@ -56,26 +59,23 @@ export async function createProject(
 ): Promise<ProjectSummary> {
   const id = randomUUID();
   const now = new Date();
-  const client = await pool.connect();
-  try {
-    await client.query("begin");
-    await client.query(
-      `insert into app.projects (id, name, owner_id, visibility, created_at, updated_at)
-       values ($1, $2, $3, 'private', $4, $4)`,
-      [id, name, user.id, now],
-    );
-    await client.query(
-      `insert into app.project_members (project_id, user_id, email, role, created_at)
-       values ($1, $2, lower($3), 'owner', $4)`,
-      [id, user.id, user.email, now],
-    );
-    await client.query("commit");
-  } catch (error) {
-    await client.query("rollback");
-    throw error;
-  } finally {
-    client.release();
-  }
+  await pool.transaction(async (db) => {
+    await db.insert(projects).values({
+      id,
+      name,
+      ownerId: user.id,
+      visibility: "private",
+      createdAt: now,
+      updatedAt: now,
+    });
+    await db.insert(projectMembers).values({
+      projectId: id,
+      userId: user.id,
+      email: user.email.toLowerCase(),
+      role: "owner",
+      createdAt: now,
+    });
+  });
   return {
     id,
     name,
@@ -88,24 +88,13 @@ export async function createProject(
   };
 }
 
-async function requireOwner(pool: PgPool, user: SessionUser, projectId: string): Promise<void> {
-  const result = await pool.query<{ owner_id: string }>(
-    "select owner_id from app.projects where id = $1 and archived_at is null",
-    [projectId],
-  );
-  if (!result.rows[0]) throw notFound("项目不存在");
-  if (result.rows[0].owner_id !== user.id) {
-    throw new AppError("FORBIDDEN", "只有项目所有者可以操作", 403);
-  }
-}
-
 export async function getProject(
   pool: PgPool,
   user: SessionUser,
   projectId: string,
 ): Promise<ProjectDetail> {
-  const projects = await listProjects(pool, user);
-  const project = projects.find((item) => item.id === projectId);
+  const projectsForUser = await listProjects(pool, user);
+  const project = projectsForUser.find((item) => item.id === projectId);
   if (!project) throw notFound("项目不存在或无权限");
 
   const result = await pool.query<{
@@ -134,21 +123,38 @@ export async function getProject(
   };
 }
 
+async function lockOwnedProject(
+  db: PgDb,
+  userId: string,
+  projectId: string,
+): Promise<typeof projects.$inferSelect> {
+  const row = (
+    await db.select().from(projects).where(eq(projects.id, projectId)).limit(1).for("update")
+  )[0];
+  if (!row || row.archivedAt) throw notFound("项目不存在");
+  if (row.ownerId !== userId) {
+    throw new AppError("FORBIDDEN", "只有项目所有者可以操作", 403);
+  }
+  return row;
+}
+
 export async function updateProject(
   pool: PgPool,
   user: SessionUser,
   projectId: string,
   input: { name?: string; visibility?: ProjectVisibility },
 ): Promise<ProjectSummary> {
-  await requireOwner(pool, user, projectId);
-  await pool.query(
-    `update app.projects
-        set name = coalesce($2, name),
-            visibility = coalesce($3, visibility),
-            updated_at = now()
-      where id = $1`,
-    [projectId, input.name ?? null, input.visibility ?? null],
-  );
+  await pool.transaction(async (db) => {
+    await lockOwnedProject(db, user.id, projectId);
+    await db
+      .update(projects)
+      .set({
+        ...(input.name !== undefined ? { name: input.name } : {}),
+        ...(input.visibility !== undefined ? { visibility: input.visibility } : {}),
+        updatedAt: new Date(),
+      })
+      .where(eq(projects.id, projectId));
+  });
   return (await getProject(pool, user, projectId)).project;
 }
 
@@ -159,93 +165,84 @@ export async function inviteMember(
   email: string,
   role: "editor" | "viewer",
 ): Promise<ProjectMember> {
-  await requireOwner(pool, user, projectId);
   const normalized = email.trim().toLowerCase();
-  const owner = await pool.query<{ email: string }>(
-    `select u.email
-       from app.projects p
-       join auth."user" u on u.id = p.owner_id
-      where p.id = $1`,
-    [projectId],
-  );
-  if (owner.rows[0]?.email.toLowerCase() === normalized) {
-    throw badRequest("项目所有者已经在成员中");
-  }
-  await pool.query(
-    "update app.projects set visibility = 'shared', updated_at = now() where id = $1 and visibility = 'private'",
-    [projectId],
-  );
+  return pool.transaction(async (db) => {
+    const project = await lockOwnedProject(db, user.id, projectId);
 
-  const existing = await pool.query<{
-    id: string;
-    user_id: string | null;
-    role: ProjectRole;
-  }>(
-    `select id, user_id, role
-       from app.project_members
-      where project_id = $1 and lower(email) = $2
-      limit 1`,
-    [projectId, normalized],
-  );
-  const current = existing.rows[0];
-  if (current?.role === "owner") throw badRequest("不能修改项目所有者的角色");
+    const owner = (
+      await db
+        .select({ email: userTable.email })
+        .from(userTable)
+        .where(eq(userTable.id, project.ownerId))
+        .limit(1)
+    )[0];
+    if (owner?.email.toLowerCase() === normalized) {
+      throw badRequest("项目所有者已经在成员中");
+    }
+    if (project.visibility === "private") {
+      await db
+        .update(projects)
+        .set({ visibility: "shared", updatedAt: new Date() })
+        .where(eq(projects.id, projectId));
+    }
 
-  // Already joined: this is just a role update and never exposes a new invite token.
-  if (current?.user_id) {
-    const updated = await pool.query<{
-      id: string;
-      email: string;
-      role: ProjectRole;
-      user_id: string | null;
-      created_at: Date;
-    }>(
-      `update app.project_members
-          set role = $3
-        where id = $1 and project_id = $2
-        returning id, email, role, user_id, created_at`,
-      [current.id, projectId, role],
-    );
-    const row = updated.rows[0]!;
-    return {
-      id: row.id,
-      email: row.email,
-      role: row.role,
-      userId: row.user_id,
-      createdAt: row.created_at.getTime(),
-    };
-  }
+    const current = (
+      await db
+        .select()
+        .from(projectMembers)
+        .where(
+          and(
+            eq(projectMembers.projectId, projectId),
+            sql`lower(${projectMembers.email}) = ${normalized}`,
+          ),
+        )
+        .limit(1)
+        .for("update")
+    )[0];
+    if (current?.role === "owner") throw badRequest("不能修改项目所有者的角色");
 
-  // Members are never bound by email alone. Possession of this one-time token is the proof of
-  // invitation; it is stored hashed, expires after seven days and is consumed on acceptance.
-  const token = randomBytes(32).toString("base64url");
-  const tokenHash = createHash("sha256").update(token).digest("hex");
-  const expiresAt = new Date(Date.now() + INVITE_TTL_MS);
-  const result = await pool.query<{
-    id: string;
-    email: string;
-    role: ProjectRole;
-    user_id: string | null;
-    created_at: Date;
-  }>(
-    `insert into app.project_members
-       (project_id, user_id, email, role, invite_token_hash, invite_expires_at, created_at)
-     values ($1, null, $2, $3, $4, $5, now())
-     on conflict (project_id, email)
-     do update set role = excluded.role,
-                   invite_token_hash = excluded.invite_token_hash,
-                   invite_expires_at = excluded.invite_expires_at
-     returning id, email, role, user_id, created_at`,
-    [projectId, normalized, role, tokenHash, expiresAt],
-  );
-  const row = result.rows[0]!;
-  return {
-    id: row.id,
-    email: row.email,
-    role: row.role,
-    userId: row.user_id,
-    createdAt: row.created_at.getTime(),
-    inviteToken: token,
-  };
+    // Already joined: this is just a role update and never exposes a new invite token.
+    if (current?.userId) {
+      const updated = (
+        await db
+          .update(projectMembers)
+          .set({ role })
+          .where(and(eq(projectMembers.id, current.id), eq(projectMembers.projectId, projectId)))
+          .returning()
+      )[0]!;
+      return toMember(updated);
+    }
+
+    // Possession of this one-time token is the proof of invitation; it is stored hashed,
+    // expires after seven days and is consumed on acceptance.
+    const token = randomBytes(32).toString("base64url");
+    const tokenHash = createHash("sha256").update(token).digest("hex");
+    const expiresAt = new Date(Date.now() + INVITE_TTL_MS);
+    const row = (
+      await db
+        .insert(projectMembers)
+        .values({
+          projectId,
+          userId: null,
+          email: normalized,
+          role,
+          inviteTokenHash: tokenHash,
+          inviteExpiresAt: expiresAt,
+          createdAt: new Date(),
+        })
+        .onConflictDoUpdate({
+          target: [projectMembers.projectId, projectMembers.email],
+          set: {
+            role,
+            userId: null,
+            inviteTokenHash: tokenHash,
+            inviteExpiresAt: expiresAt,
+          },
+        })
+        .returning()
+    )[0]!;
+    return { ...toMember(row), inviteToken: token };
+  });
 }
 
 /** Consume a one-time invite token for the signed-in user and return the joined project. */
@@ -255,49 +252,66 @@ export async function acceptInvite(
   token: string,
 ): Promise<ProjectDetail> {
   const tokenHash = createHash("sha256").update(token).digest("hex");
-  const client = await pool.connect();
-  let projectId: string;
-  try {
-    await client.query("begin");
-    const invite = (
-      await client.query<{ id: string; project_id: string }>(
-        `select pm.id, pm.project_id
-           from app.project_members pm
-           join app.projects p on p.id = pm.project_id
-          where pm.invite_token_hash = $1
-            and pm.invite_expires_at > now()
-            and pm.user_id is null
-            and p.visibility = 'shared'
-            and p.archived_at is null
-          limit 1
-          for update of pm`,
-        [tokenHash],
-      )
-    ).rows[0];
-    if (!invite) throw notFound("邀请链接无效或已过期");
-    const alreadyMember = await client.query(
-      "select 1 from app.project_members where project_id = $1 and user_id = $2 and id <> $3 limit 1",
-      [invite.project_id, user.id, invite.id],
-    );
-    if (alreadyMember.rows[0]) throw badRequest("你已经是该项目的成员");
-    await client.query(
-      `update app.project_members
-          set user_id = $1, invite_token_hash = null, invite_expires_at = null
-        where id = $2`,
-      [user.id, invite.id],
-    );
-    await client.query("commit");
-    projectId = invite.project_id;
-  } catch (error) {
-    try {
-      await client.query("rollback");
-    } catch {
-      // Keep the original error.
+  const projectId = await pool.transaction(async (db) => {
+    const candidate = (
+      await db
+        .select({ projectId: projectMembers.projectId })
+        .from(projectMembers)
+        .where(eq(projectMembers.inviteTokenHash, tokenHash))
+        .limit(1)
+    )[0];
+    if (!candidate) throw notFound("邀请链接无效或已过期");
+
+    const project = (
+      await db
+        .select({ visibility: projects.visibility, archivedAt: projects.archivedAt })
+        .from(projects)
+        .where(eq(projects.id, candidate.projectId))
+        .limit(1)
+        .for("update")
+    )[0];
+    if (!project || project.visibility !== "shared" || project.archivedAt) {
+      throw notFound("邀请链接无效或已过期");
     }
-    throw error;
-  } finally {
-    client.release();
-  }
+
+    const invite = (
+      await db
+        .select()
+        .from(projectMembers)
+        .where(
+          and(
+            eq(projectMembers.projectId, candidate.projectId),
+            eq(projectMembers.inviteTokenHash, tokenHash),
+            isNull(projectMembers.userId),
+            gt(projectMembers.inviteExpiresAt, new Date()),
+          ),
+        )
+        .limit(1)
+        .for("update")
+    )[0];
+    if (!invite) throw notFound("邀请链接无效或已过期");
+
+    const alreadyMember = (
+      await db
+        .select({ id: projectMembers.id })
+        .from(projectMembers)
+        .where(
+          and(
+            eq(projectMembers.projectId, invite.projectId),
+            eq(projectMembers.userId, user.id),
+            ne(projectMembers.id, invite.id),
+          ),
+        )
+        .limit(1)
+    )[0];
+    if (alreadyMember) throw badRequest("你已经是该项目的成员");
+
+    await db
+      .update(projectMembers)
+      .set({ userId: user.id, inviteTokenHash: null, inviteExpiresAt: null })
+      .where(eq(projectMembers.id, invite.id));
+    return invite.projectId;
+  });
   return getProject(pool, user, projectId);
 }
 
@@ -307,15 +321,30 @@ export async function removeMember(
   projectId: string,
   memberId: string,
 ): Promise<void> {
-  await requireOwner(pool, user, projectId);
-  const result = await pool.query<{ role: ProjectRole }>(
-    "select role from app.project_members where id = $1 and project_id = $2",
-    [memberId, projectId],
-  );
-  if (!result.rows[0]) throw notFound("成员不存在");
-  if (result.rows[0].role === "owner") throw forbidden("不能移除项目所有者");
-  await pool.query("delete from app.project_members where id = $1 and project_id = $2", [
-    memberId,
-    projectId,
-  ]);
+  await pool.transaction(async (db) => {
+    await lockOwnedProject(db, user.id, projectId);
+    const member = (
+      await db
+        .select({ role: projectMembers.role })
+        .from(projectMembers)
+        .where(and(eq(projectMembers.id, memberId), eq(projectMembers.projectId, projectId)))
+        .limit(1)
+        .for("update")
+    )[0];
+    if (!member) throw notFound("成员不存在");
+    if (member.role === "owner") throw forbidden("不能移除项目所有者");
+    await db
+      .delete(projectMembers)
+      .where(and(eq(projectMembers.id, memberId), eq(projectMembers.projectId, projectId)));
+  });
+}
+
+function toMember(row: typeof projectMembers.$inferSelect): ProjectMember {
+  return {
+    id: row.id,
+    email: row.email,
+    role: row.role,
+    userId: row.userId,
+    createdAt: row.createdAt.getTime(),
+  };
 }

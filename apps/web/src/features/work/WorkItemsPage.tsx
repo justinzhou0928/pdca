@@ -24,6 +24,8 @@ const FILTERS: Array<{ value: Filter; label: string }> = [
 export function WorkItemsPage() {
   const { currentProject, can } = useProject();
   const projectId = currentProject?.id;
+  const canCreate = can("work_item:create");
+  const canUpdate = can("work_item:update");
   const queryClient = useQueryClient();
   const toast = useToast();
   const [filter, setFilter] = useState<Filter>("all");
@@ -33,21 +35,27 @@ export function WorkItemsPage() {
 
   const itemsQuery = useQuery({
     queryKey: ["work-items", projectId],
-    queryFn: () => workItemsApi.list(),
+    queryFn: () => workItemsApi.list(projectId!),
     enabled: Boolean(projectId),
   });
   const objectivesQuery = useQuery({
     queryKey: ["objectives", projectId],
-    queryFn: () => objectivesApi.list(),
+    queryFn: () => objectivesApi.list(projectId!),
     enabled: Boolean(projectId),
   });
 
   const updateStatus = useMutation({
-    mutationFn: ({ id, status }: { id: number; status: WorkItemStatus }) => workItemsApi.update(id, { status }),
-    onSuccess: (item) => {
+    mutationFn: ({ id, status }: { id: number; status: WorkItemStatus }) => {
+      if (!projectId) throw new Error("请选择项目");
+      return workItemsApi.update(projectId, id, { status });
+    },
+    onSuccess: async (item) => {
       if (projectId) {
-        invalidateCalendarViews(queryClient, projectId);
-        if (item.objectiveId) invalidateObjectiveViews(queryClient, projectId, item.objectiveId);
+        if (item.objectiveId) {
+          await invalidateObjectiveViews(queryClient, projectId, item.objectiveId);
+        } else {
+          await invalidateCalendarViews(queryClient, projectId);
+        }
       }
     },
     onError: (error) => toast.showToast(error instanceof ApiError ? error.message : "更新状态失败"),
@@ -88,9 +96,11 @@ export function WorkItemsPage() {
         title="所有行动项"
         subtitle="任务可以在目标下拆成子任务，也可以独立存在。状态、负责人和截止日期都在这里。"
         actions={
-          <button className="btn btn--primary" type="button" onClick={() => setCreating(true)}>
-            <Icon name="plus" /> 新建任务
-          </button>
+          canCreate ? (
+            <button className="btn btn--primary" type="button" onClick={() => setCreating(true)}>
+              <Icon name="plus" /> 新建任务
+            </button>
+          ) : undefined
         }
       />
 
@@ -129,15 +139,22 @@ export function WorkItemsPage() {
                 return (
                   <tr key={item.id}>
                     <td>
-                      <button
-                        type="button"
-                        className="cell-main work-title-button"
-                        title="编辑任务"
-                        onClick={() => setEditing(item)}
-                      >
-                        {item.parentId ? <span className="faint">└ </span> : null}
-                        {item.title}
-                      </button>
+                      {canUpdate ? (
+                        <button
+                          type="button"
+                          className="cell-main work-title-button"
+                          title="编辑任务"
+                          onClick={() => setEditing(item)}
+                        >
+                          {item.parentId ? <span className="faint">└ </span> : null}
+                          {item.title}
+                        </button>
+                      ) : (
+                        <span className="cell-main">
+                          {item.parentId ? <span className="faint">└ </span> : null}
+                          {item.title}
+                        </span>
+                      )}
                       <span className="cell-sub">
                         {item.originCheckInId ? "来自检查 · " : ""}
                         {item.recurrenceSeriesId ? "定期 · " : ""}
@@ -149,11 +166,15 @@ export function WorkItemsPage() {
                     <td><span className="cell-owner"><Avatar actor={item.owner} size="sm" />{item.owner?.name ?? "未分配"}</span></td>
                     <td>{formatDate(item.dueAt)}</td>
                     <td>
-                      <WorkStatusSelect
-                        value={item.status}
-                        disabled={!can("work_item:update") || updateStatus.isPending}
-                        onChange={(status) => updateStatus.mutate({ id: item.id, status })}
-                      />
+                      {canUpdate ? (
+                        <WorkStatusSelect
+                          value={item.status}
+                          disabled={updateStatus.isPending}
+                          onChange={(status) => updateStatus.mutate({ id: item.id, status })}
+                        />
+                      ) : (
+                        <span className="task-status-text">{WORK_STATUS[item.status].label}</span>
+                      )}
                     </td>
                   </tr>
                 );
@@ -162,8 +183,10 @@ export function WorkItemsPage() {
           </table>
         )}
       </section>
-      {creating && <WorkItemDialog objectiveId={null} onClose={() => setCreating(false)} />}
-      {editing && (
+      {creating && canCreate && (
+        <WorkItemDialog objectiveId={null} onClose={() => setCreating(false)} />
+      )}
+      {editing && canUpdate && (
         <WorkItemDialog objectiveId={editing.objectiveId} existing={editing} onClose={() => setEditing(null)} />
       )}
     </div>

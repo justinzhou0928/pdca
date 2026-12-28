@@ -3,6 +3,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useSearchParams } from "react-router-dom";
 import type { ObjectiveSummary } from "@pdca/shared";
 import { objectivesApi } from "../../api/client";
+import { invalidateProjectViews } from "../../lib/cache";
 import { useProject } from "../../lib/project";
 import { useToast } from "../../lib/toast";
 import { ErrorPanel, Icon, Loading } from "../../lib/ui";
@@ -39,7 +40,7 @@ export function ObjectivesPage() {
 
   const query = useQuery({
     queryKey: ["objectives", currentProject?.id],
-    queryFn: () => objectivesApi.list(),
+    queryFn: () => objectivesApi.list(currentProject!.id),
     enabled: Boolean(currentProject),
   });
 
@@ -131,8 +132,7 @@ export function ObjectivesPage() {
           onClose={() => setCreating(false)}
           onSaved={() => {
             setCreating(false);
-            void queryClient.invalidateQueries({ queryKey: ["objectives", currentProject?.id] });
-            void queryClient.invalidateQueries({ queryKey: ["dashboard"] });
+            if (currentProject) void invalidateProjectViews(queryClient, currentProject.id);
             toast.showToast("目标已创建");
           }}
         />

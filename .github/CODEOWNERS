@@ -1,0 +1,7 @@
+# 维护者负责全部路径的审核；发布、认证、数据库迁移与桌面外壳请由熟悉对应模块的人复核。
+* @justinzhou0928
+
+/.github/workflows/ @justinzhou0928
+/apps/server/src/modules/identity/ @justinzhou0928
+/apps/server/src/db/pg/migrations/ @justinzhou0928
+/desktop/src-tauri/ @justinzhou0928

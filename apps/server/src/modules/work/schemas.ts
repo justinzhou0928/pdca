@@ -57,7 +57,7 @@ export const reorderWorkItemsSchema = z.object({
 
 export const createWorklogSchema = z.object({
   minutes: z
-    .number({ invalid_type_error: "工时必须是数字" })
+    .number({ error: "工时必须是数字" })
     .int("工时必须是整数分钟")
     .min(1, "工时至少 1 分钟")
     .max(1440, "单条工时最多 1440 分钟"),

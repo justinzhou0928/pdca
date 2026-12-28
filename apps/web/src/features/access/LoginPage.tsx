@@ -19,7 +19,11 @@ export function LoginPage() {
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const [methods, setMethods] = useState<AuthMethods>({ password: true, github: false });
+  const [methods, setMethods] = useState<AuthMethods>({
+    password: true,
+    github: false,
+    registration: true,
+  });
 
   useEffect(() => {
     let active = true;
@@ -35,6 +39,10 @@ export function LoginPage() {
     setMode(next);
     setError(null);
   }
+
+  useEffect(() => {
+    if (!methods.registration && mode === "signup") setMode("signin");
+  }, [methods.registration, mode]);
 
   async function submit(event: FormEvent): Promise<void> {
     event.preventDefault();
@@ -64,7 +72,9 @@ export function LoginPage() {
         setError(result.error);
         return;
       }
-      await refresh();
+      await refresh({ force: true });
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "登录失败，请检查网络后重试");
     } finally {
       setBusy(false);
     }
@@ -73,9 +83,12 @@ export function LoginPage() {
   async function loginWithGithub(): Promise<void> {
     setBusy(true);
     setError(null);
-    const message = await startGithubLogin();
-    if (message) {
-      setError(message);
+    try {
+      const message = await startGithubLogin();
+      if (message) setError(message);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "GitHub 登录失败，请稍后重试");
+    } finally {
       setBusy(false);
     }
   }
@@ -128,15 +141,17 @@ export function LoginPage() {
           >
             登录
           </button>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={mode === "signup"}
-            className={`login-tab${mode === "signup" ? " is-active" : ""}`}
-            onClick={() => switchMode("signup")}
-          >
-            创建账号
-          </button>
+          {methods.registration && (
+            <button
+              type="button"
+              role="tab"
+              aria-selected={mode === "signup"}
+              className={`login-tab${mode === "signup" ? " is-active" : ""}`}
+              onClick={() => switchMode("signup")}
+            >
+              创建账号
+            </button>
+          )}
         </div>
 
         {error && <div className="alert" role="alert">{error}</div>}
@@ -208,7 +223,7 @@ export function LoginPage() {
         <p className="login-note">
           {mode === "signin"
             ? "首次登录后会自动创建一个私有项目。当前未启用邮件找回密码，请妥善保存密码。"
-            : "首位注册用户会成为平台管理员；后续注册用户可被邀请到项目。注册即表示你同意只访问自己有权访问的数据。"}
+            : "平台管理员由安装流程创建；新用户注册后可通过邀请加入项目。注册即表示你同意只访问自己有权访问的数据。"}
         </p>
       </div>
       </div>

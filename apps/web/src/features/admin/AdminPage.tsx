@@ -1,11 +1,12 @@
-import { useState, type FormEvent } from "react";
+import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import type { AdminProject } from "@pdca/shared";
 import { ApiError, adminApi } from "../../api/client";
 import { formatDateTime } from "../../lib/format";
 import { useToast } from "../../lib/toast";
-import { ErrorPanel, Icon, Loading, Modal } from "../../lib/ui";
+import { ErrorPanel, Icon, Loading } from "../../lib/ui";
 import { PageHero } from "../../components/PageHero";
+import { AdminTransferDialog } from "./AdminTransferDialog";
 
 type Tab = "projects" | "users" | "audit";
 
@@ -21,14 +22,23 @@ export function AdminPage() {
   const [tab, setTab] = useState<Tab>("projects");
   const [busyId, setBusyId] = useState<string | null>(null);
   const [transfer, setTransfer] = useState<AdminProject | null>(null);
-  const [transferEmail, setTransferEmail] = useState("");
-  const [transferError, setTransferError] = useState<string | null>(null);
-  const [transferBusy, setTransferBusy] = useState(false);
 
   const overview = useQuery({ queryKey: ["admin", "overview"], queryFn: adminApi.overview });
-  const users = useQuery({ queryKey: ["admin", "users"], queryFn: adminApi.users });
-  const projects = useQuery({ queryKey: ["admin", "projects"], queryFn: adminApi.projects });
-  const audit = useQuery({ queryKey: ["admin", "audit"], queryFn: adminApi.audit });
+  const users = useQuery({
+    queryKey: ["admin", "users"],
+    queryFn: adminApi.users,
+    enabled: tab === "users",
+  });
+  const projects = useQuery({
+    queryKey: ["admin", "projects"],
+    queryFn: adminApi.projects,
+    enabled: tab === "projects",
+  });
+  const audit = useQuery({
+    queryKey: ["admin", "audit"],
+    queryFn: adminApi.audit,
+    enabled: tab === "audit",
+  });
 
   async function refresh(): Promise<void> {
     await queryClient.invalidateQueries({ queryKey: ["admin"] });
@@ -47,39 +57,20 @@ export function AdminPage() {
     }
   }
 
-  async function submitTransfer(event: FormEvent): Promise<void> {
-    event.preventDefault();
-    if (!transfer) return;
-    setTransferBusy(true);
-    setTransferError(null);
-    try {
-      await adminApi.transfer(transfer.id, transferEmail.trim());
-      setTransfer(null);
-      setTransferEmail("");
-      await refresh();
-      toast.showToast("项目所有者已转让");
-    } catch (cause) {
-      setTransferError(cause instanceof ApiError ? cause.message : "转让失败，请重试");
-    } finally {
-      setTransferBusy(false);
-    }
-  }
-
-  const firstError = overview.error ?? users.error ?? projects.error ?? audit.error;
+  const activeQuery = tab === "projects" ? projects : tab === "users" ? users : audit;
+  const firstError = overview.error ?? activeQuery.error;
   if (firstError) {
     return (
       <ErrorPanel
         message={`平台数据加载失败：${firstError.message}`}
         onRetry={() => {
           void overview.refetch();
-          void users.refetch();
-          void projects.refetch();
-          void audit.refetch();
+          void activeQuery.refetch();
         }}
       />
     );
   }
-  if (overview.isPending || projects.isPending || users.isPending || audit.isPending) return <Loading />;
+  if (overview.isPending) return <Loading />;
 
   const stats = overview.data ?? { users: 0, projects: 0, sharedProjects: 0, archivedProjects: 0 };
 
@@ -112,6 +103,9 @@ export function AdminPage() {
           <table className="data-table">
             <thead><tr><th>项目</th><th>所有者</th><th>成员</th><th>可见性</th><th>更新时间</th><th>操作</th></tr></thead>
             <tbody>
+              {projects.isPending && (
+                <tr><td colSpan={6}><div className="empty-panel">正在载入项目…</div></td></tr>
+              )}
               {projects.data?.map((project) => (
                 <tr key={project.id}>
                   <td><span className="cell-main">{project.name}</span>{project.archived && <span className="cell-sub">已归档</span>}</td>
@@ -121,7 +115,14 @@ export function AdminPage() {
                   <td>{formatDateTime(project.updatedAt)}</td>
                   <td>
                     <span style={{ display: "inline-flex", gap: 6 }}>
-                      <button className="btn btn--small" type="button" onClick={() => { setTransfer(project); setTransferEmail(""); setTransferError(null); }}>转让</button>
+                      <button
+                        className="btn btn--small"
+                        type="button"
+                        disabled={project.archived}
+                        onClick={() => setTransfer(project)}
+                      >
+                        转让
+                      </button>
                       <button className="btn btn--small" type="button" disabled={busyId === project.id} onClick={() => void toggleArchived(project)}>
                         {project.archived ? "恢复" : "归档"}
                       </button>
@@ -139,6 +140,9 @@ export function AdminPage() {
           <table className="data-table">
             <thead><tr><th>邮箱</th><th>姓名</th><th>平台角色</th><th>项目数</th><th>创建时间</th></tr></thead>
             <tbody>
+              {users.isPending && (
+                <tr><td colSpan={5}><div className="empty-panel">正在载入用户…</div></td></tr>
+              )}
               {users.data?.map((user) => (
                 <tr key={user.id}>
                   <td><span className="cell-main">{user.email}</span></td>
@@ -158,6 +162,9 @@ export function AdminPage() {
           <table className="data-table">
             <thead><tr><th>时间</th><th>操作者</th><th>动作</th><th>目标</th></tr></thead>
             <tbody>
+              {audit.isPending && (
+                <tr><td colSpan={4}><div className="empty-panel">正在载入操作记录…</div></td></tr>
+              )}
               {audit.data?.length === 0 && <tr><td colSpan={4}><div className="empty-panel">还没有平台操作记录。</div></td></tr>}
               {audit.data?.map((entry) => (
                 <tr key={entry.id}>
@@ -172,29 +179,7 @@ export function AdminPage() {
         </section>
       )}
 
-      {transfer && (
-        <Modal
-          title="转让项目所有者"
-          subtitle={`${transfer.name} · 当前所有者 ${transfer.ownerEmail}`}
-          onClose={() => setTransfer(null)}
-          small
-          footer={
-            <>
-              <button className="btn btn--ghost" type="button" onClick={() => setTransfer(null)}>取消</button>
-              <button className="btn btn--primary" type="submit" form="transfer-form" disabled={transferBusy}>{transferBusy ? "转让中…" : "确认转让"}</button>
-            </>
-          }
-        >
-          <form id="transfer-form" onSubmit={(event) => void submitTransfer(event)}>
-            {transferError && <div className="form-error">{transferError}</div>}
-            <label className="form-field">
-              <span className="form-label">新所有者邮箱</span>
-              <input className="form-input" autoFocus type="email" required placeholder="new-owner@example.com" value={transferEmail} onChange={(event) => setTransferEmail(event.target.value)} />
-            </label>
-            <p className="form-hint">对方必须已经至少登录过一次。转让后，原所有者会保留为可访问的编辑者。</p>
-          </form>
-        </Modal>
-      )}
+      {transfer && <AdminTransferDialog project={transfer} onClose={() => setTransfer(null)} />}
     </div>
   );
 }

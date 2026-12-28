@@ -1,4 +1,7 @@
 node_modules/
+.npm/
+.pnpm-store/
+.yarn/
 dist/
 .env
 .env.local
@@ -23,6 +26,7 @@ screenshots/
 desktop/node_modules/
 .tools/
 desktop/runtime/
+.build-stamp.json
 desktop/release/
 desktop/out/
 desktop/src-tauri/target/
@@ -36,3 +40,8 @@ data/
 *.sqlite3
 *.dump
 *.sql.gz
+*.sql
+!apps/server/src/db/pg/migrations/*.sql
+backups/
+backup/
+pdca-*.sql

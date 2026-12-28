@@ -1,5 +1,6 @@
 import path from "node:path";
 import { defineConfig } from "@playwright/test";
+import { e2eSetupToken } from "./e2e/bootstrap";
 
 /**
  * E2E 默认使用独立的 PGlite 数据目录（data/e2e-pglite），无需安装 PostgreSQL。
@@ -39,6 +40,7 @@ export default defineConfig({
         PDCA_E2E_RESET: "1",
         BETTER_AUTH_SECRET: "pdca-e2e-secret-0123456789abcdef",
         BETTER_AUTH_URL: apiUrl,
+        PDCA_SETUP_TOKEN: e2eSetupToken,
         // The browser origin (webUrl) calls Better Auth through the Vite proxy.
         EXTRA_TRUSTED_ORIGINS: webUrl,
         PORT: String(apiPort),

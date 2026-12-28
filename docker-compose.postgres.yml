@@ -3,8 +3,17 @@ services:
     build:
       context: .
       dockerfile: Dockerfile
-    image: pdca:latest
+    image: pdca:local
     restart: unless-stopped
+    read_only: true
+    tmpfs:
+      - /tmp
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    mem_limit: 1g
+    pids_limit: 256
     depends_on:
       db:
         condition: service_healthy
@@ -17,7 +26,11 @@ services:
       BETTER_AUTH_SECRET: ${BETTER_AUTH_SECRET:?set BETTER_AUTH_SECRET in .env}
       EXTRA_TRUSTED_ORIGINS: ${EXTRA_TRUSTED_ORIGINS:-}
       TZ: ${TZ:-Asia/Shanghai}
+      PDCA_TIMEZONE: ${PDCA_TIMEZONE:-Asia/Shanghai}
       PDCA_SETUP: ${PDCA_SETUP:-auto}
+      PDCA_SETUP_TOKEN: ${PDCA_SETUP_TOKEN:-}
+      PDCA_METRICS_TOKEN: ${PDCA_METRICS_TOKEN:-}
+      PDCA_TRUSTED_PROXIES: ${PDCA_TRUSTED_PROXIES:-172.16.0.0/12}
       DATABASE_URL: postgresql://pdca:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}@db:5432/pdca
     healthcheck:
       test:
@@ -25,16 +38,23 @@ services:
           "CMD",
           "node",
           "-e",
-          "fetch('http://127.0.0.1:3000/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))",
+          "fetch('http://127.0.0.1:3000/api/livez').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))",
         ]
       interval: 30s
       timeout: 5s
       retries: 3
       start_period: 25s
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
 
   db:
-    image: postgres:16-alpine
+    image: postgres:16.16-alpine
     restart: unless-stopped
+    mem_limit: 1g
+    pids_limit: 256
     environment:
       POSTGRES_USER: pdca
       POSTGRES_DB: pdca
@@ -46,6 +66,11 @@ services:
       interval: 10s
       timeout: 5s
       retries: 6
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
 
 volumes:
   pdca-pgdata:

@@ -208,17 +208,6 @@ export interface WeeklyDashboard {
   };
 }
 
-export interface ExportPayload {
-  exportedAt: string;
-  project: ProjectSummary;
-  objectives: Objective[];
-  workItems: WorkItem[];
-  checkIns: CheckIn[];
-  comments: Comment[];
-  worklogs: Worklog[];
-  activities: Activity[];
-}
-
 /* ------------------------------ request inputs ------------------------------ */
 
 export interface ObjectiveMetricInput {
@@ -255,6 +244,8 @@ export interface UpdateObjectiveInput {
 }
 
 export interface CreateCheckInInput {
+  /** Client-generated UUID used to make retries idempotent. */
+  clientRequestId: string;
   status: CheckInStatus;
   result: string;
   blockers?: string | null;
@@ -313,6 +304,8 @@ export interface CreateWorklogInput {
 export interface RuntimeStatus {
   setupRequired: boolean;
   desktop: boolean;
+  /** Present while the setup handler is mounted, before the normal application starts. */
+  setupStage?: "database" | "admin";
 }
 
 /* ------------------------------ platform admin ------------------------------ */
@@ -342,6 +335,16 @@ export interface AdminProject {
   archived: boolean;
   createdAt: number;
   updatedAt: number;
+}
+
+export interface OwnershipTransferInvitation {
+  id: string;
+  projectId: string;
+  projectName: string;
+  targetUserId: string;
+  targetEmail: string;
+  expiresAt: number;
+  token: string;
 }
 
 export interface AdminAuditEntry {

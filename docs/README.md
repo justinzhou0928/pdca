@@ -12,12 +12,16 @@
 | [离线桌面版](DESKTOP.md) | Windows Tauri 2 壳、安装包与便携包、自动本地登录、数据目录、备份恢复 |
 | [发布与 CI/CD](RELEASE.md) | 推送 tag 自动测试、构建 Windows 安装包与便携包并推送 GHCR 镜像、创建 GitHub Release |
 | [.env.example](../.env.example) | 环境变量模板 |
+| [审计整改登记表](audit/REMEDIATION-REGISTER.md) | 工业级审计逐项登记、二次复核、修复与验证证据、外部阻塞与已知限制 |
+| [安全策略](../SECURITY.md) | 私密漏洞报告渠道与部署安全边界 |
+| [变更日志](../CHANGELOG.md) | 版本变更与已知限制 |
+| [贡献指南](../CONTRIBUTING.md) | 开发环境、必跑检查、代码约定与许可证说明 |
 
 ## 功能文档
 
 | 文档 | 内容 |
 |---|---|
-| [日历、定期任务与提醒](features/calendar-recurrence-reminders.md) | 需求拆分、Outlook/React 生态调研、数据模型、第一阶段实现说明与分期规划 |
+| [日历、定期任务与提醒](features/calendar-recurrence-reminders.md) | 需求拆分、Outlook/React 生态调研、数据模型、第一阶段实现与整改后变更 |
 
 ## 设计资料
 
@@ -42,3 +46,4 @@
 - 项目隔离与角色权限在应用层执行，不使用数据库 RLS 或多套数据库角色。
 - 提醒第一阶段仅在界面内显示（顶部铃铛与今日页当天安排栏），不发送邮件、短信或系统推送。
 - 当前没有邮件验证、找回密码、评论编辑/删除、任务删除接口；需要时按 [架构说明](ARCHITECTURE.md) 中的约定扩展。
+- 平台管理员由受安装令牌保护的安装流程或桌面引导流程创建，首个普通注册用户不会自动成为管理员。

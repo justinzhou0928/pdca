@@ -1,8 +1,8 @@
 import { expect, test, type Page } from "@playwright/test";
-
-const e2eApiOrigin = `http://127.0.0.1:${process.env.PDCA_E2E_API_PORT ?? "3000"}`;
+import { e2eApiOrigin, ensureTestAdmin } from "./bootstrap";
 
 test.beforeAll(async ({ request }) => {
+  await ensureTestAdmin(request);
   const res = await request.get(`${e2eApiOrigin}/api/health`);
   expect(res.ok()).toBeTruthy();
   const body = (await res.json()) as { status?: string; database?: string };

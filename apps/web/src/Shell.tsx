@@ -1,14 +1,16 @@
-import { useEffect, useRef, useState, type FormEvent } from "react";
-import { Link, NavLink, Route, Routes, Navigate, useLocation, useNavigate } from "react-router-dom";
-import { ROLE_LABELS, type ProjectSummary } from "@pdca/shared";
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { Navigate, Route, Routes, useLocation, useNavigate } from "react-router-dom";
 import { useAuth } from "./lib/auth";
 import { useProject } from "./lib/project";
-import { useRuntime } from "./lib/runtime";
-import { Avatar, ErrorPanel, Icon } from "./lib/ui";
-import { ProjectSwitcher } from "./components/ProjectSwitcher";
+import { isProjectIndependentRoute } from "./lib/project-route";
+import { useToast } from "./lib/toast";
+import { ErrorPanel, Icon } from "./lib/ui";
 import { CreateProjectDialog, ProjectSettingsDialog } from "./components/ProjectDialog";
 import { ReminderBell } from "./components/ReminderBell";
+import { SidebarContent } from "./components/SidebarContent";
+import { MobileMenuButton, MobileNavDrawer, MobileTabs } from "./components/MobileNavigation";
 import { JoinPage } from "./features/access/JoinPage";
+import { TransferPage } from "./features/access/TransferPage";
 import { TodayPage } from "./features/today/TodayPage";
 import { ObjectivesPage } from "./features/objectives/ObjectivesPage";
 import { ObjectiveDetailPage } from "./features/objectives/ObjectiveDetailPage";
@@ -16,26 +18,26 @@ import { WorkItemsPage } from "./features/work/WorkItemsPage";
 import { WeeklyPage } from "./features/weekly/WeeklyPage";
 import { AdminPage } from "./features/admin/AdminPage";
 
-type ProjectDialogState =
-  | { kind: "new" }
-  | { kind: "settings"; project: ProjectSummary }
-  | null;
+type ProjectDialogState = { kind: "new" } | { kind: "settings" } | null;
 
 export function Shell() {
   const { user, signOutOf } = useAuth();
-  const { desktop } = useRuntime();
   const project = useProject();
   const location = useLocation();
   const navigate = useNavigate();
+  const toast = useToast();
   const [dialog, setDialog] = useState<ProjectDialogState>(null);
   const [search, setSearch] = useState("");
+  const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const searchRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     function onKeyDown(event: KeyboardEvent): void {
       if (event.key !== "/" || event.metaKey || event.ctrlKey || event.altKey) return;
       const target = event.target as HTMLElement | null;
-      if (target?.closest("input, textarea, select, [contenteditable='true']")) return;
+      if (target?.closest("input, textarea, select, [contenteditable='true'], [role='dialog']")) return;
+      // 弹层打开时焦点必须留在弹层内，全局搜索快捷键不能把焦点抢到背景。
+      if (document.querySelector('[role="dialog"][aria-modal="true"]')) return;
       event.preventDefault();
       searchRef.current?.focus();
     }
@@ -49,8 +51,22 @@ export function Shell() {
     navigate(term ? `/objectives?q=${encodeURIComponent(term)}` : "/objectives");
   }
 
-  if (project.isLoading) return <div className="boot">正在载入项目…</div>;
-  if (project.error) {
+  async function handleSignOut(): Promise<void> {
+    const message = await signOutOf();
+    if (message) toast.showToast(message);
+  }
+
+  function openNewProject(): void {
+    setDialog({ kind: "new" });
+  }
+
+  function openProjectSettings(): void {
+    if (project.currentProject) setDialog({ kind: "settings" });
+  }
+
+  const independentRoute = isProjectIndependentRoute(location.pathname);
+  if (project.isLoading && !independentRoute) return <div className="boot">正在载入项目…</div>;
+  if (project.error && !independentRoute) {
     return (
       <div className="boot">
         <ErrorPanel
@@ -70,95 +86,45 @@ export function Shell() {
         ? "周检查"
         : location.pathname.startsWith("/join")
           ? "接受邀请"
-        : location.pathname.startsWith("/admin")
-          ? "平台管理"
-        : "今日";
+          : location.pathname.startsWith("/admin")
+            ? "平台管理"
+            : "今日";
 
-  const navClass = ({ isActive }: { isActive: boolean }) =>
-    `nav-item${isActive ? " is-active" : ""}`;
-
-  function content() {
-    if (!current) {
-      return (
-        <div className="page">
-          <div className="card empty-panel">
-            <strong>还没有项目</strong>
-            项目是协作和权限的边界。先创建一个项目，再开始第一个 PDCA 循环。
-            <div style={{ marginTop: 14 }}>
-              <button className="btn btn--primary" type="button" onClick={() => setDialog({ kind: "new" })}>
-                <Icon name="plus" /> 新建项目
-              </button>
-            </div>
+  function projectPage(page: ReactNode): ReactNode {
+    if (current) return page;
+    return (
+      <div className="page">
+        <div className="card empty-panel">
+          <strong>还没有项目</strong>
+          项目是协作和权限的边界。先创建一个项目，再开始第一个 PDCA 循环。
+          <div style={{ marginTop: 14 }}>
+            <button className="btn btn--primary" type="button" onClick={openNewProject}>
+              <Icon name="plus" /> 新建项目
+            </button>
           </div>
         </div>
-      );
-    }
-    return (
-      <Routes>
-        <Route path="/" element={<Navigate to="/today" replace />} />
-        <Route path="/today" element={<TodayPage />} />
-        <Route path="/objectives" element={<ObjectivesPage />} />
-        <Route path="/objectives/:id" element={<ObjectiveDetailPage />} />
-        <Route path="/tasks" element={<WorkItemsPage />} />
-        <Route path="/weekly" element={<WeeklyPage />} />
-        <Route path="/join" element={<JoinPage />} />
-        <Route
-          path="/admin"
-          element={user?.role === "admin" ? <AdminPage /> : <Navigate to="/today" replace />}
-        />
-        <Route path="*" element={<Navigate to="/today" replace />} />
-      </Routes>
+      </div>
     );
   }
 
   return (
     <div className="app-shell">
       <aside className="sidebar">
-        <Link className="brand" to="/today" aria-label="PDCA 工作台">
-          <span className="brand-mark"><Icon name="target" /></span>
-          <span className="brand-copy"><strong>PDCA</strong><small>项目工作台</small></span>
-        </Link>
-
-        <ProjectSwitcher
-          onNew={() => setDialog({ kind: "new" })}
-          onSettings={() => current && setDialog({ kind: "settings", project: current })}
+        <SidebarContent
+          onNewProject={openNewProject}
+          onSettings={openProjectSettings}
+          onSignOut={() => void handleSignOut()}
         />
-
-        <nav className="nav" aria-label="主导航">
-          <div className="nav-label">工作台</div>
-          <NavLink to="/today" className={navClass}><Icon name="home" /><span>今日</span></NavLink>
-          <NavLink to="/objectives" className={navClass}><Icon name="target" /><span>目标</span></NavLink>
-          <NavLink to="/tasks" className={navClass}><Icon name="tasks" /><span>任务</span></NavLink>
-          <NavLink to="/weekly" className={navClass}><Icon name="calendar" /><span>周检查</span></NavLink>
-          {user?.role === "admin" && (
-            <>
-              <div className="nav-label" style={{ marginTop: 15 }}>平台</div>
-              <NavLink to="/admin" className={navClass}><Icon name="settings" /><span>平台管理</span></NavLink>
-            </>
-          )}
-        </nav>
-
-        <div className="sidebar-spacer" />
-        <div className="sidebar-bottom">
-          <div className="profile">
-            <Avatar actor={user ? { id: user.id, name: user.name, email: user.email } : null} />
-            <span className="profile-copy">
-              <strong>{user?.name ?? "未登录"}</strong>
-              <small>{current ? ROLE_LABELS[current.role] : "—"}</small>
-            </span>
-            {!desktop && (
-              <button className="link-button profile-logout" type="button" onClick={() => void signOutOf()}>
-                退出
-              </button>
-            )}
-          </div>
-        </div>
       </aside>
 
       <div className="workspace">
         <header className="topbar">
-          <div className="breadcrumbs">
-            <span>工作台</span><span className="sep">/</span><span className="current">{breadcrumbCurrent}</span>
+          <div className="topbar-left">
+            <MobileMenuButton onOpen={() => setMobileNavOpen(true)} />
+            <div className="breadcrumbs">
+              <span>工作台</span><span className="sep">/</span>
+              <span className="current">{breadcrumbCurrent}</span>
+            </div>
           </div>
           <div className="topbar-actions">
             <form className="top-search" onSubmit={submitSearch}>
@@ -176,14 +142,36 @@ export function Shell() {
           </div>
         </header>
         <main id="main" className={`main${location.pathname === "/today" ? " main--today" : ""}`}>
-          {content()}
+          <Routes>
+            <Route path="/" element={<Navigate to="/today" replace />} />
+            <Route path="/today" element={projectPage(<TodayPage />)} />
+            <Route path="/objectives" element={projectPage(<ObjectivesPage />)} />
+            <Route path="/objectives/:id" element={projectPage(<ObjectiveDetailPage />)} />
+            <Route path="/tasks" element={projectPage(<WorkItemsPage />)} />
+            <Route path="/weekly" element={projectPage(<WeeklyPage />)} />
+            {/* 邀请、所有权转移与平台管理不依赖当前项目，即使项目列表为空也必须可达。 */}
+            <Route path="/join" element={<JoinPage />} />
+            <Route path="/transfer" element={<TransferPage />} />
+            <Route
+              path="/admin"
+              element={user?.role === "admin" ? <AdminPage /> : <Navigate to="/today" replace />}
+            />
+            <Route path="*" element={<Navigate to="/today" replace />} />
+          </Routes>
         </main>
       </div>
 
+      <MobileTabs onMore={() => setMobileNavOpen(true)} />
+      <MobileNavDrawer
+        open={mobileNavOpen}
+        onClose={() => setMobileNavOpen(false)}
+        onNewProject={openNewProject}
+        onSettings={openProjectSettings}
+        onSignOut={() => void handleSignOut()}
+      />
+
       {dialog?.kind === "new" && <CreateProjectDialog onClose={() => setDialog(null)} />}
-      {dialog?.kind === "settings" && (
-        <ProjectSettingsDialog project={dialog.project} onClose={() => setDialog(null)} />
-      )}
+      {dialog?.kind === "settings" && <ProjectSettingsDialog onClose={() => setDialog(null)} />}
     </div>
   );
 }

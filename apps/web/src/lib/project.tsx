@@ -7,11 +7,12 @@ import {
   useState,
   type ReactNode,
 } from "react";
+import { useLocation, useNavigate } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { can, type Capability, type ProjectSummary } from "@pdca/shared";
-import { projectsApi, setCurrentProjectId } from "../api/client";
-
-const CURRENT_PROJECT_KEY = "pdca.project.id";
+import { projectsApi } from "../api/client";
+import { removeProjectScopedQueries } from "./cache";
+import { safeProjectRouteAfterSwitch } from "./project-route";
 
 interface ProjectContextValue {
   projects: ProjectSummary[];
@@ -27,7 +28,11 @@ const ProjectContext = createContext<ProjectContextValue | null>(null);
 
 export function ProjectProvider({ children }: { children: ReactNode }) {
   const queryClient = useQueryClient();
-  const [storedId, setStoredId] = useState<string | null>(() => localStorage.getItem(CURRENT_PROJECT_KEY));
+  const location = useLocation();
+  const navigate = useNavigate();
+  const [selectedProjectId, setSelectedProjectId] = useState<string | null>(() =>
+    localStorage.getItem("pdca.project.id"),
+  );
   const projectsQuery = useQuery({
     queryKey: ["projects"],
     queryFn: projectsApi.list,
@@ -35,29 +40,22 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
 
   const projects = projectsQuery.data ?? [];
   const currentProject =
-    projects.find((project) => project.id === storedId) ?? projects[0] ?? null;
-
-  // The API client reads this module value synchronously. Keep it in step with the render
-  // that is about to mount project-scoped queries.
-  setCurrentProjectId(currentProject?.id ?? null);
+    projects.find((project) => project.id === selectedProjectId) ?? projects[0] ?? null;
 
   useEffect(() => {
-    if (!currentProject) return;
-    if (storedId !== currentProject.id) setStoredId(currentProject.id);
-    localStorage.setItem(CURRENT_PROJECT_KEY, currentProject.id);
-  }, [currentProject, storedId]);
+    if (currentProject) localStorage.setItem("pdca.project.id", currentProject.id);
+  }, [currentProject]);
 
   const selectProject = useCallback(
     (projectId: string) => {
-      setCurrentProjectId(projectId);
-      setStoredId(projectId);
-      localStorage.setItem(CURRENT_PROJECT_KEY, projectId);
-      // Queries are project-id scoped; remove stale inactive project caches on switch.
-      void queryClient.removeQueries({
-        predicate: (query) => query.queryKey[0] !== "projects" && query.queryKey.length > 0,
-      });
+      if (projectId === currentProject?.id) return;
+      setSelectedProjectId(projectId);
+      // 只清理项目作用域缓存，保留 projects / admin 等全局缓存。
+      removeProjectScopedQueries(queryClient);
+      const safeRoute = safeProjectRouteAfterSwitch(location.pathname);
+      if (safeRoute) navigate(safeRoute, { replace: true });
     },
-    [queryClient],
+    [currentProject?.id, location.pathname, navigate, queryClient],
   );
 
   const refreshProjects = useCallback(async () => {
@@ -74,7 +72,15 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
       refreshProjects,
       can: (capability) => (currentProject ? can(currentProject.role, capability) : false),
     }),
-    [projects, currentProject, projectsQuery.isPending, projectsQuery.isError, projectsQuery.error, selectProject, refreshProjects],
+    [
+      projects,
+      currentProject,
+      projectsQuery.isPending,
+      projectsQuery.isError,
+      projectsQuery.error,
+      selectProject,
+      refreshProjects,
+    ],
   );
 
   return <ProjectContext.Provider value={value}>{children}</ProjectContext.Provider>;

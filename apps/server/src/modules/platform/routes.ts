@@ -1,6 +1,5 @@
 import { Hono } from "hono";
 import { zValidator } from "@hono/zod-validator";
-import { z } from "zod";
 import type { PgPool } from "../../infra/db.js";
 import type { AppEnv } from "../../infra/http.js";
 import { zodHook } from "../../infra/http.js";
@@ -10,12 +9,9 @@ import {
   adminProjects,
   adminUsers,
   setProjectArchived,
-  transferProjectOwner,
 } from "./service.js";
-
-const transferSchema = z.object({
-  email: z.string().trim().email("邮箱格式不正确").max(254),
-});
+import { requestProjectTransfer } from "./transfer-service.js";
+import { transferRequestSchema } from "./schemas.js";
 
 export function platformRoutes(pool: PgPool): Hono<AppEnv> {
   const router = new Hono<AppEnv>();
@@ -32,16 +28,17 @@ export function platformRoutes(pool: PgPool): Hono<AppEnv> {
     c.json(await setProjectArchived(pool, c.var.user, c.req.param("id")!, false)),
   );
   router.post(
-    "/projects/:id/transfer",
-    zValidator("json", transferSchema, zodHook),
+    "/projects/:id/transfer-request",
+    zValidator("json", transferRequestSchema, zodHook),
     async (c) =>
       c.json(
-        await transferProjectOwner(
+        await requestProjectTransfer(
           pool,
           c.var.user,
           c.req.param("id")!,
-          c.req.valid("json").email,
+          c.req.valid("json").userId,
         ),
+        201,
       ),
   );
 

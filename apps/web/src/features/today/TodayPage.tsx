@@ -39,31 +39,32 @@ export function TodayPage() {
 
   const objectivesQuery = useQuery({
     queryKey: ["objectives", projectId],
-    queryFn: () => objectivesApi.list(),
+    queryFn: () => objectivesApi.list(projectId!),
     enabled: Boolean(projectId),
   });
   const remindersQuery = useQuery({
     queryKey: ["reminders", projectId],
-    queryFn: remindersApi.listDue,
+    queryFn: () => remindersApi.listDue(projectId!),
     enabled: Boolean(projectId),
     refetchInterval: 60_000,
   });
   const calendarQuery = useQuery({
     queryKey: ["calendar", projectId, range?.from, range?.to, scope],
-    queryFn: () => calendarApi.range(range!.from, range!.to, scope),
+    queryFn: () => calendarApi.range(projectId!, range!.from, range!.to, scope),
     enabled: Boolean(projectId && range),
     placeholderData: keepPreviousData,
   });
 
   const reminderMutation = useMutation({
     mutationFn: async (action: ReminderAction) => {
+      if (!projectId) throw new Error("请选择项目");
       if (action.kind === "readAll") {
-        await remindersApi.readAll();
+        await remindersApi.readAll(projectId);
         return;
       }
       const ids = action.ids ?? [];
-      if (action.kind === "read") await Promise.all(ids.map((id) => remindersApi.read(id)));
-      else await Promise.all(ids.map((id) => remindersApi.snooze(id, 10)));
+      if (action.kind === "read") await Promise.all(ids.map((id) => remindersApi.read(projectId, id)));
+      else await Promise.all(ids.map((id) => remindersApi.snooze(projectId, id, 10)));
     },
     onSuccess: (_data, action) => {
       if (projectId) {
@@ -110,8 +111,14 @@ export function TodayPage() {
       else navigate(`/objectives/${objective.id}`);
       return;
     }
+    if (!can("work_item:update")) {
+      if (event.objectiveId) navigate(`/objectives/${event.objectiveId}`);
+      else navigate("/tasks");
+      return;
+    }
     try {
-      setEditing(await workItemsApi.get(event.id));
+      if (!projectId) return;
+      setEditing(await workItemsApi.get(projectId, event.id));
     } catch (error) {
       toast.showToast(error instanceof ApiError ? error.message : "任务加载失败，请重试");
     }
@@ -181,14 +188,20 @@ export function TodayPage() {
           </div>
         }
         actions={
-          <>
-            <Link className="btn" to="/objectives">
-              <Icon name="target" /> 新建目标
-            </Link>
-            <button className="btn btn--primary" type="button" onClick={() => setCreating(true)}>
-              <Icon name="plus" /> 新建任务
-            </button>
-          </>
+          can("objective:create") || can("work_item:create") ? (
+            <>
+              {can("objective:create") && (
+                <Link className="btn" to="/objectives">
+                  <Icon name="target" /> 新建目标
+                </Link>
+              )}
+              {can("work_item:create") && (
+                <button className="btn btn--primary" type="button" onClick={() => setCreating(true)}>
+                  <Icon name="plus" /> 新建任务
+                </button>
+              )}
+            </>
+          ) : undefined
         }
       />
 
@@ -226,8 +239,10 @@ export function TodayPage() {
         />
       </div>
 
-      {creating && <WorkItemDialog objectiveId={null} onClose={() => setCreating(false)} />}
-      {editing && (
+      {creating && can("work_item:create") && (
+        <WorkItemDialog objectiveId={null} onClose={() => setCreating(false)} />
+      )}
+      {editing && can("work_item:update") && (
         <WorkItemDialog objectiveId={editing.objectiveId} existing={editing} onClose={() => setEditing(null)} />
       )}
       {checking && <CheckInDrawer objective={checking} onClose={() => setChecking(null)} />}

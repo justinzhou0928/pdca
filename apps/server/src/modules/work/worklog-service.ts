@@ -2,7 +2,8 @@ import { and, eq } from "drizzle-orm";
 import type { CreateWorklogInput, Worklog } from "@pdca/shared";
 import type { PgDb, ProjectContext } from "../../infra/db.js";
 import { actorOf, loadActors } from "../../infra/actors.js";
-import { badRequest, notFound } from "../../infra/errors.js";
+import { badRequest, invalidTransition, notFound } from "../../infra/errors.js";
+import { objectives } from "../objectives/schema.js";
 import { writeActivity } from "../timeline/write.js";
 import { workItems, worklogs } from "./schema.js";
 
@@ -31,6 +32,21 @@ export async function addWorklog(
       .limit(1)
   )[0];
   if (!item) throw notFound("任务不存在");
+  if (item.status === "cancelled") throw invalidTransition("已取消任务不能登记工时");
+  if (item.objectiveId !== null) {
+    const objective = (
+      await db
+        .select({ status: objectives.status })
+        .from(objectives)
+        .where(and(eq(objectives.projectId, ctx.projectId), eq(objectives.id, item.objectiveId)))
+        .limit(1)
+        .for("update")
+    )[0];
+    if (!objective) throw notFound("目标不存在");
+    if (objective.status === "achieved" || objective.status === "cancelled") {
+      throw invalidTransition("目标已关闭，不能登记工时");
+    }
+  }
 
   const row = (
     await db

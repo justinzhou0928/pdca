@@ -1,0 +1,170 @@
+# PDCA 工业级整改登记表
+
+本表记录 2026-12 工业级审计中确认的不合格项、二次复核结论、处理决定和验证证据。  
+整改原则：失败默认关闭；删除不必要的兼容层；优先使用成熟库和标准；业务事实只有一个来源；测试必须验证真实数据库与生产构建，而不是只验证局部辅助函数。
+
+参考基线：
+
+- [OWASP ASVS 5.0.0](https://asvs.dev/v5.0.0/)：身份、会话、输入验证、访问控制和供应链安全验证项。
+- [NIST SP 800-218 SSDF](https://csrc.nist.gov/projects/ssdf)：安全开发流程、代码审查、构建与发布完整性。
+- [SLSA Specification](https://slsa.dev/spec/v1.2/)：构建来源、可复现构建与产物签名。
+- [OpenTelemetry Semantic Conventions](https://opentelemetry.io/docs/specs/semconv/)：日志、指标和 HTTP span 命名。
+- [GitHub Actions SHA 固定建议](https://blog.github.com/changelog/2025-08-15-github-actions-policy-now-supports-blocking-and-sha-pinning-actions/)：第三方 Action 使用完整 commit SHA。
+
+状态标记：`[ ]` 待处理；`[x]` 已验证关闭；`[~]` 架构决策/外部条件阻塞，按记录处理，不伪装成已修复。
+
+## 整改结果总览（2026-12-28）
+
+> `[x]` 表示该项的验收条件已有测试、校验或运行证据；`[~]` 表示主要实现已落地，但仍存在明确剩余或外部条件，不计为完全关闭。逐项原始问题与验收标准保持在下文，不删除任何一条。
+
+| 编号 | 状态 | 关闭证据 / 明确剩余 |
+|---|---|---|
+| SEC-01 | x | 安装/测试/应用接口要求 `X-Setup-Token`，互斥标志在首个 await 前置位；`setup-app.test.ts`、E2E 安装流程通过。 |
+| SEC-02 | x | 删除自动提权；管理员仅由受保护安装/桌面引导创建。新增 `PDCA_ALLOW_REGISTRATION=false` 关闭公开注册（配置测试、桌面 sign-up 403 集成测试、E2E 管理员创建）。 |
+| SEC-03 | x | `config.ts` 失败关闭：缺失/模板/低熵密钥、非本机 HTTP URL、非法时区等启动失败；`config.test.ts` 6 条通过；显式开发开关仅 dev/test。 |
+| SEC-04 | x | `client-ip.test.ts` 覆盖受信代理 CIDR 与最右可信跳；不信任客户端自行提供的 XFF。 |
+| SEC-05 | x | `app.ts` 全局 body limit 与认证/setup 64KiB 上限、JSON 类型声明；服务端测试与 E2E 通过。 |
+| SEC-06 | x | Hono CSRF/Origin 校验统一挂载；跨来源写请求被拒绝；桌面与 SPA 正常（E2E、真实 WebView 验证）。 |
+| ARCH-01 | x | 828 个 `.npm/_cacache` 已 `git rm --cached`（本次提交保留删除），`.gitignore` 忽略 `.npm/`；`git ls-files .npm` 为空。 |
+| OPS-01 | x | 备份移到仓库外 `/var/backups/pdca/`，`umask 077`/600，文档加入 SHA-256 校验、加密与保留策略；仓库忽略 `backups/` 与 `*.sql`。 |
+| ENG-01 | ~ | `ci.yml` 覆盖 main/PR：类型、覆盖率、前端测试、真实 PostgreSQL、E2E、审计、CodeQL；`release.yml` 复用 test 作业。本地门禁通过；GitHub 上首次实际运行需推送后观察（见验证记录）。 |
+| DATA-01 | x | 系列持久化 IANA 时区，`rrule-temporal` + `@js-temporal/polyfill` 计算；DST/非本地时区测试通过。 |
+| DATA-02 | x | `GET /api/calendar` 只读；后台调度器 5 分钟、30 天回补/90 天预生成、批量 100；`materialized_until` 防复活；集成测试通过。 |
+| DATA-03 | x | PGlite HTTP/后台/迁移共用 `pool.exclusive`；业务事务统一 Drizzle；服务代码裸 `BEGIN/COMMIT` 已移除，相关测试通过。 |
+| DATA-04 | x | 关闭目标在同一事务内取消未完成任务、删除提醒、停用系列；后续任务为独立任务；重开不恢复系列；集成测试通过。 |
+| DATA-05 | x | 提醒按稳定键对账，保留 ID/已读/稍后；集成测试通过。 |
+| DATA-06 | x | 检查提交要求 `clientRequestId`，唯一约束+事务内重放；重复请求只产生一条检查/Activity/后续任务；集成测试通过。 |
+| DATA-07 | x | 导出含 `schemaVersion`、成员、系列、提醒；不导出邀请令牌哈希；`export.integration.test.ts` 通过。 |
+| DATA-08 | x | 目标锁 + 组级 advisory lock 串行创建/重排；重排集成测试通过。 |
+| DATA-09 | x | 更新任务同时记录状态与字段变化；Activity 契约测试通过（FE-15 归并于此）。 |
+| DATA-10 | ~ | 已给检查历史(200)、活动/评论(各500)、到期提醒(500)、目标(500)、管理员用户/项目(各1000)与审计(100)加硬上限，避免整表载入。剩余：未提供分页游标/UI 翻页，超限行为的专门查询形状测试未补。 |
+| DATA-11 | ~ | `0002_integrity_remediation.sql` 修正活动 objective 外键、提醒唯一索引等；fresh DB 集成测试通过。剩余：未建立覆盖所有外键/CHECK 的 schema↔迁移自动契约测试。 |
+| DESK-01 | x | 移除 `/login` 判断，由受保护 POST bootstrap 与守卫脚本处理 401 恢复；真实 WebView 清 Cookie 后自动恢复通过。 |
+| DESK-02 | x | 启动失败显示中文覆盖提示（DOM 构建、无原始 JSON）；Rust 导航/握手单元测试与真实窗口验证。 |
+| DESK-03 | x | `PORT=0` + 握手文件 + 健康 challenge 的 HMAC-SHA256 proof；验证了错误 token 404、挑战不匹配拒绝；Rust 24 个测试通过。 |
+| DESK-04 | x | `desktop/runtime-lock.json` + `npm ci --omit=dev`；`.build-stamp.json` 校验源码/锁/dist 哈希；Node 22.24.0 精确版本并记录 SHA-256；运行时冒烟与 Tauri release 构建通过。 |
+| DESK-05 | x | 配置临时文件+rename 原子写、损坏无 DB 时保留 `.corrupt-*` 后重生、有 DB 拒绝覆盖；Rust 配置测试通过。 |
+| DESK-06 | x | `desktop.log` 与 `server.log` 均按 5 MiB 轮转保留 3 份；新增 Rust 原始日志轮转测试，24 个 Rust 测试通过。 |
+| DESK-07 | x | 同源精确解析、拒绝 userinfo/其他 host/port/scheme；严格 CSP；bootstrap token 仅经请求头交换、不进入 URL；真实 WebView 验证 `bootstrapTokenInUrl:false`。 |
+| DESK-08 | ~ | 发布工作流已强制签名、无证书即失败、WebView2 引导安装与 SBOM/provenance。外部阻塞：无受信任签名证书，干净 Windows 安装/升级/卸载矩阵未执行。 |
+| FE-01 | x | Auth 状态机 loading/authenticated/anonymous/error，单飞刷新/generation/Abort；Vitest 组件测试通过。 |
+| FE-02 | x | 退出登录检查服务端响应，失败保留会话并提示；前端测试通过。 |
+| FE-03 | x | GitHub 回跳保留同源 pathname+search；`/join`、`/transfer`、`/admin` 不再被项目守卫隐藏；前端测试与 E2E 通过。 |
+| FE-04 | x | 项目切换走安全路由并只清项目作用域缓存；前端测试通过。 |
+| FE-05 | x | 统一缓存失效包含 work-items；前端/E2E 检查流程通过。 |
+| FE-06 | x | viewer 全部写入口用共享 `can()` 门控；前端测试通过。 |
+| FE-07 | x | 移动端 Radix 抽屉导航/底部导航、aria-label；E2E 与组件测试通过。 |
+| FE-08 | x | Modal/Drawer/菜单改用 Radix Dialog/DropdownMenu；焦点陷阱、Escape、返回焦点，对话框打开时禁用 `/`；前端测试通过。 |
+| FE-09 | x | 登录网络错误与 GitHub busy finally 复位；前端测试通过。 |
+| FE-10 | x | 指标留空校验，不再静默保存 0；前端测试通过。 |
+| FE-11 | x | 评论提交期间的输入保留/保护；前端测试通过。 |
+| FE-12 | x | 项目身份单一来源、localStorage 持久化、请求显式 projectId、权限统一 `can()`；前端测试与 typecheck 通过。 |
+| FE-13 | x | AdminPage 仅当前 tab 启用查询；前端测试通过。 |
+| FE-14 | x | web Vitest + jsdom/Testing Library 14 个测试文件全部通过，并纳入 `npm run verify`；E2E 关键路径通过。 |
+| FE-15 | x | 归并入 DATA-09，不重复修复。 |
+| ENG-02 | ~ | 服务端全量覆盖率阈值（statements/branches/functions/lines）与 PGlite 集成测试通过；CI 增加真实 PostgreSQL 17.12 矩阵，首次远端运行待推送后确认。 |
+| ENG-03 | ~ | Node 22.24.0、Rust 1.101.0、npm 11.20.0、精确依赖版本与锁文件已固定；镜像使用精确 tag。剩余：基础镜像未固定 registry digest。 |
+| ENG-04 | x | 单一版本源 0.3.0；`set-version` 同步 10 个来源，`validate:version` 通过并纳入 verify。 |
+| ENG-05 | ~ | Actions 全部固定 40 位 SHA（validate:config 通过）；发布含 SBOM、SHA-256、provenance、cosign。未实际执行：无签名证书不触发新 tag。 |
+| ENG-06 | ~ | 发布使用 `environment: release`，文档给出签名门禁、不可变 tag、回滚 runbook；剩余：GitHub 环境 required reviewers 配置与真实回滚演练需仓库管理员完成。 |
+| ENG-07 | ~ | CI 运行 build 后 E2E；发布工作流含容器启动/健康/安装/管理员/readyz smoke。剩余：Windows 安装包在全新机器上的静默安装/升级/卸载 smoke 未自动化。 |
+| ENG-08 | ~ | GHCR 推送 linux/amd64+linux/arm64 不可变 digest，并做 cosign 签名/SBOM；剩余：离线镜像 tar 与 Linux 原生归档不在交付物内。 |
+| ENG-09 | x | Pino 结构化日志、requestId、Prometheus 指标、`/api/livez`、`/api/readyz`、`/metrics` 保护；`observability.integration.test.ts` 通过。 |
+| ENG-10 | ~ | 已加 npm audit、CodeQL、Dependabot、Action SHA 与配置校验。剩余：未引入 ESLint/Prettier 或 Biome 的统一 lint/format 作业，也未加 actionlint。 |
+| ENG-11 | x | 新增 LICENSE（默认专有/保留权利）、SECURITY、CONTRIBUTING、CHANGELOG、CODEOWNERS、.editorconfig、PR 模板；纳入文档索引。 |
+| ENG-12 | x | Compose 只读根文件系统、tmpfs、cap_drop、no-new-privileges、资源与日志限制；发布工作流以加固参数运行容器 smoke（未在本机运行，本地无 Docker）。 |
+| ENG-13 | ~ | 环境变量模板/Compose/部署与数据库文档已同步更新，validate:config 校验工作流/Compose/动作/工具链；剩余：env 变量表尚无自动生成或一致性检查，多处表格仍需人工同步。 |
+| ENG-14 | x | `npm audit` 全部与生产依赖均为 0 漏洞；生产运行时禁止测试/构建/前端依赖，容器 smoke 检查 vitest 未进入镜像。 |
+| ENG-15 | ~ | 迁移集成测试覆盖 fresh PGlite、重复启动、检查幂等、周期生成、所有权转移等；剩余：PostgreSQL dump/restore 往返、PGlite 复制恢复与失败回滚没有自动化套件。 |
+| ENG-16 | x | 同 DESK-04：runtime lock、build stamp、Node 精确版本与哈希校验，旧 dist 检测失败。 |
+| ENG-17 | x | 同 ENG-09/DESK-06：结构化日志、指标与两类桌面日志轮转均已落地并测试。 |
+| ENG-18 | ~ | 同 ENG-08：提供多架构 GHCR 镜像；未提供离线镜像 tar 或 Linux 原生归档。 |
+
+## P0 — 暴露到网络前必须关闭
+
+- [x] **SEC-01 未认证安装向导、SSRF 与并发初始化**（复审：成立）。`setup-app.ts` 的 `/test`、`/apply` 无令牌；`sameOriginOnly` 在缺少 Origin 时放行；`applying` 在读取 body 前检查，慢请求可并行进入。处理：setup 写接口统一要求一次性启动令牌；删除基于客户端 Host/X-Forwarded-Host 的伪边界；令牌失败限速；互斥标志在第一个 await 前置位；`/test` 与 `/apply` 共用鉴权和出站限制；初始化在持久化迁移锁内完成。验收：无令牌 401、错误令牌拒绝、并发只允许一个请求进入、安装后接口不再存在。
+- [x] **SEC-02 首个注册者自动成为平台管理员**（复审：成立）。`initializeNewUser` 在无管理员时把任意新用户升为 admin；公开注册与桌面首启均存在抢注窗口。处理：删除自动提权；新建管理员只能由带安装/桌面启动令牌的服务端引导流程创建；桌面禁止公开注册；远程部署支持 `PDCA_ALLOW_REGISTRATION=false` 关闭自助注册。验收：并发注册两个用户不会产生 admin；只有管理员引导能产生首位 admin；桌面公共 sign-up 被拒绝。
+- [x] **SEC-03 安全配置失败开放、弱密钥和限流依赖 NODE_ENV**（复审：部分成立，部署条件成立）。`index.ts` 仅在 NODE_ENV 精确等于 production 时校验密钥；`auth.ts` 未显式开启限流；模板密钥长度足够可误用。处理：集中式 env schema；默认要求高熵密钥；仅显式 `PDCA_INSECURE_DEV=1` 允许开发密钥；显式开启 Better Auth 限流；拒绝模板/低熵值；受信任来源和 URL 校验启动失败。验收：缺少、模板或低熵密钥启动失败；测试/开发显式开关；认证限流测试可复现。
+- [x] **SEC-04 转发头可绕过认证限流**（复审：成立，直接暴露或代理未覆盖时）。Better Auth 只按配置解析 XFF，不验证 socket 对端。处理：服务端入口按 socket 来源和受信代理 CIDR 归一化客户端 IP，覆盖写入唯一 XFF；移除应用层对客户端 X-Real-IP/XFF 的盲信；直接暴露使用真实 socket IP；文档明确代理要求。验收：伪造 XFF 不改变限流桶；仅在可信代理后按最右可信跳处理。
+- [x] **SEC-05 缺少请求体上限**（复审：成立）。处理：全局使用 Hono 成熟 body limit；认证/setup 使用更小阈值；声明 JSON 类型；超限 413。验收：Content-Length 与实际流式超限均被拒绝，合法请求正常。
+- [x] **SEC-06 自定义 API 缺少统一 Origin/CSRF 防护**（复审：成立，同站子域条件成立）。处理：所有非安全方法统一 Origin 校验；浏览器写请求要求同源；使用 Hono 内置 CSRF/Origin 能力或统一中间件；无 CORS 跨源能力；文档说明非浏览器 API 的认证方式。验收：跨源/同站子域表单写请求 403；桌面和 SPA 正常。
+- [x] **ARCH-01 Git 跟踪 828 个 `.npm/_cacache` 文件**（二次盘点新发现，成立）。处理：停止跟踪并忽略 `.npm/`、缓存、备份和临时状态；仓库只保留源码/受控配置。验收：`git ls-files .npm` 为空；干净 clone 体积和文件数正常。
+- [x] **OPS-01 备份落入仓库目录和未忽略 `.sql`**（复审：成立）。处理：文档备份目录移出仓库，目录 700/文件 600；`.gitignore` 增加 `backups/`、根 `*.sql`；备份脚本生成校验和并标注加密/保留策略。验收：按文档命令不在工作区生成可误提交文件；忽略规则测试。
+- [~] **ENG-01 main/PR 没有 CI，tag 是首次验证**（复审：成立）。处理：增加 main/PR CI；测试、类型、构建、护栏、E2E 是必须项；发布工作流复用同一门禁。验收：PR/main 运行并阻止失败提交；发布前必过。
+
+## P1 — 正确性、身份与发布可信度
+
+- [x] **DATA-01 RRULE 时区/DST**（复审：成立，已实测）。`ruleOf` 把真实 UTC 时刻直接传给带 tzid 的规则，且时区取进程 TZ。处理：以持久化时区把绝对时刻转成本地钟面时间再构造规则；输出再转回真实时刻；禁止使用进程 TZ 作为业务时区；补 DST 与非本地 TZ 测试。验收：跨春季/秋季 DST 保持本地墙钟。
+- [x] **DATA-02 日历 GET 无界物化**（复审：成立）。处理：读取路径只读；把周期实例生成改为有界、加锁、批量的维护任务；回补限制为最近 30 天、未来 90 天；不再按任意查询窗口补数年；viewer 不触发写。验收：请求 1970/2030 窗口不产生实例；重复调用无写放大；后台生成幂等。
+- [x] **DATA-03 PGlite 共享连接事务交织**（复审：成立，但当前主 HTTP 路径整请求串行掩盖）。处理：统一事务入口；PGlite 所有事务/租约经过同一互斥锁；移除服务代码裸 BEGIN/COMMIT；后台任务与请求共用事务保护。验收：内存 PGlite 下并发裸事务与 ORM 事务不再互相回滚；HTTP 与后台任务并发测试。
+- [x] **DATA-04 关闭目标状态机不闭合**（复审：成立）。处理：明确关闭语义并在一处实现：关闭时停用系列、取消所有未完成 todo/doing、删除待提醒；所有目标下写操作锁目标并检查状态；工时同样保护；重开不自动恢复系列；后续任务策略在 API 中明确。验收：关闭后无新实例、无提醒、无未完成任务，外部 PG 并发修改被拒绝；重开语义测试。
+- [x] **DATA-05 任务更新重建提醒导致已读/稍后/ID 丢失**（复审：成立）。处理：仅在时间/负责人/状态相关字段实际变化时对账；按稳定键更新原提醒，保留 ID 与已读；时间变化才重置；移除偏移才删除；完成/取消删除。验收：改状态、改标题不改变提醒；snooze 在无关更新后保留；提醒 ID 稳定。
+- [x] **DATA-06 检查提交无幂等键、后续任务可重复**（复审：成立）。处理：检查提交要求 `clientRequestId`；数据库唯一约束；冲突返回首次结果；Activity/后续任务同事务；前端每次提交生成新 ID，重试复用。验收：重复请求只产生一条检查、一条 Activity、一个后续任务。
+- [x] **DATA-07 导出不完整**（复审：成立）。处理：按项目表清单导出 recurring series、reminders、members、成员角色；加 schemaVersion；明确不导出邀请 token 等凭据；补恢复/完整性测试。验收：导出后系列、提醒、成员可恢复；无悬空外键。
+- [x] **DATA-08 独立任务重排竞态与无唯一约束**（复审：成立）。处理：同组变更统一组级锁（目标锁/事务级 advisory lock）；重排和创建/移动在同一锁协议下；必要时增加组内 position 唯一约束及迁移去重。验收：外部 PostgreSQL 并发重排最终顺序是某一次请求的完整结果；无重复 position。
+- [x] **DATA-09 状态与其他字段同改时审计丢失**（复审：成立）。处理：Activity 记录 changedFields 或同时写状态与字段事件；旧值/新值完整。验收：同 PATCH 改状态和到期时间可同时追溯。
+- [~] **DATA-10 读取路径无上限/N+1/全量内存**（复审：成立，长期数据下）。处理：为 Activity、检查、提醒、管理员列表加分页/硬上限；最新检查用窗口/DISTINCT ON；相关计数改聚合；日历实例批量写入；前端按分页加载或默认上限。验收：大历史下响应受控；查询形状测试。
+- [~] **DATA-11 Drizzle schema 与 SQL 迁移漂移**（复审：成立）。处理：以迁移为物理事实源，统一外键/CHECK/索引声明或建立可执行契约；新增迁移修正活动 objective 外键定义差异并记录。验收：schema/迁移契约测试与 fresh DB 测试。
+- [x] **DESK-01 Cookie 过期自动登录恢复永不触发**（复审：成立，Tauri WebView 实测）。处理：去掉 `/login` 路径判断；由受保护桌面 bootstrap 流程处理初始登录和 401 恢复；失败显示可重试的原生/本地错误页。验收：真实 WebView 清 Cookie 后自动恢复，WebView 测试覆盖。
+- [x] **DESK-02 桌面 bootstrap 失败只显示原始 JSON**（复审：成立）。处理：窗口 bootstrap 校验失败时显示明确中文诊断、日志路径、重试和退出；健康检查之外校验 bootstrap 可用性。验收：模拟 502/无网络不泄漏原始 JSON 到界面。
+- [x] **DESK-03 端口 TOCTOU 与健康检查只认任意 200**（复审：成立）。处理：Node 监听端口 0，把实际端口通过受保护的启动握手交给 Tauri；健康响应加入启动 nonce/HMAC，Tauri 校验来源；不再先抢空闲端口。验收：抢占任意 127.0.0.1 响应不能欺骗启动；多实例并发安全。
+- [x] **DESK-04 运行时打包不可复现并可能带入旧 dist**（复审：成立）。处理：runtime 使用独立 lockfile + `npm ci --omit=dev`；构建前强制构建 shared/server/web 并校验输入哈希；固定 Node 精确版本；不复制任意构建机 Node 等价的未校验二进制（至少校验来源/版本/哈希）。验收：同输入双次构建依赖清单一致；旧 dist 检测失败。
+- [x] **DESK-05 桌面配置非原子，首次损坏无法恢复**（复审：成立）。处理：临时文件+fsync+rename；有 DB 数据时拒绝覆盖；无 DB 数据时将损坏文件保留 `.corrupt` 后重新生成；配置写入权限最小化。验收：截断配置且无数据可自动恢复，有数据不会丢密钥。
+- [x] **DESK-06 桌面日志无限增长**（复审：成立）。处理：按大小轮转、保留份数、写入失败可见；日志脱敏。验收：轮转测试。
+- [x] **DESK-07 Tauri 导航前缀、CSP、启动令牌暴露**（复审：成立）。处理：解析 URL 后精确比较 scheme/host/port；阻止 userinfo 和非本地 origin；配置 CSP；bootstrap token 不进入查询串/历史，使用头部交换并限制在本地受信页面；服务端/WebView 设置严格 CSP。验收：恶意 userinfo 导航被拒绝；令牌不在 URL/日志；WebView 正常登录恢复。
+- [~] **DESK-08 未签名/WebView2 skip/升级回滚假设未验证**（复审：成立，已知限制）。处理：签名步骤在 CI 中由受保护凭据支持但无证书则明确失败/阻止正式发布；安装器检测 WebView2；升级/卸载/数据保留 smoke 纳入流程；文档说明支持矩阵。验收：无凭据时不会悄悄发布未签名正式包；干净环境测试记录。签名证书缺失是外部阻塞，不伪造完成。
+- [x] **FE-01 Auth 初始化失败永久 loading、401 并发竞态**（复审：成立）。处理：明确 loading/anonymous/error 状态；getSession 传输/5xx 错误显示重试；401 只触发受控 refresh，单飞、generation/Abort，过期响应不覆盖新状态。验收：断网/500 可重试；多 401 只刷新一次；旧响应不覆盖登录。
+- [x] **FE-02 退出登录忽略服务端失败**（复审：成立）。处理：检查 sign-out 响应；失败保留会话并提示，成功才清缓存。验收：mock 500 不显示假退出。
+- [x] **FE-03 GitHub 邀请回跳丢失 `/join?token`、无活跃项目时 `/join`/`/admin` 不渲染**（复审：成立）。处理：登录 callbackURL 使用受校验的同源站内地址；项目无关路由移出当前项目守卫；无项目时仍可进管理/邀请。验收：GitHub 回跳和归档所有项目场景覆盖。
+- [x] **FE-04 项目切换导致旧目标 404、清空过多缓存**（复审：成立）。处理：切换到项目后导航到项目无关安全路由；仅清除项目作用域缓存，保留 admin/projects。验收：在目标详情切换不出现 404；全局缓存不丢失。
+- [x] **FE-05 任务/检查后续任务遗漏 work-items 缓存失效**（复审：成立）。处理：统一 `invalidateProjectViews`；状态改动、检查、重排都失效相应查询。验收：任务页新状态/新后续任务立即可见。
+- [x] **FE-06 viewer 可见写入口**（复审：成立）。处理：所有创建/编辑、状态、评论、工时按钮用共享 `can()` 门控；只读态组件；服务端仍兜底。验收：viewer 无写入口，直接 API 仍 403。
+- [x] **FE-07 ≤720px 导航消失、图标无标签**（复审：成立）。处理：增加移动端抽屉/底部导航，修正响应式旧类名；图标按钮具备 `aria-label`；焦点管理。验收：375/720/900 宽度可完成导航与切项目；可访问性快照。
+- [x] **FE-08 Modal/Drawer 无焦点陷阱和初始焦点、`/` 快捷键穿透、菜单键盘不完整**（复审：成立）。处理：采用成熟无障碍 Dialog 基础（如 Radix Dialog）或等价实现，统一焦点陷阱、初始焦点、返回焦点、aria-labelledby；弹窗打开时禁用全局 `/`；菜单使用可用键盘交互。验收：键盘/读屏流程测试。
+- [x] **FE-09 登录网络错误无提示、GitHub busy 不复位**（复审：成立）。处理：所有登录路径 try/catch/finally；传输错误与认证错误区分；busy 出口复位。验收：断网/GitHub reject 后可再次操作并看到错误。
+- [x] **FE-10 指标空白静默保存 0**（复审：成立）。处理：原始字符串非空校验；数值解析不把空串转 0；方向/有限性验证。验收：留空报错不提交。
+- [x] **FE-11 评论提交期间新输入被清空**（复审：成立）。处理：提交变量化；仅当当前内容等于已提交内容才清空，或提交中禁用。验收：慢请求期间输入保留。
+- [x] **FE-12 项目身份四份状态、render 期写全局、权限判断绕过 can**（复审：成立）。处理：项目身份单一来源；移除 render 期副作用；请求显式传项目上下文；权限统一走 `can()`。验收：无 render 写全局；切项/并发请求键和头一致。
+- [x] **FE-13 AdminPage 进页并发所有 tab 查询**（复审：成立）。处理：按活动 tab 启用查询或统一聚合接口；避免无关查询。验收：只请求当前 tab 数据。
+- [x] **FE-14 缺少前端单元/组件测试**（复审：成立）。处理：建立 web Vitest + jsdom/Testing Library；覆盖 auth 状态、登录错误、权限入口、邀请回跳、缓存失效、空白指标、评论竞态；E2E 覆盖关键路径。验收：`npm test` 包含 web 单元测试，CI 必过。
+- [x] **FE-15 同任务 PATCH 审计只记录状态** — 归入 DATA-09，不重复修。
+
+## P1/P2 — 工程体系、发布与供应链
+
+- [~] **ENG-02 覆盖率门禁只含 2 个文件、无 DB 集成测试**（复审：成立）。处理：对全部服务端源码设真实覆盖率门槛；建立 PGlite 与外部 PostgreSQL 集成测试矩阵；覆盖安装、迁移、权限、跨项目、会话、并发、事务、检查幂等；E2E 每用例隔离数据。验收：本地 PGlite 全绿、CI PostgreSQL service 通过、覆盖率达到门槛。
+- [~] **ENG-03 工具链/依赖来源未锁定**（复审：成立）。处理：固定 Node（`.node-version`/CI 精确版本）、锁定 Rust toolchain、Compose 基础镜像固定版本/摘要；锁文件规范化到官方 npm registry；依赖 security audit。验收：干净环境按锁定版本构建；CI 不使用浮动 stable/22。 
+- [x] **ENG-04 版本号漂移、无单一来源**（复审：成立）。处理：根版本作为唯一来源；同步所有 workspace、desktop、Cargo.lock、产物与文档；CI 校验版本一致；`set-version` 统一。验收：CI 校验通过，发布标签与清单一致。
+- [~] **ENG-05 无签名/SBOM/来源证明，Actions 未按 SHA 固定**（复审：成立）。处理：Actions 固定 commit SHA；增加 SBOM、校验和、OIDC provenance/attestation；签名凭据存在时签名，否则正式发布作业明确失败；镜像 digest 与签名。验收：Workflow 输出 SBOM/provenance；Actions SHA 检查通过；无签名凭据不会生成“正式版”。
+- [~] **ENG-06 无发布审批/晋升/回滚闭环、坏版本可移动 latest**（复审：成立）。处理：受保护 environment；构建不可变；tag/latest 仅从已验证产物晋升；禁止重跑覆盖已发布资产；回滚 runbook 和数据库前向兼容原则；失败发布标记/撤回。验收：存在人工审批门和可执行回滚步骤；文档与 workflow 一致。
+- [~] **ENG-07 CI 只构建不运行最终 Docker/安装包**（复审：成立）。处理：CI 构建生产 dist 后运行 E2E；容器构建后启动、健康、非 root、重启持久化 smoke；Windows 安装包/便携包在干净环境静默安装、启动、卸载 smoke；并生成报告。验收：CI 作业包含运行验证而不是只 build/push。
+- [~] **ENG-08 缺少 Linux 原生/离线/ARM 产物**（复审：成立，发布覆盖缺口）。处理：发布 OCI 多架构 amd64/arm64 digest 与离线镜像 tar；至少明确支持矩阵；按能力增加 Linux 服务归档。验收：Linux 用户不依赖未知手机构建的镜像；Release 有校验产物或明确声明仅容器交付。 
+- [x] **ENG-09 可观测性不足（无结构日志/指标、健康混用、桌面日志无限）**（复审：成立）。处理：服务端结构化 JSON 日志、请求 ID、延迟/状态/错误指标；`/livez` 与 `/readyz` 分离；连接池/队列/迁移就绪信息；可选 OpenTelemetry；桌面日志轮转。使用 Pino 等成熟库，不自造日志框架。验收：正常/失败请求均有可解析日志；指标可抓取；DB down readiness 失败而 liveness 不误杀。
+- [~] **ENG-10 缺 lint/format/SAST/SCA/依赖更新机器人**（复审：成立）。处理：引入成熟 ESLint/Prettier 或 Biome、npm audit/OSV、CodeQL、actionlint、依赖更新（Dependabot/Renovate）；配置最小噪声并阻止高危。验收：CI 有 lint/SCA/SAST 作业；现有代码基线通过。
+- [x] **ENG-11 缺 LICENSE/CHANGELOG/CONTRIBUTING/SECURITY/CODEOWNERS/.editorconfig 等治理文件**（复审：成立）。处理：补充适用许可证/安全报告/贡献/变更日志/归属和编辑器配置；将架构决策和本登记表纳入文档索引。验收：新贡献者可按文档开发；安全披露路径存在。
+- [x] **ENG-12 Compose 容器缺纵深加固**（复审：成立）。处理：只读根文件系统与必要 tmpfs、cap_drop、no-new-privileges、资源/进程限制、日志轮转；镜像版本/digest 明确。验收：Compose 配置校验通过，smoke 在加固配置下运行。
+- [~] **ENG-13 配置/文档重复漂移**（复审：成立）。处理：Compose 共享片段；env 模板/环境变量表单一权威来源；文档生成或明确引用；备份/恢复集中 runbook；加一致性检查。验收：模板与配置一致，不再多处复制变量表。
+- [x] **ENG-14 依赖公告与生产依赖分类（zod/hono/@hono/node-server/Vitest/Vite）**（复审：成立）。处理：升级可修复版本；纠正 lockfile 的 dev/optional 分类；核查 `npm ci --omit=dev` 不安装测试工具；容器扫描。验收：`npm audit --omit=dev` 无 high/critical（或记录不可达并有依据）；生产依赖树不含 Vitest/Vite。
+- [~] **ENG-15 迁移/升级/备份恢复无自动化**（复审：成立）。处理：CI 覆盖空库初始化、重复启动、从当前版本升级、失败回滚、旧库拒绝、双连接并发迁移、PGlite 备份复制恢复、PostgreSQL dump/restore 往返与完整性断言。验收：CI 迁移/恢复套件通过；文档命令有测试支撑。
+- [x] **ENG-16 桌面 runtime/构建不可复现、旧 dist** — 见 DESK-04；`process.execPath` 和 semver 现场解析在 DESK-04 关闭。
+- [x] **ENG-17 可观测性/日志轮转** — 见 ENG-09/DESK-06。
+- [~] **ENG-18 仅 Windows GHCR 镜像无附件** — 见 ENG-08。
+
+## 二次复核后不列为缺陷的架构决策
+
+- [~] **RLS/双数据库角色**：仓库约定明确要求应用层隔离，单连接池是有意简化；不引入 RLS，不以“缺少 RLS”作为缺陷。补偿：加强跨项目集成测试与所有查询的 projectId 约束。
+- [~] **邀请 token 邮箱不绑定**：邀请是可转交的一次性高熵 bearer 链接；在邮箱未验证前，邮箱匹配会制造虚假安全感。保留 bearer 语义，但缩短暴露面、UI 明示、接受确认和审计；若未来引入邮件验证再评估邮箱绑定。
+- [~] **代码签名凭据缺失**：没有受信任证书/云签名凭据是外部阻塞。工作：CI 支持签名、缺凭据时阻止正式发布；不把自签名当正式签名。
+- [~] **未实现邮件/找回密码/自动更新等产品能力**：作为已知产品限制记录，不作为隐藏 bug；相关安全兜底和发布说明保持准确。
+
+## 验证记录
+
+- 整改前基线（2026-12-28）：`npm run verify` 通过；29 个服务端单测、构建、护栏通过；E2E 与发布验证在后续记录。
+- 本表每关闭一项必须填入测试命令、测试名称或 CI 作业名；无证据不得勾选。
+- 2026-12-28 最终本地门禁：
+  - `npm run verify`：exit 0。服务端 20 个测试文件 / 68 条通过；覆盖率 Statements 78.38%、Branches 65.29%、Functions 76.29%、Lines 83.8%；前端 14 个测试文件 / 37 条通过；typecheck、`validate:version`（0.3.0，10 个来源）、build + 构建戳、`validate:config`（2 workflow、2 Compose、Action SHA/工具链）、`guard`（重复率 0.31%，文件 ≤400 行）全部通过。
+  - `npm run test:e2e`：6 条浏览器流程通过（安装/管理员创建、邀请、任务、检查关闭重开、日历周期与提醒、桌面隐藏退出）。
+  - `npm audit` 与 `npm audit --omit=dev`：0 漏洞（已升级并修正依赖分类）。
+  - Rust 外壳单元测试：24 条通过（镜像环境 `docs/desktop` 的 `.tools/desktop-build` Cargo 缓存；握手/HMAC、导航、配置原子写/恢复、日志轮转含 server.log 原始行）。
+  - 桌面运行时：`desktop/runtime-lock.json` 由 `npm ci --omit=dev` 安装 63 个生产包；`runtime-manifest.json` 记录 Node 22.24.0（`exactMatch:true`）与 SHA-256；`desktop/scripts/smoke-runtime.mjs` 通过（PORT=0 握手、health proof、错误 token 404、POST bootstrap、两次会话、CSP、stdin 退出）。
+  - 真实 Tauri 0.3.0 安装包与 WebView 验证：见 [桌面文档](../DESKTOP.md) 第 8 节；GitHub Actions 结果见推送后的 CI 运行记录。
+- 尚未能在本机执行的环境项：GitHub Actions 真实 PostgreSQL 矩阵与 CodeQL、Docker 容器 smoke、Windows 干净机器安装/升级/卸载、带受信任证书的签名发布。这些项在登记表中保持 `[~]`，不作为已通过证据。

@@ -71,11 +71,13 @@ export const checkIns = pgSchema("app").table(
     workDone: integer("work_done").notNull().default(0),
     workTotal: integer("work_total").notNull().default(0),
     retrospective: text("retrospective"),
+    clientRequestId: text("client_request_id"),
     createdBy: text("created_by").references(() => user.id, { onDelete: "set null" }),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull(),
   },
   (table) => [
     index("check_ins_objective_created_idx").on(table.objectiveId, table.createdAt),
     index("check_ins_project_created_idx").on(table.projectId, table.createdAt),
+    uniqueIndex("check_ins_objective_request_uidx").on(table.objectiveId, table.clientRequestId),
   ],
 );

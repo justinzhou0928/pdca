@@ -61,12 +61,14 @@ export async function listObjectiveActivity(
     .select()
     .from(comments)
     .where(and(eq(comments.projectId, projectId), eq(comments.objectiveId, objectiveId)))
-    .orderBy(desc(comments.createdAt), desc(comments.id));
+    .orderBy(desc(comments.createdAt), desc(comments.id))
+    .limit(500);
   const activityRows = await db
     .select()
     .from(activities)
     .where(and(eq(activities.projectId, projectId), eq(activities.objectiveId, objectiveId)))
-    .orderBy(desc(activities.createdAt), desc(activities.id));
+    .orderBy(desc(activities.createdAt), desc(activities.id))
+    .limit(500);
 
   const actors = await loadActors(db, [
     ...commentRows.map((row) => row.authorId),

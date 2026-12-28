@@ -3,7 +3,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import type { WorkItem, WorkItemNode, WorkItemStatus } from "@pdca/shared";
 import { ApiError, workItemsApi } from "../../api/client";
 import { invalidateObjectiveViews } from "../../lib/cache";
-import { formatShortDate } from "../../lib/format";
+import { formatShortDate, WORK_STATUS } from "../../lib/format";
 import { useProject } from "../../lib/project";
 import { useToast } from "../../lib/toast";
 import { Avatar, Icon, WorkStatusSelect } from "../../lib/ui";
@@ -12,11 +12,18 @@ import { WorkItemDialog } from "./WorkItemDialog";
 interface TaskTreeProps {
   objectiveId: number;
   nodes: WorkItemNode[];
-  editable: boolean;
+  canCreate: boolean;
+  canUpdate: boolean;
   isLoading?: boolean;
 }
 
-export function TaskTree({ objectiveId, nodes, editable, isLoading = false }: TaskTreeProps) {
+export function TaskTree({
+  objectiveId,
+  nodes,
+  canCreate,
+  canUpdate,
+  isLoading = false,
+}: TaskTreeProps) {
   const queryClient = useQueryClient();
   const toast = useToast();
   const { currentProject } = useProject();
@@ -29,10 +36,12 @@ export function TaskTree({ objectiveId, nodes, editable, isLoading = false }: Ta
   >(null);
 
   const updateStatus = useMutation({
-    mutationFn: ({ item, status }: { item: WorkItem; status: WorkItemStatus }) =>
-      workItemsApi.update(item.id, { status }),
-    onSuccess: () => {
-      if (projectId) invalidateObjectiveViews(queryClient, projectId, objectiveId);
+    mutationFn: ({ item, status }: { item: WorkItem; status: WorkItemStatus }) => {
+      if (!projectId) throw new Error("请选择项目");
+      return workItemsApi.update(projectId, item.id, { status });
+    },
+    onSuccess: async () => {
+      if (projectId) await invalidateObjectiveViews(queryClient, projectId, objectiveId);
     },
     onError: (error) => {
       void toast.showToast(error instanceof ApiError ? error.message : "更新任务失败");
@@ -61,6 +70,24 @@ export function TaskTree({ objectiveId, nodes, editable, isLoading = false }: Ta
     const isDoing = item.status === "doing";
     const isCancelled = item.status === "cancelled";
     const visual = isDoing ? "doing" : item.status === "done" ? "done" : "todo";
+    const indicator = (
+      <>
+        {item.status === "done" && <Icon name="check" />}
+        {isDoing && <span style={{ width: 6, height: 6, borderRadius: "50%", background: "currentColor" }} />}
+        {isCancelled && <Icon name="minus" />}
+      </>
+    );
+    if (!canUpdate) {
+      return (
+        <span
+          className={`task-check task-check--${visual}`}
+          role="img"
+          aria-label={WORK_STATUS[item.status].label}
+        >
+          {indicator}
+        </span>
+      );
+    }
     return (
       <button
         type="button"
@@ -69,9 +96,7 @@ export function TaskTree({ objectiveId, nodes, editable, isLoading = false }: Ta
         aria-label={item.status === "done" ? `重新打开任务 ${item.title}` : `完成任务 ${item.title}`}
         onClick={() => toggleDone(item)}
       >
-        {item.status === "done" && <Icon name="check" />}
-        {isDoing && <span style={{ width: 6, height: 6, borderRadius: "50%", background: "currentColor" }} />}
-        {isCancelled && <Icon name="minus" />}
+        {indicator}
       </button>
     );
   }
@@ -93,7 +118,15 @@ export function TaskTree({ objectiveId, nodes, editable, isLoading = false }: Ta
             {item.children.filter((child) => child.status === "done").length}/{item.children.length}
           </span>
         )}
-        <WorkStatusSelect value={item.status} onChange={(value) => changeStatus(item, value)} disabled={disabled} />
+        {canUpdate ? (
+          <WorkStatusSelect
+            value={item.status}
+            onChange={(value) => changeStatus(item, value)}
+            disabled={disabled}
+          />
+        ) : (
+          <span className="task-status-text">{WORK_STATUS[item.status].label}</span>
+        )}
       </div>
     );
   }
@@ -125,21 +158,26 @@ export function TaskTree({ objectiveId, nodes, editable, isLoading = false }: Ta
             <span className="task-caret is-placeholder" />
           )}
           {statusCheck(item, disabled)}
-          <button
-            type="button"
-            className="task-title-button task-title"
-            title={item.title}
-            disabled={!editable}
-            onClick={() => editable && setDialog({ mode: "edit", task: item })}
-          >
-            {item.title}
-          </button>
+          {canUpdate ? (
+            <button
+              type="button"
+              className="task-title-button task-title"
+              title={item.title}
+              onClick={() => setDialog({ mode: "edit", task: item })}
+            >
+              {item.title}
+            </button>
+          ) : (
+            <span className="task-title" title={item.title}>
+              {item.title}
+            </span>
+          )}
           {meta(item, root, disabled)}
         </div>
         {hasChildren && !isCollapsed && (
           <div className="task-children">
             {item.children.map((child) => row(child, false, disabled))}
-            {editable && (
+            {canCreate && (
               <button
                 type="button"
                 className="task-add-row task-add-row--child"
@@ -154,7 +192,7 @@ export function TaskTree({ objectiveId, nodes, editable, isLoading = false }: Ta
     );
   }
 
-  const disabled = !editable || updateStatus.isPending;
+  const disabled = !canUpdate || updateStatus.isPending;
 
   return (
     <>
@@ -165,7 +203,7 @@ export function TaskTree({ objectiveId, nodes, editable, isLoading = false }: Ta
         )}
         {nodes.map((node) => row(node, true, disabled))}
       </div>
-      {editable && (
+      {canCreate && (
         <button
           type="button"
           className="task-add-row"
@@ -174,7 +212,7 @@ export function TaskTree({ objectiveId, nodes, editable, isLoading = false }: Ta
           <Icon name="plus" /> 添加任务
         </button>
       )}
-      {dialog?.mode === "create" && (
+      {dialog?.mode === "create" && canCreate && (
         <WorkItemDialog
           objectiveId={objectiveId}
           parentId={dialog.parentId}
@@ -182,7 +220,7 @@ export function TaskTree({ objectiveId, nodes, editable, isLoading = false }: Ta
           onClose={() => setDialog(null)}
         />
       )}
-      {dialog?.mode === "edit" && (
+      {dialog?.mode === "edit" && canUpdate && (
         <WorkItemDialog
           objectiveId={objectiveId}
           existing={dialog.task}

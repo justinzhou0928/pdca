@@ -8,6 +8,13 @@ desktop
 test-results
 playwright-report
 coverage
+.npm
+.tools
+backups
+backup
+# Build context only needs the root lock and source; local caches and scratch files stay out.
+*.sql.gz
+pdca-*.sql
 docs/design/screenshots
 .git
 .gitignore

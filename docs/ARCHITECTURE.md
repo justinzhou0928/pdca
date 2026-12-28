@@ -102,7 +102,7 @@ apps/server/src/
 
 - 权限矩阵定义在 [packages/shared/src/permissions.ts](../packages/shared/src/permissions.ts)。
 - 服务端写路由用 `requireCapability` 检查当前项目角色；前端仅根据同一矩阵隐藏入口，不能替代服务端检查。
-- 平台管理员（`auth.user.role = 'admin'`）可访问 `/api/admin/*`，可查看全局用户/项目元数据、归档/恢复项目、转移项目所有者并查看审计日志。首位注册用户自动成为平台管理员。
+- 平台管理员（`auth.user.role = 'admin'`）可访问 `/api/admin/*`，可查看全局用户/项目元数据、归档/恢复项目、发起所有权转移并查看审计日志。平台管理员只由受安装令牌保护的安装流程或桌面启动令牌引导创建，普通注册不会提权。
 
 ### 请求与隔离流程
 
@@ -132,25 +132,29 @@ apps/server/src/
 - 邮箱只作为成员展示标签，**不会按邮箱自动认领或授予权限**；令牌只能使用一次。
 - 已加入成员调整角色时只更新角色，不生成新令牌；待接受成员的再次邀请会刷新角色与令牌。
 - 列表/设置接口不会返回令牌值；令牌仅在生成/刷新时返回一次。
+- 管理员发起的项目所有权转移同样先写入一次性令牌（24 小时、只存哈希），目标账号在 `/transfer?token=...` 显式确认后才变更所有者；原所有者保留为 editor。
 
 ## 5. 数据访问与事务
 
-- 数据库访问入口是 `apps/server/src/infra/db.ts` 的统一接口；默认使用 PGlite，设置 `DATABASE_URL` 时使用外部 PostgreSQL。
+- 数据库访问入口是 `apps/server/src/infra/db.ts` 的统一接口；默认使用 PGlite，设置 `DATABASE_URL` 时使用外部 PostgreSQL。业务代码只使用 `pool.transaction`（Drizzle），不再自行拼裸 `BEGIN/COMMIT`；迁移器是唯一持有独占原始连接的内部组件。
 - 业务请求通过 `runIn(c, fn)` 开启事务；`withTransaction` 将业务写入与 Activity 放在同一事务中。
-- PGlite 模式只有一个连接，HTTP 层按顺序排队处理请求，保证请求之间的事务边界不交错；外部 PostgreSQL 使用常规连接池和独立事务。
+- PGlite 模式只有一个连接，HTTP 请求、后台周期任务调度和启动迁移都通过同一个 `pool.exclusive` 互斥租约，保证事务边界不交错；外部 PostgreSQL 使用常规连接池和独立事务。
 - 迁移在服务启动时自动执行，也可以手动运行 `npm run db:migrate`；迁移细节见 [DATABASE.md](DATABASE.md)。
 
 ## 6. API 概览
 
 ```http
 # 公共
-GET  /api/health
-GET  /api/setup/status               运行模式：setupRequired / desktop
-POST /api/setup/test                 仅安装模式：测试数据库连接
-POST /api/setup/apply                仅安装模式：保存选择并初始化
+GET  /api/livez                      进程存活
+GET  /api/readyz                     数据库就绪
+GET  /api/health                     就绪 + 数据库信息；桌面启动带 challenge 时返回 HMAC 证明
+GET  /metrics                        请求/延迟/运行时指标（回环或 Bearer 令牌）
+GET  /api/setup/status               运行模式：setupRequired / desktop / setupStage
+POST /api/setup/test                 安装令牌保护：测试数据库连接
+POST /api/setup/apply                安装令牌保护：保存选择并创建管理员
 GET  /api/auth-methods
 *    /api/auth/*                     Better Auth
-GET  /api/desktop/session?token=…    仅桌面版启用：建立本机会话并重定向
+POST /api/desktop/session            仅桌面版启用；token 在 x-desktop-bootstrap-token 头中
 
 # 项目与邀请（需要登录；先于项目中间件）
 GET    /api/projects
@@ -160,6 +164,7 @@ PATCH  /api/projects/:id
 POST   /api/projects/:id/members
 DELETE /api/projects/:id/members/:memberId
 POST   /api/invites/accept
+POST   /api/transfers/accept         目标账号确认一次性所有权转移
 
 # 目标（需要项目上下文）
 GET    /api/objectives?status=&q=
@@ -201,7 +206,7 @@ GET  /api/admin/projects
 GET  /api/admin/audit
 POST /api/admin/projects/:id/archive
 POST /api/admin/projects/:id/restore
-POST /api/admin/projects/:id/transfer
+POST /api/admin/projects/:id/transfer-request  选择目标 userId 并生成一次性确认链接
 ```
 
 前端 API 客户端会为项目内业务请求添加 `X-Project-Id`；服务端在未带头且用户只有一个可用项目时自动选中，多项目时返回 `NO_PROJECT`。成功响应直接返回 DTO（对象或数组），错误响应统一为 `{ error: { code, message } }`；具体 DTO 见 `packages/shared/src/types.ts`、[packages/shared/src/calendar.ts](../packages/shared/src/calendar.ts) 与各模块 service。
@@ -222,7 +227,9 @@ POST /api/admin/projects/:id/transfer
   - 周检查：待检查目标、本周检查、检查产生的后续任务。
   - 平台管理：平台管理员概览、用户、项目、审计与归档/恢复/转让。
   - 接受邀请：`/join?token=...` 登录后自动接受并切换到加入的项目。
-- **项目状态**：当前项目 ID 保存在 `localStorage` 的 `pdca.project.id`，并同步到 API 客户端的 `X-Project-Id`；切换项目时清理项目相关的 React Query 缓存。项目相关查询键包含项目 ID，避免项目间缓存串用。
+- **项目状态**：当前项目 ID 只由 ProjectProvider 状态持有并持久化到 `localStorage` 的 `pdca.project.id`；每次项目作用域请求显式把项目 ID 传给 API 客户端生成 `X-Project-Id`，不再写入模块级可变全局或在 render 期间产生副作用。切换项目时只清理项目作用域缓存并离开旧项目详情路由。
+- **运行语义**：`GET /api/calendar` 只读；周期任务由有界后台调度器向前滚动物化（最多回补 30 天、未来 90 天），关闭目标会取消未完成任务、删除提醒并停用重复系列。检查提交带 `clientRequestId`，网络重试重放同一结果。关闭目标产生的后续任务为独立任务（`objectiveId = null`）。
+- **桌面与可访问性**：移动端使用 Radix Dialog 抽屉导航；Modal/Drawer 使用 Radix 焦点管理、Escape 和返回焦点。所有权转移与邀请页面位于项目无关路由，不依赖当前项目。
 - **视觉资料**：原型在 [docs/design/prototype/index.html](design/prototype/index.html)，截图在 [docs/design/screenshots](design/screenshots/)；左栏导航、白色卡片、细边框、indigo 主色。
 
 ## 8. 明确不做

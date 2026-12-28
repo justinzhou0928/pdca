@@ -1,8 +1,9 @@
 import type { Context } from "hono";
+import { HTTPException } from "hono/http-exception";
 import type { ContentfulStatusCode } from "hono/utils/http-status";
-import { ZodError } from "zod";
 import { AppError } from "./errors.js";
 import { withTransaction, type PgDb, type PgPool, type ProjectContext } from "./db.js";
+import { logger } from "./logger.js";
 
 export interface SessionUser {
   id: string;
@@ -13,6 +14,7 @@ export interface SessionUser {
 
 export interface AppEnv {
   Variables: {
+    requestId: string;
     user: SessionUser;
     pdca: {
       pool: PgPool;
@@ -30,7 +32,11 @@ export function runIn<T>(
   return withTransaction(pool, ctx, fn);
 }
 
-function validationError(c: Context, error: ZodError): Response {
+interface ValidationFailure {
+  issues: ReadonlyArray<{ path: ReadonlyArray<PropertyKey>; message: string }>;
+}
+
+function validationError(c: Context, error: ValidationFailure): Response {
   const first = error.issues[0];
   const path = first?.path.join(".") ?? "";
   const message = first ? `${path ? `${path}：` : ""}${first.message}` : "参数校验失败";
@@ -40,11 +46,14 @@ function validationError(c: Context, error: ZodError): Response {
 export interface ValidationResult {
   success: boolean;
   data?: unknown;
-  error?: ZodError;
+  error?: ValidationFailure;
 }
 
-export function zodHook(result: ValidationResult, c: Context): Response | void {
-  if (!result.success) return validationError(c, result.error as ZodError);
+export function zodHook(
+  result: { success: boolean; error?: ValidationFailure },
+  c: Context,
+): Response | void {
+  if (!result.success) return validationError(c, result.error as ValidationFailure);
   return;
 }
 
@@ -57,7 +66,19 @@ export function parseId(raw: string | undefined): number {
 }
 
 export function errorHandler(error: Error, c: Context): Response {
+  const requestId = c.get("requestId");
+  if (error instanceof HTTPException) {
+    logger.warn(
+      { event: "http_rejected", requestId, status: error.status },
+      "request rejected",
+    );
+    return error.getResponse();
+  }
   if (error instanceof AppError) {
+    logger.warn(
+      { event: "request_rejected", requestId, code: error.code, status: error.status },
+      "request rejected",
+    );
     return c.json(
       { error: { code: error.code, message: error.message } },
       error.status as ContentfulStatusCode,
@@ -77,6 +98,6 @@ export function errorHandler(error: Error, c: Context): Response {
     return c.json({ error: { code: "CONFLICT", message: "数据关联冲突，请刷新后重试" } }, 409);
   }
 
-  console.error("[unhandled]", error);
+  logger.error({ event: "unhandled_error", requestId, err: error }, "unhandled error");
   return c.json({ error: { code: "INTERNAL_ERROR", message: "服务器内部错误" } }, 500);
 }

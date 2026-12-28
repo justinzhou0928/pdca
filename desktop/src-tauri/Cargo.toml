@@ -1,6 +1,6 @@
 [package]
 name = "pdca-desktop"
-version = "0.1.0"
+version = "0.3.0"
 description = "PDCA 工作台离线桌面版"
 authors = ["PDCA"]
 edition = "2021"
@@ -22,6 +22,9 @@ dunce = "1"
 rand = "0.8"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+# Direct dependency so the startup health proof can use SHA-256. HMAC construction lives
+# in handshake.rs and is covered by RFC 4231 and Node-compatible test vectors.
+sha2 = "0.11"
 
 [profile.release]
 panic = "abort"

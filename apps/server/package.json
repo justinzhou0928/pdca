@@ -1,10 +1,10 @@
 {
   "name": "@pdca/server",
-  "version": "0.1.0",
+  "version": "0.3.0",
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "tsx watch src/index.ts",
+    "dev": "cross-env PDCA_INSECURE_DEV=1 tsx watch src/index.ts",
     "start": "node dist/index.js",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "vitest run",
@@ -13,24 +13,28 @@
     "db:migrate": "tsx src/db/pg/migrate-cli.ts"
   },
   "dependencies": {
-    "@hono/node-server": "^1.13.7",
-    "@electric-sql/pglite": "^0.6.4",
-    "@hono/zod-validator": "^0.4.1",
+    "@electric-sql/pglite": "0.6.4",
+    "@hono/node-server": "2.2.0",
+    "@hono/zod-validator": "0.9.3",
+    "@js-temporal/polyfill": "0.5.1",
     "@pdca/shared": "*",
-    "better-auth": "^1.7.26",
-    "dayjs": "^1.11.13",
-    "drizzle-orm": "^0.45.4",
-    "hono": "^4.6.14",
-    "pg": "^8.23.1",
-    "rrule": "^2.8.1",
-    "zod": "^3.24.1"
+    "@prometheus-io/client": "0.16.1",
+    "async-mutex": "0.5.0",
+    "better-auth": "1.7.32",
+    "dayjs": "1.11.23",
+    "drizzle-orm": "0.45.4",
+    "hono": "4.13.28",
+    "pg": "8.23.1",
+    "pino": "10.4.0",
+    "rrule-temporal": "2.3.2",
+    "zod": "4.6.7"
   },
   "devDependencies": {
-    "@types/node": "^22.10.2",
-    "@types/pg": "^8.23.1",
-    "@vitest/coverage-v8": "^2.1.8",
-    "tsx": "^4.19.2",
-    "typescript": "^5.7.2",
-    "vitest": "^2.1.8"
+    "@types/node": "22.20.8",
+    "@types/pg": "8.23.1",
+    "@vitest/coverage-v8": "5.1.2",
+    "tsx": "4.23.16",
+    "typescript": "5.9.3",
+    "vitest": "5.1.2"
   }
 }

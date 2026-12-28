@@ -59,33 +59,35 @@
 
 ### 本地开发
 
-需要 **Node.js 22+** 和 npm。
+需要 Node.js 22.12+（推荐使用 [.node-version](.node-version) 固定的 22.24.0）和 npm。
 
 ```bash
-npm install
+npm ci
 npm run dev
 ```
 
-打开 <http://127.0.0.1:5173>，点击「创建账号」注册；首位注册用户自动成为平台管理员，并获得一个私有项目「我的项目」。
+打开 <http://127.0.0.1:5173>。首次运行会进入受保护的安装向导：从服务端启动日志复制“本次安装令牌”，设置平台管理员邮箱和密码。管理员创建完成后会获得一个私有项目「我的项目」；后续用户通过正常注册和邀请加入。
 
 - 默认数据保存在 `data/pglite`，首次启动自动建表并迁移。
 - 不需要预先安装 PostgreSQL，也不需要 `.env`。
 - 需要自定义配置时，复制 [.env.example](.env.example) 为 `.env` 或 `.env.local`。
+- 安装令牌只用于首次初始化；初始化完成后安装向导与 `/api/setup/*` 写接口都会关闭。也可在启动前设置高熵的 `PDCA_SETUP_TOKEN`，此时日志不会打印令牌本身。
 
 ### Docker Compose 自托管（Linux）
 
 ```bash
-cp deploy/docker.env.example .env   # 至少设置 BETTER_AUTH_SECRET 和 BETTER_AUTH_URL
+cp deploy/docker.env.example .env   # 至少替换 BETTER_AUTH_SECRET，并核对 BETTER_AUTH_URL
 docker compose up -d --build
+docker compose logs -f pdca         # 全新实例首次启动时读取本次安装令牌
 ```
 
-打开 <http://localhost:3000>，在首次运行向导中选择内置 PGlite 或外部 PostgreSQL，然后创建第一个账号。数据保存在命名卷 `pdca-data`。
+打开 <http://localhost:3000>，在安装向导中输入日志里的安装令牌，选择内置 PGlite 或外部 PostgreSQL，并创建平台管理员。数据保存在命名卷 `pdca-data`。不要把未完成初始化或直接暴露到公网的实例交给不可信访问者。
 
 外部 PostgreSQL 的编排、反向代理、HTTPS、systemd、备份与升级见 [部署说明](docs/DEPLOY.md)。
 
 ### Windows 离线桌面版
 
-面向 Windows 10/11 x64，安装后自动使用本机账号并进入工作台，不需要联网访问业务服务。运行时依赖系统 **WebView2**（Windows 11 和多数已更新的 Windows 10 已自带）。
+面向 Windows 10/11 x64，安装后自动使用本机账号并进入工作台，不需要联网访问业务服务。安装包配置为通过 Tauri 引导器安装/修复 **WebView2**，因此首次安装此组件时可能需要联网；已安装 WebView2 的机器不需要。
 
 最终用户可从 [GitHub Releases](https://github.com/justinzhou0928/pdca/releases/latest) 下载发布工作流生成的附件：
 
@@ -94,7 +96,7 @@ docker compose up -d --build
 
 桌面版安装包约 30–34 MiB、便携包约 49–54 MiB（体积取决于打包机的 Node 版本），业务服务端仍然是 TypeScript；Rust 只用于编译 Tauri 外壳，终端用户不需要安装 Rust 或 Node。数据默认位于 `%APPDATA%\PDCA`，与服务器版不自动同步。
 
-开发者构建（需要 Rust stable 1.97+、MSVC 生成工具与 Windows SDK）：
+开发者构建（需要 [rust-toolchain.toml](rust-toolchain.toml) 固定的 Rust 1.101.0、MSVC 生成工具与 Windows SDK）：
 
 ```powershell
 npm install
@@ -139,7 +141,7 @@ flowchart LR
 ## 验证
 
 ```bash
-npm run verify        # 类型检查 + 单测覆盖率 + 构建 + guard
+npm run verify        # 类型检查 + 服务端覆盖率 + 前端测试 + 构建 + 配置校验 + guard
 npm run test:e2e      # Playwright 浏览器流程，默认使用本机 Chrome
 ```
 
@@ -159,12 +161,16 @@ npm run smoke:runtime
 | 变量 | 用途 |
 |---|---|
 | `DATABASE_URL` | 外部 PostgreSQL 连接串；不设置时由 `pdca.config.json`（可能由安装向导写入）、已有 PGlite 数据或默认 PGlite 决定 |
-| `BETTER_AUTH_SECRET` | 生产环境必须设置，至少 32 字节随机串 |
+| `BETTER_AUTH_SECRET` | 必须设置高熵随机值（例如 `openssl rand -hex 32`）；模板/低熵值会启动失败。本地 `npm run dev` 显式使用 `PDCA_INSECURE_DEV=1` |
 | `BETTER_AUTH_URL` | 对外访问地址，例如 `https://pdca.example.com` |
 | `HOST` / `PORT` | 监听地址与端口，默认 `127.0.0.1:3000` |
 | `PDCA_DATA_DIR` | 内置数据库数据目录，默认 `data/pglite` |
+| `PDCA_SETUP_TOKEN` | 可选的一次性安装令牌；未设置时首次启动生成并打印到日志 |
+| `PDCA_TIMEZONE` / `TZ` | 业务时区，默认 `Asia/Shanghai`；重复任务按该 IANA 时区持久化 |
+| `PDCA_METRICS_TOKEN` | 可选远端抓取 `/metrics` 的 Bearer 令牌；未设置时仅允许规范化后的回环客户端访问 |
+| `PDCA_TRUSTED_PROXIES` | 受信代理 CIDR，默认 `127.0.0.1/32,::1/128`；Compose 默认放宽到 Docker 私网段，请按部署收窄 |
 
-完整变量、首次安装向导（`PDCA_SETUP`）、GitHub OAuth 与反向代理配置见 [部署说明](docs/DEPLOY.md) 和 [.env.example](.env.example)。
+完整变量、首次安装向导（`PDCA_SETUP`）、GitHub OAuth、监控与反向代理配置见 [部署说明](docs/DEPLOY.md) 和 [.env.example](.env.example)。本轮审计和整改证据见 [整改登记表](docs/audit/REMEDIATION-REGISTER.md)。
 
 ## 文档导航
 
@@ -174,9 +180,11 @@ npm run smoke:runtime
 | [数据库说明](docs/DATABASE.md) | PGlite / PostgreSQL 共用 schema、迁移、备份与恢复 |
 | [部署说明](docs/DEPLOY.md) | 本地启动、Docker、首次安装向导、环境变量、HTTPS、systemd |
 | [离线桌面版](docs/DESKTOP.md) | Tauri 2 外壳、自动登录、安装包与便携包、数据目录、已知限制 |
-| [发布与 CI/CD](docs/RELEASE.md) | tag 自动发布、Windows 产物、GHCR 镜像与校验 |
+| [发布与 CI/CD](docs/RELEASE.md) | main/PR 门禁、签名、SBOM、来源证明、发布和回滚 |
 | [文档索引](docs/README.md) | 全部功能文档与设计资料入口 |
 | [开发约定](AGENT.md) | 代码边界、数据库约定、测试与质量门槛 |
+| [贡献指南](CONTRIBUTING.md) / [安全策略](SECURITY.md) | 开发流程、必跑检查与私密漏洞报告渠道 |
+| [变更日志](CHANGELOG.md) | 版本变更、已知限制与许可证说明 |
 
 <details>
 <summary>项目结构</summary>

@@ -4,18 +4,23 @@ export default defineConfig({
   test: {
     environment: "node",
     include: ["src/**/*.test.ts"],
+    fileParallelism: false,
+    testTimeout: 30_000,
+    hookTimeout: 30_000,
+    env: {
+      PDCA_INSECURE_DEV: "1",
+      PDCA_TIMEZONE: "Asia/Shanghai",
+    },
     coverage: {
       provider: "v8",
-      // Pure domain helpers are verified without a database. DB-bound services are exercised
-      // by the opt-in integration suite when a PostgreSQL test database is configured.
-      include: ["src/modules/work/dto.ts", "src/modules/timeline/activity.ts"],
-      exclude: ["**/*.test.ts"],
-      reporter: ["text-summary"],
+      include: ["src/**/*.ts"],
+      exclude: ["**/*.test.ts", "src/test/**", "src/index.ts", "src/db/pg/migrate-cli.ts"],
+      reporter: ["text", "text-summary"],
       thresholds: {
-        lines: 85,
-        statements: 85,
-        functions: 90,
-        branches: 50,
+        lines: 80,
+        statements: 75,
+        functions: 70,
+        branches: 60,
       },
     },
   },

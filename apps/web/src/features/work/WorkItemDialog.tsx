@@ -37,6 +37,7 @@ export function WorkItemDialog({
 }) {
   const { user } = useAuth();
   const { currentProject } = useProject();
+  const projectId = currentProject?.id;
   const queryClient = useQueryClient();
   const toast = useToast();
   const editing = Boolean(existing);
@@ -62,7 +63,7 @@ export function WorkItemDialog({
   });
   const objectivesQuery = useQuery({
     queryKey: ["objectives", currentProject?.id],
-    queryFn: () => objectivesApi.list(),
+    queryFn: () => objectivesApi.list(projectId!),
     enabled: Boolean(currentProject && allowObjectiveSelect),
   });
   const members = (detail.data?.members ?? []).filter((member) => member.userId !== null);
@@ -87,10 +88,11 @@ export function WorkItemDialog({
     const chosenObjectiveId = existing
       ? existing.objectiveId
       : objectiveId ?? (objectiveChoice ? Number(objectiveChoice) : null);
+    if (!projectId) return setError("请选择项目");
     setBusy(true);
     try {
       if (existing) {
-        await workItemsApi.update(existing.id, {
+        await workItemsApi.update(projectId, existing.id, {
           title: title.trim(),
           description: description.trim() || null,
           ownerId: ownerId || null,
@@ -101,7 +103,7 @@ export function WorkItemDialog({
         });
         toast.showToast("任务已更新");
       } else if (objectiveId != null) {
-        await objectivesApi.createWorkItem(objectiveId, {
+        await objectivesApi.createWorkItem(projectId, objectiveId, {
           title: title.trim(),
           description: description.trim() || null,
           parentId: parentId ?? null,
@@ -113,7 +115,7 @@ export function WorkItemDialog({
         });
         toast.showToast(recurrenceInput ? "定期任务已创建" : parentTitle ? "子任务已添加" : "任务已添加");
       } else {
-        await workItemsApi.create({
+        await workItemsApi.create(projectId, {
           title: title.trim(),
           description: description.trim() || null,
           parentId: null,
@@ -126,12 +128,10 @@ export function WorkItemDialog({
         });
         toast.showToast(recurrenceInput ? "定期任务已创建" : "任务已创建");
       }
-      if (currentProject) {
-        invalidateCalendarViews(queryClient, currentProject.id);
-        void queryClient.invalidateQueries({ queryKey: ["work-items", currentProject.id] });
-        if (chosenObjectiveId != null) {
-          invalidateObjectiveViews(queryClient, currentProject.id, chosenObjectiveId);
-        }
+      if (chosenObjectiveId != null) {
+        await invalidateObjectiveViews(queryClient, projectId, chosenObjectiveId);
+      } else {
+        await invalidateCalendarViews(queryClient, projectId);
       }
       onSaved?.();
       onClose();
@@ -174,7 +174,7 @@ export function WorkItemDialog({
           <span className="form-label">任务标题</span>
           <input
             className="form-input"
-            autoFocus
+            data-autofocus
             maxLength={200}
             placeholder="具体要做什么？"
             value={title}

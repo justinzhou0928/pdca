@@ -13,7 +13,7 @@
 
 - 默认驱动：`drizzle-orm/pglite` + `@electric-sql/pglite`。PGlite 数据目录由应用自动创建。
 - 外部模式：`pg` + `drizzle-orm/node-postgres`，连接池上限 10。
-- PGlite 只有一个连接，应用在嵌入模式下通过 HTTP 层的请求队列串行执行，避免请求间事务交错；外部模式使用常规连接池和独立事务。
+- PGlite 只有一个连接，HTTP 请求、后台周期任务和启动迁移都通过 `pool.exclusive` 的同一异步互斥租约串行执行，避免请求间事务交错；业务代码统一使用 Drizzle 事务，不手写裸 `BEGIN/COMMIT`。外部模式使用常规连接池和独立事务。
 - 数据库连接、事务和原始 SQL 访问都收口在 [apps/server/src/infra/db.ts](../apps/server/src/infra/db.ts)。
 
 ### 首次运行安装向导
@@ -23,6 +23,7 @@
 - 选择结果保存在 `PDCA_DATA_DIR` 父目录的 `pdca.config.json`（Docker 为 `/data/pdca.config.json`）。该文件包含数据库选择；PostgreSQL 模式下包含连接串和密码，权限应按敏感配置管理。
 - 优先级：环境变量 `DATABASE_URL` > `pdca.config.json` > 已有 PGlite 数据 > 安装向导 > 默认 PGlite。已有数据或已有 `DATABASE_URL` 的老部署不会重新进入向导。
 - `PDCA_SETUP=off` 可跳过向导直接使用 PGlite；`on` 可强制全新实例显示向导（用于测试）。安装向导的判定与运维说明见 [DEPLOY.md](DEPLOY.md) 第 3.3 节。
+- 安装/应用接口一律要求启动日志中的 `X-Setup-Token` 或 `PDCA_SETUP_TOKEN`；全新实例若已有数据库但没有管理员，会进入只创建管理员的受保护阶段。首个普通注册用户不会再自动成为管理员。
 - 向导只用于全新安装，不负责把已有 PGlite 数据自动迁移到 PostgreSQL。
 
 ### 环境变量
@@ -44,8 +45,10 @@
 | `DATABASE_URL` | 外部 PostgreSQL 连接串，优先级最高；不设置时由 `pdca.config.json`、已有 PGlite 数据或默认 PGlite 决定 |
 | `PDCA_DATA_DIR` | PGlite 数据目录；默认仓库根目录下的 `data/pglite` |
 | `PDCA_SETUP` | `auto`（默认）/ `on` / `off`；全新 Linux 生产实例的首次安装向导开关 |
-| `BETTER_AUTH_SECRET` | Better Auth 签名密钥；生产必须设置 |
+| `PDCA_SETUP_TOKEN` | 安装令牌；未设置时启动日志生成并打印 |
+| `BETTER_AUTH_SECRET` | Better Auth 签名密钥；高熵随机值，占位符会让启动失败 |
 | `BETTER_AUTH_URL` | 应用对外地址，默认 `http://127.0.0.1:3000` |
+| `PDCA_TRUSTED_PROXIES` | 受信代理 CIDR，用于规范化限流客户端 IP |
 
 ## 2. Schema 概览
 
@@ -55,14 +58,15 @@
 | `app.projects` | 项目、所有者、可见性（`private / shared`）、归档时间 |
 | `app.project_members` | 项目成员、角色（`owner / editor / viewer`）、邀请令牌哈希与过期时间 |
 | `app.objectives` | 目标、成功标准、指标、状态、负责人、检查节奏 |
-| `app.check_ins` | 检查记录与提交时快照 |
+| `app.check_ins` | 检查记录与提交时快照；`client_request_id` 在每个目标下唯一，重试返回原结果 |
 | `app.work_items` | 任务、父子关系、排序、检查来源；含全天/定时、提醒设置、重复系列与实例时间 |
-| `app.recurring_task_series` | 定期任务系列：RRULE、时区、开始时间、提醒设置与启用状态 |
-| `app.reminders` | 每个任务/用户/提前量的界面内提醒状态（`pending / read`）与提醒时间 |
+| `app.recurring_task_series` | 定期任务系列：RRULE、持久化 IANA 时区、开始时间、提醒设置、启用状态与 `materialized_until` 生成游标 |
+| `app.reminders` | 每个任务/用户/提前量的界面内提醒状态（`pending / read`）与提醒时间；稳定键 `(work_item_id,user_id,offset_minutes)` |
 | `app.worklogs` | 工时 |
 | `app.comments` | 人工评论 |
 | `app.activities` | 系统 Activity，追加写入 |
 | `app.admin_audit` | 平台管理员操作审计 |
+| `app.project_ownership_transfers` | 24 小时一次性项目所有权转移令牌哈希、目标用户、原所有者与接受时间 |
 | `app.schema_migrations` | 已应用的 SQL 迁移文件名 |
 
 所有项目内业务表带 `project_id`，并通过外键/唯一约束/CHECK 约束保证跨项目关联与数据完整性（例如任务的 `(project_id, objective_id)` 外键）。
@@ -82,14 +86,14 @@
 - 新表继续带 `project_id`；如果表属于项目数据，配套的查询函数必须带项目范围条件。
 - 不要绕过 service 直接用数字 id 读取项目内资源。
 - 新增接口时补充“用 A 项目访问 B 项目资源必须失败”的测试。
-- PGlite 模式下，所有业务请求通过同一个连接顺序执行；不要在请求处理以外并发开启长期事务。
+- PGlite 模式下，所有数据库访问都必须经 `pool.exclusive`（HTTP、后台生成的内部入口已经这样做）；新增后台任务不得绕过该租约。
 
 ## 4. 迁移机制
 
 - 迁移文件位于 [apps/server/src/db/pg/migrations](../apps/server/src/db/pg/migrations)，命名为 `NNNN_描述.sql`（从 `0000` 连续编号）。
 - `npm run dev` / `npm start` 启动时会自动执行未应用的迁移；也可以手动运行 `npm run db:migrate`。
 - 迁移器在 [apps/server/src/db/pg/migrate.ts](../apps/server/src/db/pg/migrate.ts)：
-  - 使用 PostgreSQL advisory lock，避免多个实例同时迁移；
+   - 使用 PostgreSQL advisory lock，并在 PGlite 启动路径额外由 `pool.exclusive` 保护，避免多个实例同时迁移；
   - 每个文件在独立事务中执行，成功后把文件名写入 `app.schema_migrations`；
   - 检测到旧版 `app.items` 表，或存在 `app.objectives` 但没有 `schema_migrations` 的旧演示库时，直接报错并拒绝迁移；
   - 基线迁移为 `0000_initial.sql`，包含 schema、表、索引、约束与邀请令牌字段。
@@ -114,7 +118,7 @@
 
 ### 从 PGlite 切到外部 PostgreSQL
 
-两种模式表结构一致，但没有内置的全库搬运工具：目前 `/api/export` 只导出**当前项目的业务数据**（目标、任务、检查、评论、工时、动态），不包含账号、成员和其他项目。切换存储前请尽早确定运行模式；如果已有数据需要迁移，请先停服并用自建脚本完成。
+两种模式表结构一致，但没有内置的全库搬运工具：`/api/export` 现在带 `schemaVersion`，导出当前项目的成员、目标、任务、检查、评论、工时、动态、重复系列和提醒（不导出邀请令牌哈希、账号密码和其他项目）。它不是整库恢复工具；切换存储前请尽早确定运行模式，如已有数据需要迁移，请先停服并设计校验过的导入流程。
 
 ## 6. 邀请令牌存储
 

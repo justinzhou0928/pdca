@@ -1,4 +1,5 @@
-import { useEffect, type MouseEvent, type ReactNode } from "react";
+import { useLayoutEffect, useRef, type ReactNode } from "react";
+import * as Dialog from "@radix-ui/react-dialog";
 import type { Actor, CheckInStatus, ObjectiveStatus, WorkItemStatus } from "@pdca/shared";
 import { CHECK_STATUS, OBJECTIVE_STATUS, WORK_STATUS } from "./format";
 
@@ -101,6 +102,35 @@ export function ErrorPanel({ message, onRetry }: { message: string; onRetry?: ()
   );
 }
 
+function focusInitialWithin(event: Event, container: HTMLElement | null): void {
+  event.preventDefault();
+  if (!container) return;
+  const preferred = container.querySelector<HTMLElement>("[data-autofocus]");
+  if (preferred) {
+    preferred.focus();
+    return;
+  }
+  const fallback = container.querySelector<HTMLElement>(
+    'a[href], button:not([disabled]), input:not([type="hidden"]):not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
+  );
+  (fallback ?? container).focus();
+}
+
+function useReturnFocusTarget() {
+  const targetRef = useRef<HTMLElement | null>(null);
+  useLayoutEffect(() => {
+    const active = document.activeElement;
+    if (active instanceof HTMLElement && active !== document.body) targetRef.current = active;
+  }, []);
+  return targetRef;
+}
+
+function restoreFocusAfterClose(event: Event, targetRef: { current: HTMLElement | null }): void {
+  event.preventDefault();
+  const target = targetRef.current;
+  if (target?.isConnected) target.focus();
+}
+
 export function Modal({
   title,
   subtitle,
@@ -118,40 +148,99 @@ export function Modal({
   wide?: boolean;
   small?: boolean;
 }) {
-  useEffect(() => {
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape") onClose();
-    };
-    document.addEventListener("keydown", onKey);
-    return () => document.removeEventListener("keydown", onKey);
-  }, [onClose]);
+  const contentRef = useRef<HTMLDivElement>(null);
+  const returnFocusRef = useReturnFocusTarget();
 
-  const stop = (event: MouseEvent) => event.stopPropagation();
   return (
-    <div
-      className="modal-overlay"
-      onMouseDown={(event) => {
-        if (event.target === event.currentTarget) onClose();
+    <Dialog.Root
+      open
+      onOpenChange={(nextOpen) => {
+        if (!nextOpen) onClose();
       }}
     >
-      <section
-        className={`modal-card${wide ? " modal-card--wide" : ""}${small ? " modal-card--small" : ""}`}
-        role="dialog"
-        aria-modal="true"
-        onMouseDown={stop}
-      >
-        <header className="modal-header">
-          <div>
-            <h2>{title}</h2>
-            {subtitle && <p>{subtitle}</p>}
-          </div>
-          <button className="modal-close" type="button" aria-label="关闭" onClick={onClose}>
-            <Icon name="x" />
-          </button>
-        </header>
-        <div className="modal-body">{children}</div>
-        {footer && <footer className="modal-footer">{footer}</footer>}
-      </section>
-    </div>
+      <Dialog.Portal>
+        <div
+          className="modal-overlay"
+          onMouseDown={(event) => {
+            if (event.target === event.currentTarget) onClose();
+          }}
+        >
+          <Dialog.Content
+            ref={contentRef}
+            className={`modal-card${wide ? " modal-card--wide" : ""}${small ? " modal-card--small" : ""}`}
+            aria-modal="true"
+            onOpenAutoFocus={(event) => focusInitialWithin(event, contentRef.current)}
+            onCloseAutoFocus={(event) => restoreFocusAfterClose(event, returnFocusRef)}
+          >
+            <header className="modal-header">
+              <div>
+                <Dialog.Title asChild>
+                  <h2>{title}</h2>
+                </Dialog.Title>
+                {subtitle && (
+                  <Dialog.Description asChild>
+                    <p>{subtitle}</p>
+                  </Dialog.Description>
+                )}
+              </div>
+              <Dialog.Close asChild>
+                <button className="modal-close" type="button" aria-label="关闭">
+                  <Icon name="x" />
+                </button>
+              </Dialog.Close>
+            </header>
+            <div className="modal-body">{children}</div>
+            {footer && <footer className="modal-footer">{footer}</footer>}
+          </Dialog.Content>
+        </div>
+      </Dialog.Portal>
+    </Dialog.Root>
+  );
+}
+
+/** 统一右侧抽屉容器：Radix 负责焦点陷阱、Escape、滚动锁定与返回焦点。 */
+export function Drawer({
+  onClose,
+  titleId,
+  children,
+  className = "drawer",
+  overlayClassName = "drawer-overlay",
+}: {
+  onClose: () => void;
+  titleId: string;
+  children: ReactNode;
+  className?: string;
+  overlayClassName?: string;
+}) {
+  const contentRef = useRef<HTMLDivElement>(null);
+  const returnFocusRef = useReturnFocusTarget();
+
+  return (
+    <Dialog.Root
+      open
+      onOpenChange={(nextOpen) => {
+        if (!nextOpen) onClose();
+      }}
+    >
+      <Dialog.Portal>
+        <div
+          className={overlayClassName}
+          onMouseDown={(event) => {
+            if (event.target === event.currentTarget) onClose();
+          }}
+        >
+          <Dialog.Content
+            ref={contentRef}
+            className={className}
+            aria-modal="true"
+            aria-labelledby={titleId}
+            onOpenAutoFocus={(event) => focusInitialWithin(event, contentRef.current)}
+            onCloseAutoFocus={(event) => restoreFocusAfterClose(event, returnFocusRef)}
+          >
+            {children}
+          </Dialog.Content>
+        </div>
+      </Dialog.Portal>
+    </Dialog.Root>
   );
 }

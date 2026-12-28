@@ -26,7 +26,7 @@ export function WeeklyPage() {
 
   const query = useQuery({
     queryKey: ["dashboard", "weekly", projectId, week ?? "current"],
-    queryFn: () => dashboardApi.weekly(week),
+    queryFn: () => dashboardApi.weekly(projectId!, week),
     enabled: Boolean(projectId),
   });
 

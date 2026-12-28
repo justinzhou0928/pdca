@@ -1,7 +1,7 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { Hono } from "hono";
 import type { AppEnv } from "../../infra/http.js";
-import { auth } from "./auth.js";
+import { auth, grantInitialAdmin } from "./auth.js";
 
 const LOCAL_ACCOUNT_CONTEXT = "pdca-local-account-v1";
 const LOCAL_ACCOUNT_EMAIL = "local@pdca.local";
@@ -59,7 +59,11 @@ async function authRequest(
   return auth.handler(
     new Request(`${bootstrap.baseUrl}/api/auth/${path}`, {
       method: "POST",
-      headers: { "content-type": "application/json", origin: bootstrap.baseUrl },
+      headers: {
+        "content-type": "application/json",
+        origin: bootstrap.baseUrl,
+        "x-forwarded-for": "127.0.0.1",
+      },
       body: JSON.stringify(body),
     }),
   );
@@ -82,22 +86,28 @@ async function localSession(bootstrap: DesktopBootstrap): Promise<Response> {
       { status: 502 },
     );
   }
+  const payload = (await authResponse.clone().json().catch(() => null)) as
+    | { user?: { id?: string } }
+    | null;
+  if (payload?.user?.id) {
+    await grantInitialAdmin(payload.user.id);
+  }
 
   const headers = new Headers({
-    location: "/today",
     "cache-control": "no-store",
     "referrer-policy": "no-referrer",
+    "content-type": "application/json",
   });
   for (const cookie of authResponse.headers.getSetCookie()) {
     headers.append("set-cookie", cookie);
   }
-  return new Response(null, { status: 302, headers });
+  return new Response(JSON.stringify({ ok: true }), { status: 200, headers });
 }
 
 export function desktopSessionRoutes(bootstrap: DesktopBootstrap): Hono<AppEnv> {
   const routes = new Hono<AppEnv>();
-  routes.get("/session", (c) => {
-    const token = c.req.query("token") ?? "";
+  routes.post("/session", (c) => {
+    const token = c.req.header("x-desktop-bootstrap-token") ?? "";
     if (!tokenMatches(bootstrap.token, token)) {
       return c.json({ error: { code: "NOT_FOUND", message: "接口不存在" } }, 404);
     }

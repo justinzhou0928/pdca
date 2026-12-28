@@ -1,9 +1,12 @@
-use crate::config::{append_log, random_hex, DesktopConfig};
+use crate::{
+    config::{random_hex, DesktopConfig},
+    handshake::{check_health, clear_handshake, handshake_path, parse_handshake, Handshake},
+    logging::{append_log, spawn_log_pump},
+};
 use std::{
     env,
-    fs::{self, OpenOptions},
-    io::{Read, Write},
-    net::{SocketAddr, TcpListener, TcpStream},
+    fs,
+    io::ErrorKind,
     path::Path,
     process::{Child, ChildStdin, Command, Stdio},
     sync::{
@@ -20,6 +23,8 @@ use tauri_plugin_dialog::{DialogExt, MessageDialogKind};
 use std::os::windows::process::CommandExt;
 
 const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+const STARTUP_TIMEOUT: Duration = Duration::from_secs(35);
+const STARTUP_POLL_INTERVAL: Duration = Duration::from_millis(150);
 
 pub struct DesktopServer {
     pub port: u16,
@@ -33,14 +38,6 @@ pub struct DesktopServer {
 impl DesktopServer {
     pub fn base_url(&self) -> String {
         format!("http://127.0.0.1:{}", self.port)
-    }
-
-    pub fn bootstrap_url(&self) -> String {
-        format!(
-            "{}/api/desktop/session?token={}",
-            self.base_url(),
-            self.token
-        )
     }
 
     /// EOF on stdin asks the TypeScript server to close HTTP/PGlite gracefully. If it
@@ -104,50 +101,44 @@ impl DesktopServer {
     }
 }
 
-fn free_port() -> Result<u16, String> {
-    let listener = TcpListener::bind(("127.0.0.1", 0))
-        .map_err(|error| format!("无法选择本地服务端口：{error}"))?;
-    let port = listener
-        .local_addr()
-        .map_err(|error| format!("无法读取本地服务端口：{error}"))?
-        .port();
-    drop(listener);
-    Ok(port)
-}
-
-fn health_check(port: u16) -> bool {
-    let Ok(address) = format!("127.0.0.1:{port}").parse::<SocketAddr>() else {
-        return false;
-    };
-    let Ok(mut stream) = TcpStream::connect_timeout(&address, Duration::from_millis(400)) else {
-        return false;
-    };
-    let _ = stream.set_read_timeout(Some(Duration::from_millis(1000)));
-    let request = format!(
-        "GET /api/health HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nConnection: close\r\n\r\n"
-    );
-    if stream.write_all(request.as_bytes()).is_err() {
-        return false;
-    }
-    let mut response = String::new();
-    if stream.read_to_string(&mut response).is_err() {
-        return false;
-    }
-    response.starts_with("HTTP/1.1 200")
-}
-
-fn wait_for_health(child: &mut Child, port: u16, timeout: Duration) -> Result<(), String> {
+/// Waits for the Node child to (1) listen and atomically publish this launch's handshake,
+/// then (2) answer `/api/health?challenge=...` with the HMAC proof derived from the
+/// per-launch bootstrap token. A plain 200 response without a matching proof is not ready.
+fn wait_for_ready(
+    child: &mut Child,
+    handshake_file: &Path,
+    challenge: &str,
+    token: &str,
+    timeout: Duration,
+) -> Result<u16, String> {
     let deadline = Instant::now() + timeout;
+    let mut handshake: Option<Handshake> = None;
+    let mut last_reason = "等待本地服务写入握手文件超时".to_string();
     while Instant::now() < deadline {
         if let Ok(Some(status)) = child.try_wait() {
-            return Err(format!("本地服务启动时退出：{status}"));
+            return Err(format!("本地服务在就绪前退出：{status}"));
         }
-        if health_check(port) {
-            return Ok(());
+        if handshake.is_none() {
+            match fs::read_to_string(handshake_file) {
+                Ok(text) => match parse_handshake(&text, challenge, child.id()) {
+                    Ok(parsed) => handshake = Some(parsed),
+                    Err(reason) => last_reason = format!("握手校验失败：{reason}"),
+                },
+                Err(error) if error.kind() == ErrorKind::NotFound => {
+                    last_reason = "等待本地服务写入握手文件超时".to_string();
+                }
+                Err(error) => last_reason = format!("无法读取握手文件：{error}"),
+            }
         }
-        thread::sleep(Duration::from_millis(250));
+        if let Some(parsed) = &handshake {
+            match check_health(parsed.port, challenge, token) {
+                Ok(()) => return Ok(parsed.port),
+                Err(reason) => last_reason = format!("健康证明校验未通过：{reason}"),
+            }
+        }
+        thread::sleep(STARTUP_POLL_INTERVAL);
     }
-    Err("等待本地服务启动超时".to_string())
+    Err(last_reason)
 }
 
 pub fn start_server(
@@ -171,60 +162,87 @@ pub fn start_server(
     }
 
     fs::create_dir_all(log_dir).map_err(|error| format!("无法创建日志目录：{error}"))?;
-    let log_path = log_dir.join("server.log");
-    let stdout = OpenOptions::new()
-        .create(true)
-        .append(true)
-        .open(&log_path)
-        .map_err(|error| format!("无法打开服务日志：{error}"))?;
-    let stderr = stdout
-        .try_clone()
-        .map_err(|error| format!("无法打开服务日志：{error}"))?;
-
-    let port = free_port()?;
+    // The port is chosen by the OS (PORT=0) and reported through an authenticated handshake.
+    // Remove any handshake from a previous launch before spawning the new child.
+    let handshake_file = handshake_path(data_dir);
+    clear_handshake(&handshake_file)?;
     let token = random_hex(32);
-    let base_url = format!("http://127.0.0.1:{port}");
-    let database_dir = data_dir.join("pglite");
+    let challenge = random_hex(32);
 
     let mut command = Command::new(&node);
     command
         .arg(&entry)
         .current_dir(runtime_dir)
         .stdin(Stdio::piped())
-        .stdout(Stdio::from(stdout))
-        .stderr(Stdio::from(stderr))
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
         .env_remove("NODE_OPTIONS")
+        // The actual port only exists after Node listens, so the shell cannot provide an
+        // origin-qualified URL up front. Clear any inherited value; the Node desktop
+        // bootstrap falls back to its built-in loopback default.
+        .env_remove("BETTER_AUTH_URL")
         .env("NODE_ENV", "production")
         .env("DATABASE_URL", "")
         .env("HOST", "127.0.0.1")
-        .env("PORT", port.to_string())
-        .env("PDCA_DATA_DIR", &database_dir)
+        .env("PORT", "0")
+        .env("PDCA_DATA_DIR", data_dir.join("pglite"))
         .env("PDCA_WEB_DIR", &web_dir)
         .env("PDCA_DESKTOP", "1")
         .env("PDCA_DESKTOP_BOOTSTRAP_TOKEN", &token)
+        .env("PDCA_DESKTOP_HANDSHAKE_FILE", &handshake_file)
+        .env("PDCA_DESKTOP_HEALTH_CHALLENGE", &challenge)
         .env("PDCA_DESKTOP_EMAIL", config.email.trim())
-        .env("BETTER_AUTH_URL", &base_url)
         .env("BETTER_AUTH_SECRET", config.auth_secret.trim())
-        .env("TZ", env::var("TZ").unwrap_or_else(|_| "Asia/Shanghai".to_string()));
+        .env(
+            "TZ",
+            env::var("TZ").unwrap_or_else(|_| "Asia/Shanghai".to_string()),
+        );
     #[cfg(windows)]
     command.creation_flags(CREATE_NO_WINDOW);
 
     let mut child = command
         .spawn()
         .map_err(|error| format!("无法启动内置 Node 服务：{error}"))?;
-    let stdin = child.stdin.take();
-    if let Err(error) = wait_for_health(&mut child, port, Duration::from_secs(35)) {
-        let _ = child.kill();
-        let _ = child.wait();
-        return Err(format!("{error}\n日志：{}", log_path.display()));
+    let log_lock = Arc::new(Mutex::new(()));
+    if let Some(stdout) = child.stdout.take() {
+        spawn_log_pump(
+            stdout,
+            log_dir.to_path_buf(),
+            "server.log",
+            Arc::clone(&log_lock),
+        );
     }
-
-    Ok(Arc::new(DesktopServer {
-        port,
-        token,
-        child: Mutex::new(child),
-        stdin: Mutex::new(stdin),
-        stopping: AtomicBool::new(false),
-        log_dir: log_dir.to_path_buf(),
-    }))
+    if let Some(stderr) = child.stderr.take() {
+        spawn_log_pump(
+            stderr,
+            log_dir.to_path_buf(),
+            "server.log",
+            Arc::clone(&log_lock),
+        );
+    }
+    let stdin = child.stdin.take();
+    match wait_for_ready(
+        &mut child,
+        &handshake_file,
+        &challenge,
+        &token,
+        STARTUP_TIMEOUT,
+    ) {
+        Ok(port) => Ok(Arc::new(DesktopServer {
+            port,
+            token,
+            child: Mutex::new(child),
+            stdin: Mutex::new(stdin),
+            stopping: AtomicBool::new(false),
+            log_dir: log_dir.to_path_buf(),
+        })),
+        Err(error) => {
+            let _ = child.kill();
+            let _ = child.wait();
+            Err(format!(
+                "本地服务握手或健康校验失败：{error}\n日志：{}",
+                log_dir.join("server.log").display()
+            ))
+        }
+    }
 }

@@ -4,7 +4,7 @@
 
 ## 1. 环境要求
 
-- Node.js 22+
+- Node.js 22.12+（仓库用 `.node-version` 固定 22.24.0，CI 使用同一版本）
 - npm（使用仓库根目录的 npm workspaces）
 - 没有 PostgreSQL 也可以运行（默认内置 PGlite）
 - 可选：Docker 与 Docker Compose（用于 Linux 服务器部署，见第 3.2 节）
@@ -13,17 +13,17 @@
 ## 2. 本地运行
 
 ```bash
-npm install
+npm ci
 npm run dev
 ```
 
 - Web：http://127.0.0.1:5173
 - API：http://127.0.0.1:3000（Vite 会把 `/api` 代理到 3000）
 - 默认使用内置 PGlite，数据目录 `data/pglite`；首次启动自动建表和迁移
-- 打开 Web 后点击「创建账号」；**首位注册用户自动成为平台管理员**
+- 首次打开 Web 会进入安装向导；管理员必须输入服务端启动日志中的一次性安装令牌并显式创建，不能通过“先注册”取得管理员
 - 没有默认演示账号或密码
 
-不需要任何配置文件即可启动。需要自定义时，可把 [.env.example](../.env.example) 复制为 `.env` 或 `.env.local`。
+本地开发脚本会显式设置 `PDCA_INSECURE_DEV=1`，允许使用仅限本机的开发密钥。生产入口默认拒绝降级：必须提供高熵 `BETTER_AUTH_SECRET` 并显式通过 `NODE_ENV=production` 启动。需要自定义时，可把 [.env.example](../.env.example) 复制为 `.env` 或 `.env.local`，但不要提交真实密钥。
 
 重置本地数据：停止服务，删除 `data/pglite`，然后重新启动。
 
@@ -35,6 +35,8 @@ npm run build
 npm start
 ```
 
+- 启动前必须设置高熵 `BETTER_AUTH_SECRET`；可直接从 `openssl rand -hex 32` 生成。模板占位符、短密钥和低熵值都会让进程在监听前退出。
+- 全新实例还需要安装令牌：未设置 `PDCA_SETUP_TOKEN` 时进程会在日志打印本次令牌，否则使用环境变量中的值。
 - 生产入口：`apps/server/dist/index.js`（由 `npm start` 启动），先构建 `packages/shared`、`apps/server`、`apps/web`。
 - API、内置数据库与前端静态文件运行在同一个 Node 进程内；默认监听 `127.0.0.1:3000`，可通过 `HOST` / `PORT` 修改。
 - 前端构建产物位于 `apps/web/dist`，由 API 进程直接托管（自动识别并支持 SPA 路由回退）；也可用 `PDCA_WEB_DIR` 指向其他静态目录。不再需要单独用 nginx 托管前端。
@@ -57,16 +59,16 @@ Environment=NODE_ENV=production
 Environment=HOST=127.0.0.1
 Environment=PORT=3000
 Environment=BETTER_AUTH_URL=https://pdca.example.com
-Environment=BETTER_AUTH_SECRET=请在服务器上替换为至少32字节的随机串
 # 可选：Environment=DATABASE_URL=postgresql://...
 # 可选：Environment=PDCA_DATA_DIR=/var/lib/pdca/pglite
 Restart=on-failure
+EnvironmentFile=/etc/pdca/pdca.env
 
 [Install]
 WantedBy=multi-user.target
 ```
 
-（以实际 Node/npm 路径和目录为准。）
+（以实际 Node/npm 路径和目录为准；`/etc/pdca/pdca.env` 应为 root 所有、权限 0600，内含高熵 `BETTER_AUTH_SECRET` 等配置，不要把密钥写进公开的 unit 文件。）
 
 ### 3.2 Docker Compose（推荐用于 Linux 服务器）
 
@@ -85,27 +87,36 @@ docker compose ps
 docker compose logs -f pdca
 ```
 
-- 首次启动且数据卷为空时，打开 http://localhost:3000 会进入数据库安装向导（见第 3.3 节）；完成后按页面提示注册首个账号。
+- 首次启动且数据卷为空时，打开 http://localhost:3000 会进入受保护的安装向导（见第 3.3 节）。先在 `docker compose logs pdca` 中读取本次安装令牌，再选择数据库并显式创建平台管理员。
 - 默认只把端口映射到本机 `127.0.0.1:3000`；对外提供 HTTPS 请配置反向代理（见第 6 节和 `deploy/Caddyfile.example`）。需要调整宿主机端口时在 `.env` 中设置 `PDCA_PORT`。
 - 容器内以非 root 用户运行；PGlite 数据目录为 `/data/pglite`，映射到命名卷 `/data`。
 - 升级：`git pull && docker compose up -d --build`。启动时自动执行迁移。
 - 备份（先停服，保证 PGlite 文件一致）：
   ```bash
-  backup="backups/pglite-$(date +%F)"
+  umask 077
+  backup="/var/backups/pdca/pglite-$(date +%F-%H%M%S)"
   mkdir -p "$backup"
   docker compose stop pdca
   docker compose cp pdca:/data/pglite "$backup/pglite"
   docker compose cp pdca:/data/pdca.config.json "$backup/pdca.config.json" || true
   docker compose start pdca
+  chmod -R go= "$backup"
+  find "$backup" -type f -print0 | sort -z | xargs -0 sha256sum > "$backup/SHA256SUMS"
   ```
   恢复时反向操作：停服后把备份中的 `pglite` 复制回容器 `/data/pglite`；如果备份包含 `pdca.config.json`，一并复制回 `/data/pdca.config.json`，再启动。通过向导完成的安装依赖该文件记住数据库选择，必须与数据成对备份；旧版本没有该文件时可忽略。
+  备份恢复前先 `sha256sum -c` 校验清单。备份包含业务数据与数据库密码，必须加密后异地保存（如 `age -r <公钥>` 或 `gpg -c`），并按组织要求设置保留期；建议至少保留每日/每周各一份并从另一台机器实际恢复演练。仓库不保存任何备份。
 - **外部 PostgreSQL**（团队、并发更高）：
   ```bash
   # 在 .env 中再设置 URL 安全的 POSTGRES_PASSWORD
   docker compose -f docker-compose.postgres.yml up -d --build
-  docker compose -f docker-compose.postgres.yml exec -T db pg_dump -U pdca pdca > pdca-$(date +%F).sql
+  umask 077
+  backup="/var/backups/pdca/postgres-$(date +%F-%H%M%S).sql"
+  docker compose -f docker-compose.postgres.yml exec -T db pg_dump -U pdca pdca > "$backup"
+  chmod 600 "$backup"
+  sha256sum "$backup" > "$backup.sha256"
   ```
-  该文件会同时启动 `postgres:16-alpine` 和 PDCA；应用通过内部网络 `db:5432` 连接，数据保存在命名卷 `pdca-pgdata`。首次启动时应用自动建表与迁移。PGlite 与 PostgreSQL 之间没有内置全量迁移工具，切换前请先自行迁移数据。
+  恢复前校验 `sha256sum -c`；备份同样应加密、异地保存并设定保留期。
+  备份默认写到仓库外的 `/var/backups/pdca/`；不要改成仓库内 `backups/` 或根目录 `pdca-*.sql`，仓库已忽略这些文件名但最安全的做法仍是移出 Git 工作区。该文件会同时启动 `postgres:16.16-alpine` 和 PDCA；应用通过内部网络 `db:5432` 连接，数据保存在命名卷 `pdca-pgdata`。首次启动时应用自动建表与迁移。PGlite 与 PostgreSQL 之间没有内置全量迁移工具，切换前请先自行迁移数据。
 - Dockerfile、Compose 文件和示例环境变量都在仓库根目录与 `deploy/` 中；镜像不包含反向代理，TLS 终止由 Caddy / nginx / Traefik 等提供。
 - 推送 `v*` tag 后，GitHub Actions 会自动构建并推送镜像到 GHCR，见 [发布与 CI/CD](RELEASE.md)。
 
@@ -117,7 +128,7 @@ docker compose logs -f pdca
 
 - **内置数据库 PGlite（默认）**：零配置；点击保存后创建 PGlite 数据目录并执行迁移。
 - **外部 PostgreSQL**：填写 `postgresql://用户名:密码@主机:端口/数据库名`，可先点「测试连接」。连接和建表权限验证通过后执行迁移并保存选择。
-- 保存成功后自动切换到登录页；创建的第一个账号成为平台管理员。
+- 保存配置并创建管理员后，安装接口永久关闭并切换到登录页。管理员由安装请求显式创建，不是首个注册用户。
 
 出现向导的条件（同时满足，且未显式关闭）：
 
@@ -134,10 +145,10 @@ docker compose logs -f pdca
 
 - **已有部署不受影响**：旧版本已经初始化过 PGlite（目录内存在 `PG_VERSION`）或设置了 `DATABASE_URL` 时不会出现向导，自动沿用原数据库。
 - **配置文件位置**：默认是 `PDCA_DATA_DIR` 的父目录下的 `pdca.config.json`。例如 Docker 中 `PDCA_DATA_DIR=/data/pglite` 时是 `/data/pdca.config.json`；裸机默认是 `data/pdca.config.json`。它记录 `version: 1` 与 `database.type`；选择 PostgreSQL 时还保存带密码的连接串。文件权限设置为仅运行用户可读写（POSIX 下 `0600`），请与数据一起备份，不要提交到 Git。
-- **绕过向导**：在 `.env` 设置 `PDCA_SETUP=off` 可直接使用 PGlite（适合自动化部署）；预填 `DATABASE_URL` 则直接连接 PostgreSQL。`PDCA_SETUP=on` 会在 Linux/Windows 的全新实例上强制开启向导，主要用于测试；已有配置或已有数据时仍会跳过。
-- **默认 Compose**：新数据卷启动后显示向导；若不想经过向导，在 `.env` 设置 `PDCA_SETUP=off`。`docker-compose.postgres.yml` 已注入 `DATABASE_URL`，因此直接启动 PostgreSQL，不显示向导。
+- **绕过数据库选择**：在 `.env` 设置 `PDCA_SETUP=off` 可直接使用 PGlite；预填 `DATABASE_URL` 则直接连接 PostgreSQL。即使跳过数据库选择，全新实例若无管理员仍会进入“仅创建管理员”阶段并需要安装令牌，不能通过匿名注册提权。自动化部署应设置高熵 `PDCA_SETUP_TOKEN` 并调用带令牌的初始化流程。
+- **默认 Compose**：新数据卷启动后显示向导。`docker-compose.postgres.yml` 已注入 `DATABASE_URL`，只跳过数据库选择，仍会要求安装令牌创建首个管理员。
 - **不自动迁移已有数据**：向导只用于全新安装。已经使用 PGlite 的实例不会再次弹窗；切换数据库需要自行导出/迁移数据并调整配置，PGlite 与 PostgreSQL 之间没有内置全量迁移工具。
-- **安全提示**：安装向导完成前无需登录。这期间请只通过可信网络访问（默认 Compose 仅映射到 `127.0.0.1`，可配合 SSH 隧道）；不要在公网无访问控制的环境下把未完成初始化的实例暴露出去。写入接口会拒绝跨来源的浏览器请求，服务端也会记录初始化结果；初始化成功后安装接口随即失效。
+- **安全提示**：安装/测试/应用接口都要求 `X-Setup-Token`；没有令牌会返回 401。令牌来自启动日志或 `PDCA_SETUP_TOKEN`，默认每次启动重新生成。安装接口仍应只在可信网络暴露，默认 Compose 仅映射到 `127.0.0.1`，可配合 SSH 隧道。管理员创建完成后安装接口随即失效。
 
 ## 4. 数据库部署
 
@@ -187,15 +198,20 @@ npm run db:migrate
 |---|---|---|
 | `DATABASE_URL` | 否 | 外部 PostgreSQL 连接串，优先级最高；不设置时由 `pdca.config.json`（安装向导可能写入 PostgreSQL 连接）、已有 PGlite 数据或默认 PGlite 决定 |
 | `PDCA_DATA_DIR` | 否 | PGlite 数据目录，默认 `data/pglite` |
-| `BETTER_AUTH_SECRET` | 生产必需 | Better Auth 签名密钥，至少 32 字节随机串 |
+| `BETTER_AUTH_SECRET` | 必需 | 高熵签名密钥，至少 32 字节；模板/低熵值启动失败。`npm run dev` 显式走仅开发密钥 |
 | `BETTER_AUTH_URL` | 生产建议 | 对外访问地址，如 `https://pdca.example.com` |
 | `EXTRA_TRUSTED_ORIGINS` | 否 | 逗号分隔的额外可信来源 |
 | `HOST` / `PORT` | 否 | 监听地址/端口，默认 `127.0.0.1` / `3000` |
 | `PDCA_WEB_DIR` | 否 | 前端构建产物目录；默认自动定位 `apps/web/dist` |
 | `PDCA_SETUP` | 否 | `auto`（默认）/ `on` / `off`；Linux 生产实例首次启动的数据库安装向导开关 |
-| `TZ` | 否 | 业务时区，默认 `Asia/Shanghai` |
+| `PDCA_SETUP_TOKEN` | 否 | 安装令牌；未设置时首次启动随机生成并打印到日志，设置后日志只提示来源 |
+| `PDCA_ALLOW_REGISTRATION` | 否 | 默认 `true`；设为 `false` 后关闭公开自助注册，新成员只能由管理员邀请加入。桌面版始终关闭公开注册 |
+| `PDCA_TIMEZONE` / `TZ` | 否 | 业务 IANA 时区；`PDCA_TIMEZONE` 优先，默认 `Asia/Shanghai`。重复任务把时区保存在系列中 |
+| `PDCA_TRUSTED_PROXIES` | 否 | 受信代理 CIDR（默认仅回环）。仅对来自这些对端的 `X-Forwarded-For` 做最右可信跳解析，防止客户端伪造限流 IP |
+| `PDCA_METRICS_TOKEN` | 否 | `/metrics` 的 Bearer 令牌；未设置时仅允许规范化后的回环客户端抓取 |
+| `LOG_LEVEL` | 否 | 结构化日志级别，默认 `info`，测试为 `silent` |
 | `GITHUB_CLIENT_ID` / `GITHUB_CLIENT_SECRET` | 否 | 配置后启用 GitHub OAuth |
-| `NODE_ENV` | 否 | 生产环境设为 `production` |
+| `NODE_ENV` | 生产建议 | Docker 已设为 `production`；安全默认值不依赖它，缺少高熵密钥仍会失败 |
 
 GitHub OAuth 回调地址：`<BETTER_AUTH_URL>/api/auth/callback/github`。
 
@@ -231,16 +247,18 @@ server {
 - 高流量部署可以额外让 nginx/Caddy 缓存或直接托管静态资源；但 API、`/api/auth` 与页面路由仍应由应用处理，保持同一域名即可。
 - 生产必须使用 HTTPS，并把 `BETTER_AUTH_URL` 设为对外地址。
 - 应用默认只监听 `127.0.0.1`；需要直接暴露时可设 `HOST=0.0.0.0`，但推荐放在反向代理后面。
-- 健康检查：`GET /api/health` 正常时返回 `{ status: "ok", time, database }`；处于首次安装向导期间返回 HTTP 200 与 `{ status: "setup_required", setupRequired: true }`，便于容器保持运行等待管理员完成向导。`GET /api/setup/status` 返回 `{ setupRequired, desktop }`，可用于区分安装模式与桌面运行模式。
-- 代理层负责 HTTPS、访问限制、限流与请求日志。
+- 如果应用在 Docker 私网中接收宿主机代理的连接，请把 `PDCA_TRUSTED_PROXIES` 设为实际代理 CIDR，并要求代理覆盖 `X-Forwarded-For`（nginx 的 `$proxy_add_x_forwarded_for` 或 Caddy 默认行为均追加真实远端地址，应用会从右向左跳过受信跳）。不要在应用可被直接访问时把公网地址加入受信代理。
+- 健康检查：`GET /api/livez` 只验证进程存活；`GET /api/readyz` 验证数据库可查询并返回 200/503；`GET /api/health` 同时返回数据库信息，桌面启动还用它校验一次性 HMAC 证明。安装阶段 `/api/health` 返回 `{ status: "setup_required" }`。`GET /api/setup/status` 返回 `{ setupRequired, desktop, setupStage? }`。
+- Prometheus 指标：`GET /metrics`（未设令牌时仅回环客户端可用），包含请求计数、延迟直方图、进程与运行时指标，以及 `pdca_recurring_tasks_created_total`。
+- 代理层负责 HTTPS、访问限制、限流与请求日志；应用自身也记录结构化 JSON 请求日志和请求 ID。
 
 ## 7. 账号、邀请与安全
 
 - 邮箱密码至少 10 个字符；可选 GitHub OAuth。
-- 首位注册用户自动成为平台管理员；请在生产首次启动后立即注册并保护好该账号。
+- 平台管理员只能由受保护的安装流程或桌面引导流程创建；之后开放注册的用户是普通账号。不要在初始化完成前把端口暴露给不可信网络。
 - 项目邀请使用一次性令牌链接（7 天有效、只保存哈希、只能使用一次）；邮箱只是显示标签，不会按邮箱自动授权。
 - 当前没有邮箱验证、找回密码或邮件发送服务。如果对公网开放注册，请通过代理层限制访问，或只启用 GitHub OAuth；不建议在无访问控制的情况下公开注册入口。
-- 平台管理员可以查看全局用户/项目元数据、归档/恢复项目、转移项目所有者并查看审计日志，请谨慎分配首位管理员账号。
+- 平台管理员可以查看全局用户/项目元数据、归档/恢复项目、发起所有权转移并查看审计日志。所有权转移需要管理员选择已存在的目标用户生成 24 小时一次性确认链接，目标账号本人接受后才生效；管理员不能只凭未验证邮箱直接转移。
 - `BETTER_AUTH_SECRET` 必须使用随机值且不能提交到仓库；`.env` / `.env.local` 已被 gitignore。
 
 ## 8. 备份与升级
@@ -249,16 +267,16 @@ server {
 - **内置 PGlite**：停止应用后备份整个 `PDCA_DATA_DIR`；如果通过安装向导保存过 `pdca.config.json`（默认在其父目录），也要一并备份，恢复时一起放回。恢复时先停服再替换。
 - Docker Compose 的备份命令见第 3.2 节；使用外部 PostgreSQL 时优先使用 `pg_dump`。
 - 升级流程：备份 → 更新代码 → `npm ci` → `npm run build` → 重启；启动时自动执行新增迁移。
-- 应用没有内置数据导入工具；从 PGlite 切到外部 PostgreSQL 前请先规划数据迁移。
+- 应用没有内置数据导入工具；从 PGlite 切到外部 PostgreSQL 前请先规划数据迁移。`/api/export` 现包含成员、重复系列和提醒，但仍不是跨数据库恢复工具。
 
 ## 9. 验证
 
 ```bash
-npm run verify      # typecheck + 纯领域测试覆盖率 + build + guard
+npm run verify      # typecheck + 服务端覆盖率 + 前端测试 + build + 配置校验 + guard
 npm run test:e2e    # Playwright；默认使用独立 PGlite 目录 data/e2e-pglite，无需外部数据库
 ```
 
-E2E 默认使用本机 Chrome；CI 环境使用 Playwright Chromium。测试数据目录 `data/e2e-pglite` 与正式数据目录分离，每次 E2E 运行开始前会重置。
+E2E 默认使用本机 Chrome；CI 环境使用 Playwright Chromium。测试数据目录 `data/e2e-pglite` 与正式数据目录分离，每次 E2E 运行开始前会重置。CI 主矩阵另用真实 PostgreSQL 服务运行同一套数据库集成测试。
 
 ## 10. 已知限制与风险
 

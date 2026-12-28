@@ -87,16 +87,21 @@ export function ObjectiveActivityTab({
   const queryClient = useQueryClient();
   const toast = useToast();
   const { currentProject } = useProject();
+  const projectId = currentProject?.id;
   const [filter, setFilter] = useState<Filter>("all");
   const [body, setBody] = useState("");
   const [error, setError] = useState<string | null>(null);
 
   const addComment = useMutation({
-    mutationFn: () => objectivesApi.addComment(objective.id, body),
-    onSuccess: () => {
-      setBody("");
+    mutationFn: (commentBody: string) => {
+      if (!projectId) throw new Error("请选择项目");
+      return objectivesApi.addComment(projectId, objective.id, commentBody);
+    },
+    onSuccess: async (_comment, submittedBody) => {
+      // 只清空刚刚提交的那份内容；提交期间继续输入的新内容必须保留。
+      setBody((current) => (current === submittedBody ? "" : current));
       setError(null);
-      if (currentProject) invalidateObjectiveViews(queryClient, currentProject.id, objective.id);
+      if (projectId) await invalidateObjectiveViews(queryClient, projectId, objective.id);
       toast.showToast("评论已发表");
     },
     onError: (cause) => {
@@ -117,7 +122,7 @@ export function ObjectiveActivityTab({
   function submit(event: FormEvent): void {
     event.preventDefault();
     if (!body.trim()) return setError("评论不能为空");
-    addComment.mutate();
+    addComment.mutate(body);
   }
 
   return (

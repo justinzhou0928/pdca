@@ -15,6 +15,7 @@ import type {
   ObjectiveActivityPage,
   ObjectiveDetail,
   ObjectiveSummary,
+  OwnershipTransferInvitation,
   ProjectDetail,
   ProjectMember,
   ProjectSummary,
@@ -41,16 +42,19 @@ export class ApiError extends Error {
   }
 }
 
-let currentProjectId: string | null = null;
-
-export function setCurrentProjectId(projectId: string | null): void {
-  currentProjectId = projectId;
+interface RequestContext {
+  /** 项目作用域请求显式携带的当前项目；不再使用模块级可变全局。 */
+  projectId: string;
 }
 
-async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
+async function request<T>(
+  path: string,
+  init: RequestInit = {},
+  context?: RequestContext,
+): Promise<T> {
   const headers = new Headers(init.headers);
   if (init.body !== undefined) headers.set("Content-Type", "application/json");
-  if (currentProjectId) headers.set("X-Project-Id", currentProjectId);
+  if (context) headers.set("X-Project-Id", context.projectId);
 
   const response = await fetch(`/api${path}`, { ...init, headers });
   const payload: unknown = await response.json().catch(() => null);
@@ -111,112 +115,170 @@ export const projectsApi = {
 };
 
 export const objectivesApi = {
-  list(params: { q?: string; status?: string } = {}): Promise<ObjectiveSummary[]> {
-    return request<ObjectiveSummary[]>(`/objectives${queryString(params)}`);
+  list(
+    projectId: string,
+    params: { q?: string; status?: string } = {},
+  ): Promise<ObjectiveSummary[]> {
+    return request<ObjectiveSummary[]>(
+      `/objectives${queryString(params)}`,
+      {},
+      { projectId },
+    );
   },
 
-  create(input: CreateObjectiveInput): Promise<ObjectiveDetail> {
-    return request<ObjectiveDetail>("/objectives", { method: "POST", body: JSON.stringify(input) });
+  create(projectId: string, input: CreateObjectiveInput): Promise<ObjectiveDetail> {
+    return request<ObjectiveDetail>(
+      "/objectives",
+      { method: "POST", body: JSON.stringify(input) },
+      { projectId },
+    );
   },
 
-  get(id: number): Promise<ObjectiveDetail> {
-    return request<ObjectiveDetail>(`/objectives/${id}`);
+  get(projectId: string, id: number): Promise<ObjectiveDetail> {
+    return request<ObjectiveDetail>(`/objectives/${id}`, {}, { projectId });
   },
 
-  update(id: number, input: UpdateObjectiveInput): Promise<ObjectiveDetail> {
-    return request<ObjectiveDetail>(`/objectives/${id}`, { method: "PATCH", body: JSON.stringify(input) });
+  update(projectId: string, id: number, input: UpdateObjectiveInput): Promise<ObjectiveDetail> {
+    return request<ObjectiveDetail>(
+      `/objectives/${id}`,
+      { method: "PATCH", body: JSON.stringify(input) },
+      { projectId },
+    );
   },
 
-  reopen(id: number): Promise<ObjectiveDetail> {
-    return request<ObjectiveDetail>(`/objectives/${id}/reopen`, { method: "POST" });
+  reopen(projectId: string, id: number): Promise<ObjectiveDetail> {
+    return request<ObjectiveDetail>(
+      `/objectives/${id}/reopen`,
+      { method: "POST" },
+      { projectId },
+    );
   },
 
-  workTree(id: number): Promise<WorkItemNode[]> {
-    return request<WorkItemNode[]>(`/objectives/${id}/work-items`);
+  workTree(projectId: string, id: number): Promise<WorkItemNode[]> {
+    return request<WorkItemNode[]>(`/objectives/${id}/work-items`, {}, { projectId });
   },
 
-  createWorkItem(id: number, input: CreateWorkItemInput): Promise<WorkItem> {
-    return request<WorkItem>(`/objectives/${id}/work-items`, {
-      method: "POST",
-      body: JSON.stringify(input),
-    });
+  createWorkItem(projectId: string, id: number, input: CreateWorkItemInput): Promise<WorkItem> {
+    return request<WorkItem>(
+      `/objectives/${id}/work-items`,
+      { method: "POST", body: JSON.stringify(input) },
+      { projectId },
+    );
   },
 
-  checkIns(id: number): Promise<CheckIn[]> {
-    return request<CheckIn[]>(`/objectives/${id}/check-ins`);
+  checkIns(projectId: string, id: number): Promise<CheckIn[]> {
+    return request<CheckIn[]>(`/objectives/${id}/check-ins`, {}, { projectId });
   },
 
-  submitCheckIn(id: number, input: CreateCheckInInput): Promise<CheckInResult> {
-    return request<CheckInResult>(`/objectives/${id}/check-ins`, {
-      method: "POST",
-      body: JSON.stringify(input),
-    });
+  submitCheckIn(
+    projectId: string,
+    id: number,
+    input: CreateCheckInInput,
+  ): Promise<CheckInResult> {
+    return request<CheckInResult>(
+      `/objectives/${id}/check-ins`,
+      { method: "POST", body: JSON.stringify(input) },
+      { projectId },
+    );
   },
 
-  activity(id: number): Promise<ObjectiveActivityPage> {
-    return request<ObjectiveActivityPage>(`/objectives/${id}/activity`);
+  activity(projectId: string, id: number): Promise<ObjectiveActivityPage> {
+    return request<ObjectiveActivityPage>(`/objectives/${id}/activity`, {}, { projectId });
   },
 
-  addComment(id: number, body: string): Promise<Comment> {
-    return request<Comment>(`/objectives/${id}/comments`, {
-      method: "POST",
-      body: JSON.stringify({ body }),
-    });
+  addComment(projectId: string, id: number, body: string): Promise<Comment> {
+    return request<Comment>(
+      `/objectives/${id}/comments`,
+      { method: "POST", body: JSON.stringify({ body }) },
+      { projectId },
+    );
   },
 };
 
 export const workItemsApi = {
-  list(params: { objectiveId?: number; status?: WorkItemStatus; q?: string } = {}): Promise<WorkItem[]> {
-    return request<WorkItem[]>(`/work-items${queryString(params)}`);
+  list(
+    projectId: string,
+    params: { objectiveId?: number; status?: WorkItemStatus; q?: string } = {},
+  ): Promise<WorkItem[]> {
+    return request<WorkItem[]>(
+      `/work-items${queryString(params)}`,
+      {},
+      { projectId },
+    );
   },
 
-  create(input: CreateWorkItemInput & { objectiveId?: number | null }): Promise<WorkItem> {
-    return request<WorkItem>("/work-items", { method: "POST", body: JSON.stringify(input) });
+  create(
+    projectId: string,
+    input: CreateWorkItemInput & { objectiveId?: number | null },
+  ): Promise<WorkItem> {
+    return request<WorkItem>(
+      "/work-items",
+      { method: "POST", body: JSON.stringify(input) },
+      { projectId },
+    );
   },
 
-  get(id: number): Promise<WorkItem> {
-    return request<WorkItem>(`/work-items/${id}`);
+  get(projectId: string, id: number): Promise<WorkItem> {
+    return request<WorkItem>(`/work-items/${id}`, {}, { projectId });
   },
 
-  update(id: number, input: UpdateWorkItemInput): Promise<WorkItem> {
-    return request<WorkItem>(`/work-items/${id}`, { method: "PATCH", body: JSON.stringify(input) });
+  update(projectId: string, id: number, input: UpdateWorkItemInput): Promise<WorkItem> {
+    return request<WorkItem>(
+      `/work-items/${id}`,
+      { method: "PATCH", body: JSON.stringify(input) },
+      { projectId },
+    );
   },
 };
 
 export const dashboardApi = {
-  today(): Promise<TodayDashboard> {
-    return request<TodayDashboard>("/dashboard/today");
+  today(projectId: string): Promise<TodayDashboard> {
+    return request<TodayDashboard>("/dashboard/today", {}, { projectId });
   },
 
-  weekly(week?: string): Promise<WeeklyDashboard> {
-    return request<WeeklyDashboard>(`/dashboard/weekly${queryString({ week })}`);
+  weekly(projectId: string, week?: string): Promise<WeeklyDashboard> {
+    return request<WeeklyDashboard>(
+      `/dashboard/weekly${queryString({ week })}`,
+      {},
+      { projectId },
+    );
   },
 };
 
 export const calendarApi = {
-  range(from: number, to: number, scope: CalendarScope = "mine"): Promise<CalendarResponse> {
-    return request<CalendarResponse>(`/calendar${queryString({ from, to, scope })}`);
+  range(
+    projectId: string,
+    from: number,
+    to: number,
+    scope: CalendarScope = "mine",
+  ): Promise<CalendarResponse> {
+    return request<CalendarResponse>(
+      `/calendar${queryString({ from, to, scope })}`,
+      {},
+      { projectId },
+    );
   },
 };
 
 export const remindersApi = {
-  listDue(): Promise<ReminderListResponse> {
-    return request<ReminderListResponse>("/reminders");
+  listDue(projectId: string): Promise<ReminderListResponse> {
+    return request<ReminderListResponse>("/reminders", {}, { projectId });
   },
 
-  read(id: number): Promise<void> {
-    return request<void>(`/reminders/${id}/read`, { method: "POST" });
+  read(projectId: string, id: number): Promise<void> {
+    return request<void>(`/reminders/${id}/read`, { method: "POST" }, { projectId });
   },
 
-  snooze(id: number, minutes: number): Promise<{ id: number; remindAt: number }> {
-    return request<{ id: number; remindAt: number }>(`/reminders/${id}/snooze`, {
-      method: "POST",
-      body: JSON.stringify({ minutes }),
-    });
+  snooze(projectId: string, id: number, minutes: number): Promise<{ id: number; remindAt: number }> {
+    return request<{ id: number; remindAt: number }>(
+      `/reminders/${id}/snooze`,
+      { method: "POST", body: JSON.stringify({ minutes }) },
+      { projectId },
+    );
   },
 
-  readAll(): Promise<void> {
-    return request<void>("/reminders/read-all", { method: "POST" });
+  readAll(projectId: string): Promise<void> {
+    return request<void>("/reminders/read-all", { method: "POST" }, { projectId });
   },
 };
 
@@ -243,16 +305,26 @@ export const adminApi = {
     });
   },
 
-  transfer(projectId: string, email: string): Promise<AdminProject> {
-    return request<AdminProject>(`/admin/projects/${projectId}/transfer`, {
+  requestTransfer(projectId: string, userId: string): Promise<OwnershipTransferInvitation> {
+    return request<OwnershipTransferInvitation>(`/admin/projects/${projectId}/transfer-request`, {
       method: "POST",
-      body: JSON.stringify({ email }),
+      body: JSON.stringify({ userId }),
     });
   },
 };
 
-export async function downloadExport(): Promise<void> {
-  const payload = await request<ExportPayload>("/export");
+export const transfersApi = {
+  /** 目标账号确认所有权转移；该接口跨项目，不需要当前项目请求头。 */
+  accept(token: string): Promise<{ projectId: string }> {
+    return request<{ projectId: string }>("/transfers/accept", {
+      method: "POST",
+      body: JSON.stringify({ token }),
+    });
+  },
+};
+
+export async function downloadExport(projectId: string): Promise<void> {
+  const payload = await request<ExportPayload>("/export", {}, { projectId });
   const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
   const url = URL.createObjectURL(blob);
   const anchor = document.createElement("a");
