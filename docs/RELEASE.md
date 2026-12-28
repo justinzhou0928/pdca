@@ -118,5 +118,7 @@ docker compose build pdca
 ## 6. 当前验证范围
 
 - 发布工作流已在 `v0.2.0` 实际运行成功：`test`、`windows-portable`、`container`、`github-release` 全部通过，Windows 安装包/便携包与 SHA-256 文件均发布到 GitHub Release，容器镜像已推送到 GHCR。
-- `v0.2.0` 的 Windows 产物在 GitHub Actions 的 Node 22 运行时下存在扩展路径前缀兼容问题，无法启动；该 Release 已被标记为预发布并注明原因。修复已合并到主线并随下一补丁版本发布。
-- 修复后的外壳已使用 Node 22.24.0 在本地验证真实 Tauri 窗口；Windows 安装包已完成静默安装、启动和卸载测试。
+- `v0.2.0` 的 Windows 产物在 GitHub Actions 的 Node 22 运行时下存在扩展路径前缀兼容问题，无法启动；该 Release 已被标记为预发布并注明原因。
+- `v0.2.1` 已修复该问题并再次完整运行发布工作流：4 个作业全部成功，GitHub Release `v0.2.1` 已发布 Windows 安装包（30.3 MiB）、便携包（48.7 MiB）与 `SHA256SUMS.txt`。
+- `v0.2.1` 正式安装包已从 GitHub Release 下载并验证摘要：ProductVersion 0.2.1、内置 Node 22.24.0，静默安装、启动、自动登录、界面创建任务和卸载清理全部通过。
+- 代码签名尚未完成：仓库没有配置签名密钥，本机也没有可用的受信任代码签名证书；未使用自签名证书冒充签名。

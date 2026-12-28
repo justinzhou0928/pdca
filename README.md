@@ -87,7 +87,7 @@ docker compose up -d --build
 
 面向 Windows 10/11 x64，安装后自动使用本机账号并进入工作台，不需要联网访问业务服务。运行时依赖系统 **WebView2**（Windows 11 和多数已更新的 Windows 10 已自带）。
 
-最终用户使用发布工作流生成的附件：
+最终用户可从 [GitHub Releases](https://github.com/justinzhou0928/pdca/releases/latest) 下载发布工作流生成的附件：
 
 - `PDCA-<版本>-setup.exe`：按当前用户安装，无需管理员权限。
 - `PDCA-<版本>-portable.zip`：解压后直接运行 `PDCA.exe`。
