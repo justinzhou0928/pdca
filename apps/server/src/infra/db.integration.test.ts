@@ -41,13 +41,21 @@ describe("database exclusive leasess", () => {
     });
     await entered;
     let secondEntered = false;
-    const second = db.pool.exclusive(async () => {
-      secondEntered = true;
-      await db.pool.transaction(async (tx) => {
-        await tx.execute(sql`insert into app.integration_lock_probe (value) values ('rolled-back')`);
-        throw new Error("simulated rollback");
-      });
-    });
+    // Convert the expected failure into a value immediately: in external PostgreSQL the
+    // transaction rejects while the first one is still open, and attaching the handler only
+    // after `await first` would make Node report an unhandled rejection.
+    const second = db.pool
+      .exclusive(async () => {
+        secondEntered = true;
+        await db.pool.transaction(async (tx) => {
+          await tx.execute(sql`insert into app.integration_lock_probe (value) values ('rolled-back')`);
+          throw new Error("simulated rollback");
+        });
+      })
+      .then(
+        () => null,
+        (error: unknown) => error,
+      );
     await new Promise((resolve) => setTimeout(resolve, 40));
     // PGlite has one connection, so its exclusive lease must hold the second operation
     // back. External PostgreSQL has independent connections/transactions and by design
@@ -55,7 +63,9 @@ describe("database exclusive leasess", () => {
     if (db.pool.embedded) expect(secondEntered).toBe(false);
     releaseFirst?.();
     await first;
-    await expect(second).rejects.toThrow("simulated rollback");
+    const secondResult = await second;
+    expect(secondResult).toBeInstanceOf(Error);
+    expect((secondResult as Error).message).toContain("simulated rollback");
 
     const rows = await db.pool.exclusive(() =>
       db.pool.query<{ value: string }>("select value from app.integration_lock_probe order by value"),
