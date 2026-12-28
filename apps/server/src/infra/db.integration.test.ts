@@ -49,7 +49,10 @@ describe("database exclusive leasess", () => {
       });
     });
     await new Promise((resolve) => setTimeout(resolve, 40));
-    expect(secondEntered).toBe(false);
+    // PGlite has one connection, so its exclusive lease must hold the second operation
+    // back. External PostgreSQL has independent connections/transactions and by design
+    // runs the second operation immediately; the rollback must still stay isolated.
+    if (db.pool.embedded) expect(secondEntered).toBe(false);
     releaseFirst?.();
     await first;
     await expect(second).rejects.toThrow("simulated rollback");

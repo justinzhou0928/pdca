@@ -2,7 +2,7 @@
 
 本仓库有两级流水线：
 
-- [ci.yml](../.github/workflows/ci.yml)：所有 `main` 推送和 Pull Request 必须运行类型检查、服务端覆盖率、前端测试、真实 PostgreSQL 集成矩阵、构建、配置校验、护栏与浏览器 E2E；同时运行依赖漏洞审计、依赖评审和 CodeQL。
+- [ci.yml](../.github/workflows/ci.yml)：所有 `main` 推送和 Pull Request 必须运行类型检查、服务端覆盖率、前端测试、真实 PostgreSQL 集成矩阵、构建、配置校验、护栏与浏览器 E2E；同时运行依赖漏洞审计与依赖评审，并在代码扫描可用时运行 CodeQL。
 - [release.yml](../.github/workflows/release.yml)：只有推送 `v*` tag 才触发，负责签名、SBOM、来源证明、多架构镜像和 GitHub Release。
 
 ## 1. 触发一次发布
@@ -28,7 +28,7 @@ CI（main / PR）
    │            + 真实 PostgreSQL 集成矩阵 + Playwright E2E
    ├── audit：npm audit --audit-level=high
    ├── dependency-review（PR）
-   └── codeql：JavaScript/TypeScript 静态分析
+   └── codeql：JavaScript/TypeScript 静态分析（仓库变量 ENABLE_CODEQL=true 且代码扫描可用时）
 
 Release（v* tag）
    ├── test（verify + E2E）
@@ -44,7 +44,7 @@ Release（v* tag）
 | 作业 | 结果 |
 |---|---|
 | `verify` | `npm run verify`（含前端测试、全服务端覆盖率门禁、配置校验）与 E2E；CI 在真实 PostgreSQL 服务上再跑一遍数据库集成测试 |
-| `audit` / `dependency-review` / `codeql` | 生产及开发依赖漏洞、PR 依赖变化和高危代码模式阻断 |
+| `audit` / `dependency-review` / `codeql` | 生产及开发依赖漏洞、PR 依赖变化；CodeQL 需仓库先启用 code scanning（私有仓库需要 GitHub Advanced Security）并设置 Actions 变量 `ENABLE_CODEQL=true`，否则该作业显式跳过而不是伪装通过 |
 | `windows-portable` | 强制 Authenticode 证书、签名应用和安装器、生成 SPDX JSON SBOM、SHA-256、GitHub build provenance；任何步骤失败都不发布 |
 | `container` | 构建 `linux/amd64` 与 `linux/arm64` 镜像，推送精确版本 tag，生成 SBOM 与 provenance，用 cosign keyless 签名，并在推后运行容器 smoke |
 | `github-release` | 仅在签名构建和容器作业都成功后创建/更新 GitHub Release |

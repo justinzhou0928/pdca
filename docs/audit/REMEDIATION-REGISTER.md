@@ -27,7 +27,7 @@
 | SEC-06 | x | Hono CSRF/Origin 校验统一挂载；跨来源写请求被拒绝；桌面与 SPA 正常（E2E、真实 WebView 验证）。 |
 | ARCH-01 | x | 828 个 `.npm/_cacache` 已 `git rm --cached`（本次提交保留删除），`.gitignore` 忽略 `.npm/`；`git ls-files .npm` 为空。 |
 | OPS-01 | x | 备份移到仓库外 `/var/backups/pdca/`，`umask 077`/600，文档加入 SHA-256 校验、加密与保留策略；仓库忽略 `backups/` 与 `*.sql`。 |
-| ENG-01 | ~ | `ci.yml` 覆盖 main/PR：类型、覆盖率、前端测试、真实 PostgreSQL、E2E、审计、CodeQL；`release.yml` 复用 test 作业。本地门禁通过；GitHub 上首次实际运行需推送后观察（见验证记录）。 |
+| ENG-01 | ~ | `ci.yml` 覆盖 main/PR：类型、覆盖率、前端测试、真实 PostgreSQL、E2E、审计；`release.yml` 复用 test 作业。首次 GitHub 运行已执行，暴露并修复了外部 PostgreSQL 租赁测试断言错误（见验证记录）。 |
 | DATA-01 | x | 系列持久化 IANA 时区，`rrule-temporal` + `@js-temporal/polyfill` 计算；DST/非本地时区测试通过。 |
 | DATA-02 | x | `GET /api/calendar` 只读；后台调度器 5 分钟、30 天回补/90 天预生成、批量 100；`materialized_until` 防复活；集成测试通过。 |
 | DATA-03 | x | PGlite HTTP/后台/迁移共用 `pool.exclusive`；业务事务统一 Drizzle；服务代码裸 `BEGIN/COMMIT` 已移除，相关测试通过。 |
@@ -70,7 +70,7 @@
 | ENG-07 | ~ | CI 运行 build 后 E2E；发布工作流含容器启动/健康/安装/管理员/readyz smoke。剩余：Windows 安装包在全新机器上的静默安装/升级/卸载 smoke 未自动化。 |
 | ENG-08 | ~ | GHCR 推送 linux/amd64+linux/arm64 不可变 digest，并做 cosign 签名/SBOM；剩余：离线镜像 tar 与 Linux 原生归档不在交付物内。 |
 | ENG-09 | x | Pino 结构化日志、requestId、Prometheus 指标、`/api/livez`、`/api/readyz`、`/metrics` 保护；`observability.integration.test.ts` 通过。 |
-| ENG-10 | ~ | 已加 npm audit、CodeQL、Dependabot、Action SHA 与配置校验。剩余：未引入 ESLint/Prettier 或 Biome 的统一 lint/format 作业，也未加 actionlint。 |
+| ENG-10 | ~ | 已加 npm audit、Dependabot、Action SHA、配置校验与 CodeQL 作业（需要仓库启用 code scanning/GHAS 后设置 `ENABLE_CODEQL=true`）。剩余：未引入 ESLint/Prettier 或 Biome 的统一 lint/format 作业，也未加 actionlint；CodeQL 的启用属于仓库外部配置。 |
 | ENG-11 | x | 新增 LICENSE（默认专有/保留权利）、SECURITY、CONTRIBUTING、CHANGELOG、CODEOWNERS、.editorconfig、PR 模板；纳入文档索引。 |
 | ENG-12 | x | Compose 只读根文件系统、tmpfs、cap_drop、no-new-privileges、资源与日志限制；发布工作流以加固参数运行容器 smoke（未在本机运行，本地无 Docker）。 |
 | ENG-13 | ~ | 环境变量模板/Compose/部署与数据库文档已同步更新，validate:config 校验工作流/Compose/动作/工具链；剩余：env 变量表尚无自动生成或一致性检查，多处表格仍需人工同步。 |
