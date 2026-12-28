@@ -174,4 +174,5 @@
   - run [52318828902](https://github.com/justinzhou0928/pdca/actions/runs/52318828902)（`1ca736d`）：CodeQL 已改为显式跳过；verify 的 20 个测试文件全部通过，但进程因预期回滚被 Vitest 记为未处理拒绝而 exit 1。
   - 本地提交 `ed49c73` 在第二事务创建时立即挂载拒绝处理；本地 PGlite 单测通过。按用户要求“次日统一推送”，该提交及之后的本地改动尚未推送，因此远端 CI 尚未得到绿色运行；推送后必须确认 verify（含真实 PostgreSQL 与 E2E）通过。
 - 截至 2026-12-28 收尾，本地 `main` 已包含自 `ed49c73` 起的本地修复、测试与文档提交（其后还有交接说明），工作区干净；次日推送全部提交后需重新观察 GitHub Actions（真实 PostgreSQL、E2E、Biome 门禁）。
+- GitHub 仓库配置只读查询（2026-12-28）：`environments total=0`、`actions variables total=0`、`actions secrets total=0`。因此 `release` 环境审批保护、`ENABLE_CODEQL` 变量与 Windows 签名 secrets 均尚未配置，属于外部待办；不应把签名发布或 CodeQL 记为已验证。
 - 尚未能在本机执行的环境项：Docker 容器 smoke、CodeQL（需仓库启用代码扫描，私有仓库通常需要 GitHub Advanced Security）、Windows 干净机器安装/升级/卸载完整矩阵、带受信任证书的签名发布、PostgreSQL dump/restore 往返。这些项在登记表中保持 `[~]`，不作为已通过证据。
