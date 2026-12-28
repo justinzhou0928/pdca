@@ -41,9 +41,9 @@ jobs:
         run: npm run test:e2e
 
   windows-portable:
-    name: Windows portable executable
+    name: Windows installer and portable archive
     runs-on: windows-latest
-    timeout-minutes: 30
+    timeout-minutes: 60
     needs: test
     steps:
       - uses: actions/checkout@v4
@@ -56,39 +56,52 @@ jobs:
             package-lock.json
             desktop/package-lock.json
 
-      - name: Build shared, server and web
-        shell: pwsh
-        run: |
-          npm ci
-          npm run build
+      - name: Install application dependencies
+        run: npm ci
 
-      - name: Build Windows portable executable
+      - name: Build shared, server and web
+        run: npm run build
+
+      - name: Set up Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache Rust build artifacts
+        uses: swatinem/rust-cache@v2
+        with:
+          workspaces: desktop/src-tauri -> target
+
+      - name: Build Windows installer and portable archive
         working-directory: desktop
         shell: pwsh
-        env:
-          CSC_IDENTITY_AUTO_DISCOVERY: "false"
         run: |
           npm ci
           $version = "${{ github.ref_name }}".Substring(1)
-          npm version $version --no-git-tag-version --allow-same-version
+          npm run set-version -- $version
           npm run dist:win
+          npm run smoke:runtime
 
       - name: Write SHA-256 checksum
         working-directory: desktop
         shell: pwsh
         run: |
-          $artifact = Get-ChildItem -LiteralPath release -Filter 'PDCA-*-portable.exe' | Select-Object -First 1
-          if (-not $artifact) { throw "portable artifact not found in desktop/release" }
-          $hash = (Get-FileHash -LiteralPath $artifact.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
-          "$hash  $($artifact.Name)" | Set-Content -LiteralPath 'release\SHA256SUMS.txt' -Encoding ascii
-          Write-Host "Built $($artifact.Name) ($([math]::Round($artifact.Length / 1MB, 1)) MB)"
+          $artifacts = Get-ChildItem -LiteralPath release -File |
+            Where-Object { $_.Name -match '^PDCA-.*-(setup\.exe|portable\.zip)$' } |
+            Sort-Object Name
+          if ($artifacts.Count -ne 2) { throw "expected setup.exe and portable.zip in desktop/release" }
+          $lines = foreach ($artifact in $artifacts) {
+            $hash = (Get-FileHash -LiteralPath $artifact.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+            Write-Host "Built $($artifact.Name) ($([math]::Round($artifact.Length / 1MB, 1)) MB)"
+            "$hash  $($artifact.Name)"
+          }
+          $lines | Set-Content -LiteralPath 'release\SHA256SUMS.txt' -Encoding ascii
 
-      - name: Upload portable executable
+      - name: Upload Windows artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: pdca-windows-portable
+          name: pdca-windows-artifacts
           path: |
-            desktop/release/PDCA-*-portable.exe
+            desktop/release/PDCA-*-setup.exe
+            desktop/release/PDCA-*-portable.zip
             desktop/release/SHA256SUMS.txt
           if-no-files-found: error
           retention-days: 14
@@ -145,14 +158,15 @@ jobs:
     steps:
       - uses: actions/download-artifact@v4
         with:
-          name: pdca-windows-portable
+          name: pdca-windows-artifacts
           path: release-assets
 
       - name: Publish release
         uses: softprops/action-gh-release@v2
         with:
           files: |
-            release-assets/PDCA-*-portable.exe
+            release-assets/PDCA-*-setup.exe
+            release-assets/PDCA-*-portable.zip
             release-assets/SHA256SUMS.txt
           generate_release_notes: true
           prerelease: ${{ contains(github.ref_name, '-') }}

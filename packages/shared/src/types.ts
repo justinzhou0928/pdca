@@ -39,7 +39,7 @@ export interface ProjectDetail {
 
 export type ObjectiveStatus = "on_track" | "caution" | "off_track" | "achieved" | "cancelled";
 export type MetricDirection = "lower_is_better" | "higher_is_better";
-export type ObjectiveProgressSource = "metric" | "work_items";
+type ObjectiveProgressSource = "metric" | "work_items";
 
 export interface ObjectiveMetric {
   name: string;
@@ -303,34 +303,16 @@ export interface ReorderWorkItemsInput {
   orderedIds: number[];
 }
 
-export interface CreateCommentInput {
-  body: string;
-}
-
-export interface UpdateCommentInput {
-  body: string;
-}
-
 export interface CreateWorklogInput {
   minutes: number;
   note?: string | null;
   occurredAt?: number;
 }
 
-export interface CreateWorkItemInputServer extends CreateWorkItemInput {
-  objectiveId?: number | null;
-}
-
-export interface ApiErrorPayload {
-  error: {
-    code: string;
-    message: string;
-  };
-}
-
-export interface PageResult<T> {
-  items: T[];
-  nextCursor: string | null;
+/** Runtime mode reported by the server before authentication. */
+export interface RuntimeStatus {
+  setupRequired: boolean;
+  desktop: boolean;
 }
 
 /* ------------------------------ platform admin ------------------------------ */

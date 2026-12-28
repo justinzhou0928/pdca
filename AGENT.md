@@ -14,7 +14,7 @@
 ## 必须遵守
 
 - Node 22+ / TypeScript strict；`noUnusedLocals`、`noUncheckedIndexedAccess` 已开启。
-- 服务端模块化单体：`identity / access / objectives / work / timeline / insights / platform`。
+- 服务端模块化单体：`identity / access / objectives / work / calendar / timeline / insights / platform`。
 - **项目隔离在应用层**：所有业务读写都必须经过携带 `projectId` 的服务函数；禁止只按 id 查项目内资源，跨项目一律按不存在处理。
 - 业务路由必须经过当前 project 上下文；新增查询要同时补充跨项目测试。
 - 写操作用例内在同一事务中完成业务写入和 Activity，失败整体回滚。

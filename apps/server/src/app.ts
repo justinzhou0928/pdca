@@ -17,6 +17,8 @@ import { exportAll } from "./modules/insights/export-service.js";
 import { platformRoutes } from "./modules/platform/routes.js";
 import { calendarRoutes, reminderRoutes } from "./modules/calendar/routes.js";
 import { mountWebAssets } from "./infra/web-static.js";
+import { desktopBootstrap, desktopSessionRoutes, isDesktopRuntime } from "./modules/identity/desktop-session.js";
+import type { RuntimeStatus } from "@pdca/shared";
 
 export interface AppDeps {
   pool: PgPool;
@@ -28,6 +30,7 @@ export interface AppDeps {
 export function createApp(deps: AppDeps): Hono<AppEnv> {
   const app = new Hono<AppEnv>();
   const getSession = deps.getSessionUser ?? getSessionUser;
+  const desktop = desktopBootstrap();
 
   app.onError(errorHandler);
   app.notFound((c) =>
@@ -51,6 +54,12 @@ export function createApp(deps: AppDeps): Hono<AppEnv> {
   // Better Auth owns identity. Its callback/session endpoints are not project-scoped.
   app.on(["GET", "POST"], "/api/auth/*", (c) => auth.handler(c.req.raw));
 
+  // The Tauri WebView cannot inherit a Node-side session. Desktop builds opt in with a
+  // per-launch bearer token and a loopback-only URL to establish the local session.
+  if (desktop) {
+    app.route("/api/desktop", desktopSessionRoutes(desktop));
+  }
+
   const api = new Hono<AppEnv>();
 
   api.get("/health", async (c) => {
@@ -61,7 +70,9 @@ export function createApp(deps: AppDeps): Hono<AppEnv> {
   // Public capability discovery for the login page. Booleans only; no provider secrets.
   api.get("/auth-methods", (c) => c.json(authMethods));
   // Tells the SPA that first-run database setup is already complete.
-  api.get("/setup/status", (c) => c.json({ setupRequired: false }));
+  api.get("/setup/status", (c) =>
+    c.json({ setupRequired: false, desktop: isDesktopRuntime() } satisfies RuntimeStatus),
+  );
 
   api.use("*", async (c, next) => {
     const user = await getSession(c.req.raw.headers);

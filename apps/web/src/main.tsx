@@ -4,10 +4,12 @@ import { BrowserRouter } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import dayjs from "dayjs";
 import "dayjs/locale/zh-cn";
+import type { RuntimeStatus } from "@pdca/shared";
 import App from "./App";
-import { getSetupStatus } from "./api/setup";
+import { getRuntimeStatus } from "./api/runtime";
 import { SetupPage } from "./features/access/SetupPage";
 import { AuthProvider } from "./lib/auth";
+import { RuntimeProvider } from "./lib/runtime";
 import { ToastProvider } from "./lib/toast";
 import "./styles.css";
 
@@ -27,24 +29,23 @@ const root = document.getElementById("root");
 if (!root) throw new Error("缺少 #root 挂载点");
 
 function Root() {
-  const [state, setState] = useState<"loading" | "required" | "ready" | "error">("loading");
+  const [runtime, setRuntime] = useState<RuntimeStatus | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   function check(): void {
-    setState("loading");
+    setRuntime(null);
     setError(null);
-    void getSetupStatus()
-      .then((status) => setState(status.setupRequired ? "required" : "ready"))
+    void getRuntimeStatus()
+      .then(setRuntime)
       .catch((cause: unknown) => {
         setError(cause instanceof Error ? cause.message : "无法连接服务");
-        setState("error");
       });
   }
 
   useEffect(check, []);
 
-  if (state === "loading") return <div className="boot">正在检查运行环境…</div>;
-  if (state === "error") {
+  if (!runtime && !error) return <div className="boot">正在检查运行环境…</div>;
+  if (!runtime) {
     return (
       <div className="boot">
         <div className="card empty-panel">
@@ -57,15 +58,17 @@ function Root() {
       </div>
     );
   }
-  if (state === "required") return <SetupPage onConfigured={() => setState("ready")} />;
+  if (runtime.setupRequired) return <SetupPage onConfigured={check} />;
   return (
     <QueryClientProvider client={queryClient}>
       <ToastProvider>
-        <AuthProvider>
-          <BrowserRouter>
-            <App />
-          </BrowserRouter>
-        </AuthProvider>
+        <RuntimeProvider desktop={runtime.desktop}>
+          <AuthProvider>
+            <BrowserRouter>
+              <App />
+            </BrowserRouter>
+          </AuthProvider>
+        </RuntimeProvider>
       </ToastProvider>
     </QueryClientProvider>
   );

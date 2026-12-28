@@ -185,7 +185,7 @@ npm run db:migrate
 
 | 变量 | 必需 | 说明 |
 |---|---|---|
-| `DATABASE_URL` | 否 | 设置后使用外部 PostgreSQL；不设置使用内置 PGlite |
+| `DATABASE_URL` | 否 | 外部 PostgreSQL 连接串，优先级最高；不设置时由 `pdca.config.json`（安装向导可能写入 PostgreSQL 连接）、已有 PGlite 数据或默认 PGlite 决定 |
 | `PDCA_DATA_DIR` | 否 | PGlite 数据目录，默认 `data/pglite` |
 | `BETTER_AUTH_SECRET` | 生产必需 | Better Auth 签名密钥，至少 32 字节随机串 |
 | `BETTER_AUTH_URL` | 生产建议 | 对外访问地址，如 `https://pdca.example.com` |
@@ -231,7 +231,7 @@ server {
 - 高流量部署可以额外让 nginx/Caddy 缓存或直接托管静态资源；但 API、`/api/auth` 与页面路由仍应由应用处理，保持同一域名即可。
 - 生产必须使用 HTTPS，并把 `BETTER_AUTH_URL` 设为对外地址。
 - 应用默认只监听 `127.0.0.1`；需要直接暴露时可设 `HOST=0.0.0.0`，但推荐放在反向代理后面。
-- 健康检查：`GET /api/health` 正常时返回 `{ status: "ok", time, database }`；处于首次安装向导期间返回 HTTP 200 与 `{ status: "setup_required", setupRequired: true }`，便于容器保持运行等待管理员完成向导。可用 `GET /api/setup/status` 区分安装模式。
+- 健康检查：`GET /api/health` 正常时返回 `{ status: "ok", time, database }`；处于首次安装向导期间返回 HTTP 200 与 `{ status: "setup_required", setupRequired: true }`，便于容器保持运行等待管理员完成向导。`GET /api/setup/status` 返回 `{ setupRequired, desktop }`，可用于区分安装模式与桌面运行模式。
 - 代理层负责 HTTPS、访问限制、限流与请求日志。
 
 ## 7. 账号、邀请与安全

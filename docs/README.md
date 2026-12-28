@@ -9,8 +9,8 @@
 | [架构说明](ARCHITECTURE.md) | 产品边界、领域模型、模块划分、权限与隔离、API、前端页面 |
 | [数据库说明](DATABASE.md) | 默认 PGlite / 外部 PostgreSQL、运行模式、迁移、备份、项目隔离约定 |
 | [部署说明](DEPLOY.md) | 本地启动、生产构建、首次安装向导、环境变量、反向代理、HTTPS、备份与限制 |
-| [离线桌面版](DESKTOP.md) | Windows Electron 壳、免安装单文件、自动本地登录、数据目录、备份恢复 |
-| [发布与 CI/CD](RELEASE.md) | 推送 tag 自动测试、构建 Windows 免安装版与 GHCR 镜像、GitHub Release |
+| [离线桌面版](DESKTOP.md) | Windows Tauri 2 壳、安装包与便携包、自动本地登录、数据目录、备份恢复 |
+| [发布与 CI/CD](RELEASE.md) | 推送 tag 自动测试、构建 Windows 安装包与便携包并推送 GHCR 镜像、创建 GitHub Release |
 | [.env.example](../.env.example) | 环境变量模板 |
 
 ## 功能文档

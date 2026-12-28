@@ -14,7 +14,7 @@ export interface RecurrenceInput {
   until?: number;
 }
 
-export type ReminderStatus = "pending" | "read";
+type ReminderStatus = "pending" | "read";
 export type CalendarScope = "mine" | "all";
 export type CalendarEventKind = "task" | "recurring" | "checkin" | "done" | "overdue";
 

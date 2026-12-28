@@ -144,12 +144,13 @@ async function shutdown(signal: string): Promise<void> {
 
 process.on("SIGTERM", () => void shutdown("SIGTERM"));
 process.on("SIGINT", () => void shutdown("SIGINT"));
-if (process.env.PDCA_DESKTOP === "1" && typeof process.send === "function") {
-  process.on("message", (message: unknown) => {
-    if (message && typeof message === "object" && (message as { type?: string }).type === "shutdown") {
-      void shutdown("desktop");
-    }
-  });
+// Tauri desktop shells keep the Node child's stdin open and close it on exit. EOF is the
+// graceful shutdown signal, including when the shell exits unexpectedly.
+if (process.env.PDCA_DESKTOP === "1") {
+  process.stdin.resume();
+  const stopOnStdinClose = () => void shutdown("desktop-stdin");
+  process.stdin.once("end", stopOnStdinClose);
+  process.stdin.once("close", stopOnStdinClose);
 }
 
 server.on("error", (error: Error) => {

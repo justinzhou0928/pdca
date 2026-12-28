@@ -6,6 +6,7 @@ import type { AppEnv } from "./http.js";
 import type { DatabaseSelection } from "./database-config.js";
 import { isPostgresUrl } from "./database-config.js";
 import { mountWebAssets } from "./web-static.js";
+import type { RuntimeStatus } from "@pdca/shared";
 
 const selectionSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("pglite") }),
@@ -102,7 +103,9 @@ export function createSetupApp(deps: SetupAppDeps): Hono<AppEnv> {
   const setup = new Hono<AppEnv>();
   setup.use("*", sameOriginOnly);
 
-  setup.get("/status", (c) => c.json({ setupRequired: true }));
+  setup.get("/status", (c) =>
+    c.json({ setupRequired: true, desktop: false } satisfies RuntimeStatus),
+  );
 
   setup.post("/test", async (c) => {
     const body: unknown = await c.req.json().catch(() => null);

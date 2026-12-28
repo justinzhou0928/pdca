@@ -13,11 +13,6 @@ async function setupRequest<T>(path: string, init: RequestInit = {}): Promise<T>
   return payload as T;
 }
 
-export async function getSetupStatus(): Promise<{ setupRequired: boolean }> {
-  const data = await setupRequest<{ setupRequired?: unknown }>("/status");
-  return { setupRequired: data.setupRequired === true };
-}
-
 export async function testSetupDatabase(selection: SetupDatabaseInput): Promise<string> {
   const data = await setupRequest<{ message?: string }>("/test", {
     method: "POST",

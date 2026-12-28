@@ -4,6 +4,7 @@ import type {
   CalendarEventKind,
   CalendarReminder,
   CalendarResponse,
+  CalendarScope,
   ObjectiveStatus,
   WorkItemStatus,
 } from "@pdca/shared";
@@ -13,8 +14,6 @@ import { listObjectives } from "../objectives/service.js";
 import { workItems } from "../work/schema.js";
 import { reminders } from "./schema.js";
 import { ensureOccurrencesForProject } from "./recurrence-service.js";
-
-export type CalendarScope = "mine" | "all";
 
 interface CalendarQuery {
   from: number;

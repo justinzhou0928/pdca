@@ -11,7 +11,6 @@ import type {
   CreateCheckInInput,
   CreateObjectiveInput,
   CreateWorkItemInput,
-  CreateWorklogInput,
   ExportPayload,
   ObjectiveActivityPage,
   ObjectiveDetail,
@@ -20,7 +19,6 @@ import type {
   ProjectMember,
   ProjectSummary,
   ProjectVisibility,
-  ReorderWorkItemsInput,
   ReminderListResponse,
   TodayDashboard,
   UpdateObjectiveInput,
@@ -29,7 +27,6 @@ import type {
   WorkItem,
   WorkItemNode,
   WorkItemStatus,
-  Worklog,
 } from "@pdca/shared";
 
 export class ApiError extends Error {
@@ -48,10 +45,6 @@ let currentProjectId: string | null = null;
 
 export function setCurrentProjectId(projectId: string | null): void {
   currentProjectId = projectId;
-}
-
-export function getCurrentProjectId(): string | null {
-  return currentProjectId;
 }
 
 async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
@@ -187,17 +180,6 @@ export const workItemsApi = {
 
   update(id: number, input: UpdateWorkItemInput): Promise<WorkItem> {
     return request<WorkItem>(`/work-items/${id}`, { method: "PATCH", body: JSON.stringify(input) });
-  },
-
-  reorder(input: ReorderWorkItemsInput): Promise<void> {
-    return request<void>("/work-items/reorder", { method: "POST", body: JSON.stringify(input) });
-  },
-
-  addWorklog(id: number, input: CreateWorklogInput): Promise<Worklog> {
-    return request<Worklog>(`/work-items/${id}/worklogs`, {
-      method: "POST",
-      body: JSON.stringify(input),
-    });
   },
 };
 

@@ -254,7 +254,7 @@ Outlook Calendar 的组合方式与我们要做的方向一致：
 - **界面内提醒**：新增 `app.reminders`，任务或定期实例可设置多个提前量（预设 0 / 15 / 60 分钟、1 天、3 天，范围 0–43200 分钟，最多 10 个）。接收人为负责人，未分配时回退到创建人。任务完成或取消后，对应提醒会被清除；任务改期时按新的截止时间重建。顶部铃铛（60 秒轮询）显示到期未读数量并跳转今日页；右侧“当天安排”支持“稍后”（10 分钟）、“知道了”和“全部已读”。第一阶段不发送邮件、短信或系统推送。
 - **接口**：`GET /api/calendar?from&to&scope`（区间最长 380 天，覆盖年视图可见的约 53 周）、`GET /api/work-items/:id`、`GET /api/reminders`、`POST /api/reminders/:id/read`、`POST /api/reminders/:id/snooze`、`POST /api/reminders/read-all`。所有接口继续在应用层按项目与角色权限校验，不使用 RLS 或第二套数据库角色。
 - **迁移**：`apps/server/src/db/pg/migrations/0001_calendar_recurrence_reminders.sql`。已有任务默认 `all_day=true`、无提醒；生成实例的 `due_at = occurrence_at`。定期任务暂不支持作为子任务。
-- **测试**：新增浏览器用例 `e2e/calendar.spec.ts`（统一弹窗创建定期任务、跨周实例、年视图 12 个月与跨年实例、提醒到期、稍后/知道了/全部已读、一屏校验）；原有 4 条 E2E 保持通过。临时 API 验证覆盖定期生成、月底规则、提醒生命周期、跨项目隔离与 viewer 权限。
+- **测试**：新增浏览器用例 `e2e/calendar.spec.ts`（统一弹窗创建定期任务、跨周实例、年视图 12 个月与跨年实例、提醒到期、稍后/知道了/全部已读、一屏校验）；当时已有的 4 条 E2E 保持通过。临时 API 验证覆盖定期生成、月底规则、提醒生命周期、跨项目隔离与 viewer 权限。
 
 ### 与规划的差异（有意延后）
 

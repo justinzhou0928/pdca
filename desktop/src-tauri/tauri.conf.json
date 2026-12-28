@@ -1,0 +1,42 @@
+{
+  "$schema": "../node_modules/@tauri-apps/cli/config.schema.json",
+  "productName": "PDCA 工作台",
+  "mainBinaryName": "PDCA",
+  "version": "0.1.0",
+  "identifier": "com.pdca.workbench",
+  "build": {
+    "frontendDist": "../runtime/apps/web/dist"
+  },
+  "app": {
+    "windows": [],
+    "security": {
+      "csp": null
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": [
+      "nsis"
+    ],
+    "publisher": "PDCA",
+    "shortDescription": "PDCA 工作台离线桌面版",
+    "icon": [
+      "icons/icon.ico"
+    ],
+    "resources": {
+      "../runtime/": "runtime/"
+    },
+    "windows": {
+      "webviewInstallMode": {
+        "type": "skip"
+      },
+      "nsis": {
+        "installMode": "currentUser",
+        "languages": [
+          "SimpChinese"
+        ],
+        "displayLanguageSelector": false
+      }
+    }
+  }
+}

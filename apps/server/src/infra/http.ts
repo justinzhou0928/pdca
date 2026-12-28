@@ -21,15 +21,6 @@ export interface AppEnv {
   };
 }
 
-export const DEFAULT_PAGE_SIZE = 50;
-export const MAX_PAGE_SIZE = 200;
-
-export function resolveLimit(raw: number | undefined): number {
-  if (raw === undefined) return DEFAULT_PAGE_SIZE;
-  if (raw < 1) return 1;
-  return Math.min(raw, MAX_PAGE_SIZE);
-}
-
 /** Run an application use case in one transaction with the request's project context. */
 export function runIn<T>(
   c: Context<AppEnv>,

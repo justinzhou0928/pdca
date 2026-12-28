@@ -4,54 +4,17 @@
   "private": true,
   "description": "PDCA 工作台离线桌面版",
   "author": "PDCA",
-  "main": "main.cjs",
   "scripts": {
-    "start": "electron .",
     "prepare:runtime": "node scripts/prepare-runtime.mjs",
-    "dist:win": "npm run prepare:runtime && electron-builder --win"
+    "start": "npm run prepare:runtime && tauri dev",
+    "dev": "npm run prepare:runtime && tauri dev",
+    "build": "npm run prepare:runtime && tauri build",
+    "dist:win": "npm run build && node scripts/package-windows.mjs",
+    "smoke:runtime": "node scripts/smoke-runtime.mjs",
+    "set-version": "node scripts/set-version.mjs",
+    "tauri": "tauri"
   },
   "devDependencies": {
-    "electron": "^45.8.2",
-    "electron-builder": "^26.18.0"
-  },
-  "build": {
-    "appId": "com.pdca.workbench",
-    "productName": "PDCA 工作台",
-    "executableName": "PDCA",
-    "directories": {
-      "output": "release"
-    },
-    "files": [
-      "main.cjs",
-      "package.json",
-      "assets/**"
-    ],
-    "extraResources": [
-      {
-        "from": "runtime",
-        "to": "runtime"
-      },
-      {
-        "from": "runtime/node_modules",
-        "to": "runtime/node_modules"
-      }
-    ],
-    "win": {
-      "icon": "assets/icon.ico",
-      "requestedExecutionLevel": "asInvoker",
-      "target": [
-        {
-          "target": "portable",
-          "arch": [
-            "x64"
-          ]
-        }
-      ],
-      "artifactName": "PDCA-${version}-portable.${ext}"
-    },
-    "portable": {
-      "artifactName": "PDCA-${version}-portable.${ext}",
-      "requestExecutionLevel": "user"
-    }
+    "@tauri-apps/cli": "^2.13.1"
   }
 }

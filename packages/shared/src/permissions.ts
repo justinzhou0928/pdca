@@ -15,7 +15,7 @@ export type Capability =
   | "work_item:worklog";
 
 /** Single source of truth for role → capability. The server enforces it; the web uses it for UI. */
-export const ROLE_CAPABILITIES: Record<ProjectRole, readonly Capability[]> = {
+const ROLE_CAPABILITIES: Record<ProjectRole, readonly Capability[]> = {
   owner: [
     "project:update",
     "project:members:manage",

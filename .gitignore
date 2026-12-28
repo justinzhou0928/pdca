@@ -21,9 +21,11 @@ screenshots/
 .agent/shots*/
 .agent/audit*.json
 desktop/node_modules/
+.tools/
 desktop/runtime/
 desktop/release/
 desktop/out/
+desktop/src-tauri/target/
 test-results/
 playwright-report/
 blob-report/

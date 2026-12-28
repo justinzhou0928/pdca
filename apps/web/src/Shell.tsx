@@ -3,6 +3,7 @@ import { Link, NavLink, Route, Routes, Navigate, useLocation, useNavigate } from
 import { ROLE_LABELS, type ProjectSummary } from "@pdca/shared";
 import { useAuth } from "./lib/auth";
 import { useProject } from "./lib/project";
+import { useRuntime } from "./lib/runtime";
 import { Avatar, ErrorPanel, Icon } from "./lib/ui";
 import { ProjectSwitcher } from "./components/ProjectSwitcher";
 import { CreateProjectDialog, ProjectSettingsDialog } from "./components/ProjectDialog";
@@ -20,11 +21,9 @@ type ProjectDialogState =
   | { kind: "settings"; project: ProjectSummary }
   | null;
 
-/** The offline desktop shell signs in with a machine-generated local account, so it has no logout action. */
-const IS_DESKTOP_APP = typeof navigator !== "undefined" && /Electron/i.test(navigator.userAgent);
-
 export function Shell() {
   const { user, signOutOf } = useAuth();
+  const { desktop } = useRuntime();
   const project = useProject();
   const location = useLocation();
   const navigate = useNavigate();
@@ -147,7 +146,7 @@ export function Shell() {
               <strong>{user?.name ?? "未登录"}</strong>
               <small>{current ? ROLE_LABELS[current.role] : "—"}</small>
             </span>
-            {!IS_DESKTOP_APP && (
+            {!desktop && (
               <button className="link-button profile-logout" type="button" onClick={() => void signOutOf()}>
                 退出
               </button>

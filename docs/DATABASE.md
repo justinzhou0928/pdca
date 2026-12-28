@@ -6,8 +6,8 @@
 
 | 模式 | 触发条件 | 数据位置 | 适用场景 |
 |---|---|---|---|
-| 内置 PGlite（默认） | 不设置 `DATABASE_URL`；全新实例可由安装向导选择 | `data/pglite`（可用 `PDCA_DATA_DIR` 修改） | 本地开发、单人、小团队、演示、单机内部部署 |
-| 外部 PostgreSQL | 设置 `DATABASE_URL`，或在安装向导中填写连接串 | 外部数据库实例 | 更高并发、多实例、高可用、托管数据库 |
+| 内置 PGlite（默认） | 未设置 `DATABASE_URL`，且未通过 `pdca.config.json` 选择外部数据库；全新实例可由安装向导选择 | `data/pglite`（可用 `PDCA_DATA_DIR` 修改） | 本地开发、单人、小团队、演示、单机内部部署 |
+| 外部 PostgreSQL | 设置 `DATABASE_URL`，或安装向导选择 PostgreSQL 后写入 `pdca.config.json` | 外部数据库实例 | 更高并发、多实例、高可用、托管数据库 |
 
 两种模式共用同一套 PostgreSQL 方言的 Drizzle schema、SQL 和迁移。
 
@@ -41,7 +41,7 @@
 
 | 变量 | 作用 |
 |---|---|
-| `DATABASE_URL` | 外部 PostgreSQL 连接串；留空/不设置时使用 PGlite |
+| `DATABASE_URL` | 外部 PostgreSQL 连接串，优先级最高；不设置时由 `pdca.config.json`、已有 PGlite 数据或默认 PGlite 决定 |
 | `PDCA_DATA_DIR` | PGlite 数据目录；默认仓库根目录下的 `data/pglite` |
 | `PDCA_SETUP` | `auto`（默认）/ `on` / `off`；全新 Linux 生产实例的首次安装向导开关 |
 | `BETTER_AUTH_SECRET` | Better Auth 签名密钥；生产必须设置 |
@@ -56,7 +56,9 @@
 | `app.project_members` | 项目成员、角色（`owner / editor / viewer`）、邀请令牌哈希与过期时间 |
 | `app.objectives` | 目标、成功标准、指标、状态、负责人、检查节奏 |
 | `app.check_ins` | 检查记录与提交时快照 |
-| `app.work_items` | 任务、父子关系、排序、检查来源 |
+| `app.work_items` | 任务、父子关系、排序、检查来源；含全天/定时、提醒设置、重复系列与实例时间 |
+| `app.recurring_task_series` | 定期任务系列：RRULE、时区、开始时间、提醒设置与启用状态 |
+| `app.reminders` | 每个任务/用户/提前量的界面内提醒状态（`pending / read`）与提醒时间 |
 | `app.worklogs` | 工时 |
 | `app.comments` | 人工评论 |
 | `app.activities` | 系统 Activity，追加写入 |

@@ -33,7 +33,5 @@ export const unauthorized = (message = "请先登录"): AppError =>
 export const forbidden = (message = "没有权限执行此操作"): AppError =>
   new AppError("FORBIDDEN", message, 403);
 
-export const conflict = (message: string): AppError => new AppError("CONFLICT", message, 409);
-
 export const invalidTransition = (message: string): AppError =>
   new AppError("INVALID_STATE_TRANSITION", message, 409);

@@ -25,5 +25,3 @@ export const idSchema = z.number({ invalid_type_error: "ID 必须是数字" }).i
 
 export const emptyToUndefined = <T extends z.ZodTypeAny>(schema: T) =>
   z.preprocess((value) => (value === "" ? undefined : value), schema);
-
-export const pageLimitSchema = z.coerce.number().int().min(1).max(200).optional();

@@ -1,12 +1,13 @@
 import { and, asc, eq } from "drizzle-orm";
 import rrulePkg from "rrule";
 import type { Options as RRuleOptions } from "rrule";
-import type {
-  CreateWorkItemInput,
-  RecurrenceFrequency,
-  RecurrenceInput,
-  WeekdayCode,
-  WorkItem,
+import {
+  DAY_MS,
+  type CreateWorkItemInput,
+  type RecurrenceFrequency,
+  type RecurrenceInput,
+  type WeekdayCode,
+  type WorkItem,
 } from "@pdca/shared";
 import type { PgDb, ProjectContext } from "../../infra/db.js";
 import { actorOf, loadActors } from "../../infra/actors.js";
@@ -18,7 +19,6 @@ import { workItems } from "../work/schema.js";
 import { normalizeReminderOffsets, replaceRemindersForWorkItem } from "./reminder-service.js";
 import { recurringTaskSeries } from "./schema.js";
 
-const DAY_MS = 86_400_000;
 const SERIES_HORIZON_DAYS = 90;
 
 // rrule ships a CommonJS build; Node ESM cannot decode its named exports.

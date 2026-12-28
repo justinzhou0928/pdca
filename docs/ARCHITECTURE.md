@@ -20,6 +20,8 @@ Project
  │   ├─ Comment      人写的讨论
  │   └─ Activity     系统事件（只读）
  ├─ WorkItem         允许 objective_id = null 的独立任务
+ │   ├─ RecurringTaskSeries  可选：RRULE、时区、开始时间、启用状态
+ │   └─ Reminder      每个用户、每个提前量的界面内提醒状态
  ├─ Worklog          挂在 WorkItem 上的工时
  └─ Activity
 ```
@@ -34,11 +36,17 @@ Project
 
 ### WorkItem
 
-- 字段：`title / description / status / owner_id / due_at / position / parent_id / objective_id / origin_check_in_id / completed_at`。
+- 字段：`title / description / status / owner_id / due_at / position / parent_id / objective_id / origin_check_in_id / completed_at`，以及日历字段 `all_day / reminder_offsets_minutes / recurrence_series_id / occurrence_at`。
 - 状态：`todo | doing | done | cancelled`。
 - 父子项必须在同一 project、同一 objective（或同为独立任务）；父项与子项状态各自独立。
 - 所有层级都是普通 WorkItem，没有单独的 node / plan 类型。
 - `origin_check_in_id` 记录任务是否来自某次检查的“下一步”。
+- 带 `recurrence_series_id` 的任务是定期系列的实例；同一系列按 `occurrence_at` 防止重复生成。
+
+### Calendar、RecurringTaskSeries 与 Reminder
+
+- `RecurringTaskSeries` 保存 RRULE、时区、起始时间、全天/定时与提醒设置；读取日历时按需生成实例，重复实例本身仍是普通 WorkItem。
+- `Reminder` 按任务、用户和提前量保存提醒时间与 `pending / read` 状态；支持标记已读与稍后提醒。提醒仅在界面内展示，不发送邮件或系统推送。
 
 ### CheckIn
 
@@ -62,10 +70,11 @@ Project
 ```text
 apps/server/src/
   modules/
-    identity/   Better Auth 配置、用户/会话/账号 schema、认证方式发现
+    identity/   Better Auth 配置、用户/会话/账号 schema、认证方式发现、桌面自动登录
     access/     Project、成员、角色能力、邀请令牌、项目解析
     objectives/ Objective、CheckIn、指标、进度 DTO
     work/       WorkItem、任务树、排序、Worklog
+    calendar/   日历事件、RRULE 定期任务实例、界面内提醒
     timeline/   Comment、Activity 与活动摘要
     insights/   Today / Weekly 仪表盘、项目 JSON 导出
     platform/   平台管理员：概览、用户/项目元数据、归档/恢复/转让、审计
@@ -136,8 +145,12 @@ apps/server/src/
 ```http
 # 公共
 GET  /api/health
+GET  /api/setup/status               运行模式：setupRequired / desktop
+POST /api/setup/test                 仅安装模式：测试数据库连接
+POST /api/setup/apply                仅安装模式：保存选择并初始化
 GET  /api/auth-methods
 *    /api/auth/*                     Better Auth
+GET  /api/desktop/session?token=…    仅桌面版启用：建立本机会话并重定向
 
 # 项目与邀请（需要登录；先于项目中间件）
 GET    /api/projects
@@ -174,6 +187,13 @@ GET    /api/dashboard/today
 GET    /api/dashboard/weekly
 GET    /api/export
 
+# 日历与提醒（需要项目上下文）
+GET    /api/calendar?from=&to=&scope=  日历事件、定期实例与目标检查
+GET    /api/reminders
+POST   /api/reminders/read-all
+POST   /api/reminders/:id/read
+POST   /api/reminders/:id/snooze
+
 # 平台管理员
 GET  /api/admin/overview
 GET  /api/admin/users
@@ -184,16 +204,18 @@ POST /api/admin/projects/:id/restore
 POST /api/admin/projects/:id/transfer
 ```
 
-所有项目内业务请求必须带 `X-Project-Id`（由前端 API 客户端根据当前项目自动添加）。成功响应直接返回 DTO（对象或数组），错误响应统一为 `{ error: { code, message } }`；具体 DTO 见 `packages/shared/src/types.ts` 与各模块 service。
+前端 API 客户端会为项目内业务请求添加 `X-Project-Id`；服务端在未带头且用户只有一个可用项目时自动选中，多项目时返回 `NO_PROJECT`。成功响应直接返回 DTO（对象或数组），错误响应统一为 `{ error: { code, message } }`；具体 DTO 见 `packages/shared/src/types.ts`、[packages/shared/src/calendar.ts](../packages/shared/src/calendar.ts) 与各模块 service。
 
 ## 7. 前端结构
 
 - **登录/注册**：Better Auth 邮箱密码（至少 10 个字符）；GitHub OAuth 仅在服务端配置了客户端时显示。
-- **主框架**：左侧导航（今日、目标、任务、周检查；管理员额外显示平台管理）；左上角项目切换器；底栏只保留当前用户与退出。
+- **主框架**：左侧导航（今日、目标、任务、周检查；管理员额外显示平台管理）；左上角项目切换器；底栏显示当前用户，Web 版同时显示「退出」。
+- **运行模式**：启动时从服务端 `/api/setup/status` 读取 `setupRequired` 与 `desktop`，通过运行模式上下文提供给界面，不解析 WebView 的 User-Agent。离线桌面版自动登录本机账号，因此底栏不显示「退出」。
 - **项目切换器**：切换项目、新建项目、项目设置。项目设置入口只在下拉菜单中，不在侧边栏重复出现。
 - **项目设置弹窗**：基本信息（所有者可改）、成员列表与邀请链接、数据导出（导出当前项目 JSON）。非所有者只读，不能修改设置或管理成员。
 - **页面**：
-  - 今日：待推进任务、待检查目标。
+  - 首次安装向导：服务端 `setupRequired = true` 时替代登录页与主界面，选择内置 PGlite 或外部 PostgreSQL。
+  - 今日：一屏月历（可切换周/年/日程）与选中日期的当天安排；待推进、待检查与界面内提醒；新建目标/任务入口。
   - 目标：目标卡片索引与状态/关键词筛选。
   - 目标详情：任务 / 检查 / 动态三个 tab，右上角“写检查”抽屉。
   - 任务：全部 WorkItem 列表与筛选。
@@ -224,6 +246,6 @@ npm run test:e2e        # Playwright；独立 PGlite 数据目录
 npm run db:migrate      # 手动执行数据库迁移
 ```
 
-- 纯单测覆盖指标、权限矩阵、任务树组装、Activity 摘要。
-- Playwright 覆盖登录页、目标/任务/检查/复盘主流程、邀请链接加入流程。
+- 服务端单测覆盖指标、权限矩阵、任务树组装、Activity 摘要、数据库模式解析与桌面登录会话辅助。
+- Playwright 覆盖未登录入口、桌面模式隐藏退出、目标/任务/检查/复盘主流程、邀请链接加入，以及日历/定期任务/界面内提醒。
 - E2E 默认使用 `data/e2e-pglite`，每次运行前会重置；不需要外部数据库。

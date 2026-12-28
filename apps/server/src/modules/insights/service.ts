@@ -3,6 +3,7 @@ import isoWeek from "dayjs/plugin/isoWeek.js";
 import { and, eq, gte, lte } from "drizzle-orm";
 import {
   isoWeekStart,
+  WEEK_MS,
   type TodayDashboard,
   type WeeklyDashboard,
 } from "@pdca/shared";
@@ -37,7 +38,7 @@ export async function getTodayDashboard(
 ): Promise<TodayDashboard> {
   const allObjectives = await listObjectives(db, projectId, { status: "active" });
   const allWorkItems = await listWorkItems(db, projectId, {});
-  const horizon = now + 7 * 86_400_000;
+  const horizon = now + WEEK_MS;
 
   const workItems = allWorkItems
     .filter((item) => item.status === "doing" || (item.status === "todo" && item.dueAt !== null && item.dueAt <= horizon))

@@ -12,7 +12,7 @@ test.beforeAll(async ({ request }) => {
 });
 
 /** Every test creates an isolated account with local email/password authentication. */
-async function register(page: Page): Promise<void> {
+async function register(page: Page, expectLogout = true): Promise<void> {
   const suffix = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
   await page.goto("/login");
   await page.getByRole("tab", { name: "创建账号" }).click();
@@ -20,7 +20,11 @@ async function register(page: Page): Promise<void> {
   await page.getByLabel("邮箱").fill(`e2e-${suffix}@pdca.local`);
   await page.getByLabel("密码").fill("e2e-password-123");
   await page.getByRole("button", { name: "注册并进入工作台" }).click();
-  await expect(page.getByRole("button", { name: "退出", exact: true })).toBeVisible();
+  if (expectLogout) {
+    await expect(page.getByRole("button", { name: "退出", exact: true })).toBeVisible();
+  } else {
+    await expect(page.locator(".nav")).toBeVisible();
+  }
 }
 
 async function openObjectives(page: Page): Promise<void> {
@@ -43,6 +47,14 @@ test("未登录访问首页显示本地登录/注册页", async ({ page }) => {
   await expect(page.locator(".login-card")).toBeVisible();
   await expect(page.getByRole("tab", { name: "登录", exact: true })).toBeVisible();
   await expect(page.locator(".nav")).toHaveCount(0);
+});
+
+test("桌面运行模式隐藏退出入口", async ({ page }) => {
+  await page.route("**/api/setup/status", (route) =>
+    route.fulfill({ json: { setupRequired: false, desktop: true } }),
+  );
+  await register(page, false);
+  await expect(page.getByRole("button", { name: "退出", exact: true })).toHaveCount(0);
 });
 
 test("新建目标、拆任务、写检查并把下一步变成任务", async ({ page }) => {
