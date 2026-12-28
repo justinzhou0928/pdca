@@ -105,6 +105,7 @@ docker compose logs -f pdca
   ```
   恢复时反向操作：停服后把备份中的 `pglite` 复制回容器 `/data/pglite`；如果备份包含 `pdca.config.json`，一并复制回 `/data/pdca.config.json`，再启动。通过向导完成的安装依赖该文件记住数据库选择，必须与数据成对备份；旧版本没有该文件时可忽略。
   备份恢复前先 `sha256sum -c` 校验清单。备份包含业务数据与数据库密码，必须加密后异地保存（如 `age -r <公钥>` 或 `gpg -c`），并按组织要求设置保留期；建议至少保留每日/每周各一份并从另一台机器实际恢复演练。仓库不保存任何备份。
+  `npm run test:backup-restore` 会对真实 PostgreSQL（CI 使用 `postgres:17.12-alpine`）执行 `pg_dump` → 新建临时库 → `pg_restore` → 标记行与 `app.projects`/迁移记录计数比对，因此文档中的 dump/restore 路径有自动化回归支撑（需要可丢弃的测试库）。
 - **外部 PostgreSQL**（团队、并发更高）：
   ```bash
   # 在 .env 中再设置 URL 安全的 POSTGRES_PASSWORD

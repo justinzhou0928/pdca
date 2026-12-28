@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { createTestDatabase } from "../../test/database.js";
 
 type TestDatabase = Awaited<ReturnType<typeof createTestDatabase>>;
@@ -25,6 +25,12 @@ afterAll(async () => {
 });
 
 describe("desktop bootstrap HTTP flow", () => {
+  beforeEach(async () => {
+    // External PostgreSQL keeps one database across test files, so a previous suite may
+    // already have created an administrator. This flow must start with no admin.
+    await db.reset();
+  });
+
   it("creates one local admin through the protected POST exchange and blocks public sign-up", async () => {
     const publicSignup = await app.request(
       new Request("http://127.0.0.1:3000/api/auth/sign-up/email", {

@@ -16,6 +16,7 @@
         "pretest": "npm run build -w @pdca/shared",
         "test": "npm run test --workspaces --if-present",
         "test:web": "npm run test -w @pdca/web",
+        "test:backup-restore": "node scripts/pg-backup-restore-check.mjs",
         "pretest:coverage": "npm run build -w @pdca/shared",
         "test:coverage": "npm run test:coverage -w @pdca/server",
         "guard": "node scripts/guard.mjs",

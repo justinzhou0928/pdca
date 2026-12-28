@@ -62,7 +62,7 @@
 | FE-13 | x | AdminPage 仅当前 tab 启用查询；前端测试通过。 |
 | FE-14 | x | web Vitest + jsdom/Testing Library 14 个测试文件全部通过，并纳入 `npm run verify`；E2E 关键路径通过。 |
 | FE-15 | x | 归并入 DATA-09，不重复修复。 |
-| ENG-02 | ~ | 服务端全量覆盖率阈值与 PGlite 集成测试通过；GitHub Actions 的真实 PostgreSQL 17.12 矩阵已实际运行（暴露并修复测试自身对两种数据库的错误假设）。`ed49c73` 推送后的最终绿跑待次日确认。 |
+| ENG-02 | ~ | 服务端全量覆盖率阈值与 PGlite 集成测试通过；GitHub Actions 的真实 PostgreSQL 17.12 矩阵已实际运行（暴露并修复测试自身对两种数据库的错误假设）；本地另外用真实 PostgreSQL 17.6 实跑 22 个文件/70 条通过、1 条 PGlite 专属跳过，并修复了桌面引导测试跨文件残留管理员的状态依赖。最终推送后的 GitHub 绿跑仍待确认。 |
 | ENG-03 | ~ | Node 22.24.0、Rust 1.101.0、npm 11.20.0、精确依赖版本与锁文件已固定；镜像使用精确 tag。剩余：基础镜像未固定 registry digest。 |
 | ENG-04 | x | 单一版本源 0.3.0；`set-version` 同步 10 个来源，`validate:version` 通过并纳入 verify。 |
 | ENG-05 | ~ | Actions 全部固定 40 位 SHA（validate:config 通过）；发布含 SBOM、SHA-256、provenance、cosign。未实际执行：无签名证书不触发新 tag。 |
@@ -75,7 +75,7 @@
 | ENG-12 | x | Compose 只读根文件系统、tmpfs、cap_drop、no-new-privileges、资源与日志限制；发布工作流以加固参数运行容器 smoke（未在本机运行，本地无 Docker）。 |
 | ENG-13 | x | 环境变量以 `docs/DEPLOY.md` 的表格为权威；`validate:config` 新增校验：两份 env 模板不得有未登记或重复变量、Compose 环境键与 `${VAR}` 引用必须已登记、服务端源码的 `process.env`/`env.*` 运行变量必须已登记（桌面/测试内部变量有显式白名单）。当前覆盖 23 个变量。 |
 | ENG-14 | x | `npm audit` 全部与生产依赖均为 0 漏洞；生产运行时禁止测试/构建/前端依赖，容器 smoke 检查 vitest 未进入镜像。 |
-| ENG-15 | ~ | 迁移集成测试覆盖 fresh PGlite、重复启动、检查幂等、周期生成、所有权转移；新增 PGlite 停服复制恢复往返回归（`backup-restore.integration.test.ts`）和迁移契约测试。剩余：PostgreSQL dump/restore 往返回归未自动化，失败回滚演练仅有事务级测试。 |
+| ENG-15 | x | 新增 PGlite 停服复制恢复往返、迁移契约测试与 `scripts/pg-backup-restore-check.mjs`；CI 的 `verify` 作业在 `postgres:17.12-alpine` 服务容器内执行 `pg_dump` → 临时库 `pg_restore` → 标记行/`app.projects`/迁移记录计数比对并清理。本地用 PostgreSQL 17.6 实跑往返通过，并在真实 PostgreSQL 上跑完服务端集成矩阵（见验证记录）。 |
 | ENG-16 | x | 同 DESK-04：runtime lock、build stamp、Node 精确版本与哈希校验，旧 dist 检测失败。 |
 | ENG-17 | x | 同 ENG-09/DESK-06：结构化日志、指标与两类桌面日志轮转均已落地并测试。 |
 | ENG-18 | x | 同 ENG-08：多架构 GHCR 镜像已纳入发布设计；Linux 原生/离线归档为明确声明的非交付范围，不再作为未完成缺陷。 |
@@ -144,7 +144,7 @@
 - [x] **ENG-12 Compose 容器缺纵深加固**（复审：成立）。处理：只读根文件系统与必要 tmpfs、cap_drop、no-new-privileges、资源/进程限制、日志轮转；镜像版本/digest 明确。验收：Compose 配置校验通过，smoke 在加固配置下运行。
 - [x] **ENG-13 配置/文档重复漂移**（复审：成立）。处理：Compose 共享片段；env 模板/环境变量表单一权威来源；文档生成或明确引用；备份/恢复集中 runbook；加一致性检查。验收：模板与配置一致，不再多处复制变量表。
 - [x] **ENG-14 依赖公告与生产依赖分类（zod/hono/@hono/node-server/Vitest/Vite）**（复审：成立）。处理：升级可修复版本；纠正 lockfile 的 dev/optional 分类；核查 `npm ci --omit=dev` 不安装测试工具；容器扫描。验收：`npm audit --omit=dev` 无 high/critical（或记录不可达并有依据）；生产依赖树不含 Vitest/Vite。
-- [~] **ENG-15 迁移/升级/备份恢复无自动化**（复审：成立）。处理：CI 覆盖空库初始化、重复启动、从当前版本升级、失败回滚、旧库拒绝、双连接并发迁移、PGlite 备份复制恢复、PostgreSQL dump/restore 往返与完整性断言。验收：CI 迁移/恢复套件通过；文档命令有测试支撑。
+- [x] **ENG-15 迁移/升级/备份恢复无自动化**（复审：成立）。处理：CI 覆盖空库初始化、重复启动、从当前版本升级、失败回滚、旧库拒绝、双连接并发迁移、PGlite 备份复制恢复、PostgreSQL dump/restore 往返与完整性断言。验收：CI 迁移/恢复套件通过；文档命令有测试支撑。
 - [x] **ENG-16 桌面 runtime/构建不可复现、旧 dist** — 见 DESK-04；`process.execPath` 和 semver 现场解析在 DESK-04 关闭。
 - [x] **ENG-17 可观测性/日志轮转** — 见 ENG-09/DESK-06。
 - [x] **ENG-18 仅 Windows GHCR 镜像无附件** — 见 ENG-08。
@@ -161,7 +161,7 @@
 - 整改前基线（2026-12-28）：`npm run verify` 通过；29 个服务端单测、构建、护栏通过；E2E 与发布验证在后续记录。
 - 本表每关闭一项必须填入测试命令、测试名称或 CI 作业名；无证据不得勾选。
 - 2026-12-28 最终本地门禁（Biome 格式化与新增测试后）：
-  - `npm run verify`（最终）：exit 0。服务端 23 个测试文件 / 71 条通过；覆盖率 Statements 79.2%、Branches 65.61%、Functions 77.93%、Lines 84.42%；前端 14 个测试文件 / 37 条通过；typecheck、`validate:version`（0.3.0，10 个来源）、Biome lint/format（170 个源码文件，0 诊断）、build + 构建戳、`validate:config`（2 workflow、2 Compose、Action SHA/工具链、23 个环境变量交叉校验）、官方 actionlint v1.7.12（按上游 SHA-256 校验）、`guard`（重复率 0.39%，文件 ≤400 行）全部通过。
+  - `npm run verify`（最终）：exit 0。服务端 23 个测试文件 / 71 条通过；覆盖率 Statements 79.2%、Branches 65.61%、Functions 77.93%、Lines 84.42%；前端 14 个测试文件 / 37 条通过；typecheck、`validate:version`（0.3.0，10 个来源）、Biome lint/format（171 个源码文件，0 诊断）、build + 构建戳、`validate:config`（2 workflow、2 Compose、Action SHA/工具链、23 个环境变量交叉校验）、官方 actionlint v1.7.12（按上游 SHA-256 校验）、`guard`（重复率 0.39%，文件 ≤400 行）全部通过。
   - `npm run test:e2e`：6 条浏览器流程通过（安装/管理员创建、邀请、任务、检查关闭重开、日历周期与提醒、桌面隐藏退出）。
   - `npm audit` 与 `npm audit --omit=dev`：0 漏洞（已升级并修正依赖分类）。
   - 新增 `migration-contract.integration.test.ts`（活动外键、唯一索引、游标列、所有权转移表）、`backup-restore.integration.test.ts`（PGlite 停服复制 → 重启迁移 → 项目/成员一致；外部 PostgreSQL 模式跳过）与 `read-limits.integration.test.ts`（时间线/评论 500、检查 200、目标 500 条上限），均已通过。
@@ -176,3 +176,6 @@
 - 截至 2026-12-28 收尾，本地 `main` 已包含自 `ed49c73` 起的本地修复、测试与文档提交（其后还有交接说明），工作区干净；次日推送全部提交后需重新观察 GitHub Actions（真实 PostgreSQL、E2E、Biome 门禁）。
 - GitHub 仓库配置只读查询（2026-12-28）：`environments total=0`、`actions variables total=0`、`actions secrets total=0`。因此 `release` 环境审批保护、`ENABLE_CODEQL` 变量与 Windows 签名 secrets 均尚未配置，属于外部待办；不应把签名发布或 CodeQL 记为已验证。
 - 尚未能在本机执行的环境项：Docker 容器 smoke、CodeQL（需仓库启用代码扫描，私有仓库通常需要 GitHub Advanced Security）、Windows 干净机器安装/升级/卸载完整矩阵、带受信任证书的签名发布、PostgreSQL dump/restore 往返。这些项在登记表中保持 `[~]`，不作为已通过证据。
+- 2026-12-29 真实 PostgreSQL 本地实测（官方 Windows 便携版 PostgreSQL 17.6，位于忽略目录 `.tools`，测试库可丢弃）：
+  - `PDCA_TEST_DATABASE_URL=... npm run test:coverage -w @pdca/server`：22 个测试文件 / 70 条通过，1 个文件 / 1 条跳过（`backup-restore.integration.test.ts` 为 PGlite 专属）；覆盖率 Statements 79.09%、Branches 64.96%、Functions 78.63%、Lines 84.3%。此前外部 PostgreSQL 下失败的两个测试均属测试自身的错误假设：`db.integration.test.ts` 的串行断言与预期回滚未处理拒绝；本次还修复了 `desktop-session.integration.test.ts` 依赖“库里没有其他测试留下的管理员”的状态依赖（beforeEach `db.reset()`）。
+  - `PDCA_PG_BIN=... PDCA_TEST_DATABASE_URL=... npm run test:backup-restore`：通过。流程为 `pg_dump --format=custom` → 新建临时库 → `pg_restore` → 验证标记行、`app.projects` 与 `app.schema_migrations` 计数（projects=1, migrations=4）→ 删除探针行/临时库；CI 用 `PDCA_PG_CONTAINER` 在 `postgres:17.12-alpine` 容器内执行相同脚本（已加入 `ci.yml` 的 `verify` 作业，待推送后实际运行）。

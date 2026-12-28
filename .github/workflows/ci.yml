@@ -63,6 +63,11 @@ jobs:
       - name: Browser E2E
         run: npm run test:e2e
 
+      - name: PostgreSQL dump and restore roundtrip
+        env:
+          PDCA_PG_CONTAINER: ${{ job.services.postgres.id }}
+        run: npm run test:backup-restore
+
   audit:
     name: Dependency audit
     runs-on: ubuntu-latest

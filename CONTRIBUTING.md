@@ -22,6 +22,7 @@ npm run test:e2e        # Playwright 浏览器流程
 
 - Biome 配置在 [biome.json](biome.json)，只检查仓库源码（test 文件也包含），不格式化生成产物、文档或 CSS。编辑后运行 `npm run format`，再运行 `npm run verify`。工作流另由 `npm run lint:workflows` 调用官方 actionlint v1.7.12（下载后按官方 SHA-256 校验）静态检查。
 - `npm run test` 覆盖各 workspace 的单元/组件/集成测试；默认 PGlite，设置 `PDCA_TEST_DATABASE_URL` 时集成测试改连真实 PostgreSQL。
+- 真实 PostgreSQL 备份恢复往返：准备一个可丢弃的测试库，设置 `PDCA_TEST_DATABASE_URL` 后运行 `npm run test:backup-restore`。没有 Docker 时可用 `PDCA_PG_BIN` 指向与目标服务器版本匹配的 `pg_dump`/`pg_restore` 目录；CI 通过 `PDCA_PG_CONTAINER` 在 `postgres:17.12-alpine` 服务容器内执行。
 - 修改数据库 schema 时添加连续编号的迁移，同步 Drizzle 声明，并在 PGlite 与外部 PostgreSQL 上验证。
 - 修改认证、项目隔离、检查状态机、周期任务、提醒或所有权转移时，必须补测试并重新运行相关集成测试。
 - 桌面外壳修改后在 `desktop/src-tauri` 下运行固定工具链的 `cargo test`，并执行 `desktop/scripts/smoke-runtime.mjs`；涉及窗口行为时再跑真实 WebView 验证。
