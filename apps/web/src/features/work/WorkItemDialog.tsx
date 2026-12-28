@@ -80,7 +80,12 @@ export function WorkItemDialog({
     if (allowRecurrence) {
       const built = recurrenceInputFromDraft(recurrence, dueDate);
       if (built.error) return setError(built.error);
-      recurrenceInput = built.input;
+      if (built.input) {
+        recurrenceInput = {
+          ...built.input,
+          timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+        };
+      }
     }
     if (recurrenceInput && !dueDate) return setError("重复任务需要先设置截止日期");
     const dueAt = dueAtFromInputs(dueDate, dueTime, allDay);

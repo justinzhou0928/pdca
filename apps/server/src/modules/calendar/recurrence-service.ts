@@ -17,6 +17,7 @@ import { toWorkItem, type WorkItemRow } from "../work/dto.js";
 import { workItems } from "../work/schema.js";
 import { normalizeReminderOffsets, reconcileRemindersForWorkItem } from "./reminder-service.js";
 import { recurringTaskSeries } from "./schema.js";
+import { isValidIanaTimeZone } from "./schemas.js";
 
 export const SERIES_HORIZON_DAYS = 90;
 export const SERIES_BACKFILL_DAYS = 30;
@@ -283,7 +284,8 @@ export async function createRecurringTask(
     }
   }
   const allDay = input.allDay ?? true;
-  const timezone = readServerConfig().timezone;
+  const timezone = recurrence.timezone?.trim() || readServerConfig().timezone;
+  if (!isValidIanaTimeZone(timezone)) throw badRequest("时区必须是有效的 IANA 时区");
   const reminderOffsets = normalizeReminderOffsets(input.reminderOffsetsMinutes);
   const rrule = buildRRuleText(recurrence, dtstart, timezone);
   const now = new Date();

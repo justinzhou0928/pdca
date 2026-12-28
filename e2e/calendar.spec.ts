@@ -138,3 +138,24 @@ test("今日页一屏日历：统一新建弹窗创建定期任务并处理界�
   expect(rail).toBeGreaterThan(200);
   await expect(page.locator(".pdcal-day.is-selected")).toHaveCount(1);
 });
+
+test.describe("UTC browser timezone", () => {
+  test.use({ timezoneId: "UTC" });
+
+  test("a weekly series created by a UTC browser appears on the browser's today", async ({
+    page,
+  }) => {
+    await register(page);
+    const today = await todayInput(page);
+    const title = `E2E UTC 每周复盘 ${Date.now()}`;
+    await page.getByRole("button", { name: "新建任务", exact: true }).click();
+    const dialog = page.locator(".modal-card");
+    await dialog.getByLabel("任务标题").fill(title);
+    await dialog.getByLabel("截止日期").fill(today);
+    await dialog.getByRole("button", { name: "每周", exact: true }).click();
+    await dialog.getByRole("button", { name: "创建任务", exact: true }).click();
+    await expect(dialog).toHaveCount(0);
+    await expect(page.locator(".toast").last()).toContainText("定期任务已创建");
+    await expect(page.locator(".cal-rail")).toContainText(title);
+  });
+});

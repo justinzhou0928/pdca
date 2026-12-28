@@ -168,7 +168,7 @@ npm run smoke:runtime
 | `HOST` / `PORT` | 监听地址与端口，默认 `127.0.0.1:3000` |
 | `PDCA_DATA_DIR` | 内置数据库数据目录，默认 `data/pglite` |
 | `PDCA_SETUP_TOKEN` | 可选的一次性安装令牌；未设置时首次启动生成并打印到日志 |
-| `PDCA_TIMEZONE` / `TZ` | 业务时区，默认 `Asia/Shanghai`；重复任务按该 IANA 时区持久化 |
+| `PDCA_TIMEZONE` / `TZ` | 业务时区，默认 `Asia/Shanghai`；定期任务优先保存创建者浏览器的 IANA 时区（缺省回退业务时区）并按该时区计算重复与 DST |
 | `PDCA_METRICS_TOKEN` | 可选远端抓取 `/metrics` 的 Bearer 令牌；未设置时仅允许规范化后的回环客户端访问 |
 | `PDCA_TRUSTED_PROXIES` | 受信代理 CIDR，默认 `127.0.0.1/32,::1/128`；Compose 默认放宽到 Docker 私网段，请按部署收窄 |
 

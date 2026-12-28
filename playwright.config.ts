@@ -22,6 +22,11 @@ export default defineConfig({
   reporter: [["list"]],
   use: {
     baseURL: webUrl,
+    // E2E 服务端在 playwright.config.ts 的 webServer.env 中固定使用 Asia/Shanghai。
+    // 浏览器默认跟随 runner 的 UTC 时区时，日期输入和“今天”会与业务时区错位；
+    // 固定浏览器时区/语言让日期断言在本地和 CI 都可复现。
+    timezoneId: "Asia/Shanghai",
+    locale: "zh-CN",
     // 本机用已安装的 Chrome；CI 用 Playwright 自带 Chromium，避免 runner 没有 Chrome。
     channel: process.env.CI ? undefined : "chrome",
     trace: "retain-on-failure",

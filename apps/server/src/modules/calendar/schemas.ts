@@ -2,6 +2,15 @@ import { z } from "zod";
 
 const weekdaySchema = z.enum(["MO", "TU", "WE", "TH", "FR", "SA", "SU"]);
 
+export function isValidIanaTimeZone(value: string): boolean {
+  try {
+    new Intl.DateTimeFormat("en-US", { timeZone: value }).format();
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 export const recurrenceInputSchema = z
   .object({
     freq: z.enum(["DAILY", "WEEKLY", "MONTHLY", "YEARLY"]),
@@ -17,6 +26,13 @@ export const recurrenceInputSchema = z
       .optional(),
     count: z.number().int().min(1).max(500).optional(),
     until: z.number().int().positive().optional(),
+    timezone: z
+      .string()
+      .trim()
+      .min(1)
+      .max(64)
+      .refine(isValidIanaTimeZone, "时区必须是有效的 IANA 时区")
+      .optional(),
   })
   .superRefine((value, ctx) => {
     if (value.freq === "WEEKLY" && !value.weekdays?.length) {

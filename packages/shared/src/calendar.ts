@@ -12,6 +12,8 @@ export interface RecurrenceInput {
   monthDay?: number;
   count?: number;
   until?: number;
+  /** IANA timezone supplied by the creating client; the server falls back to its business timezone. */
+  timezone?: string;
 }
 
 type ReminderStatus = "pending" | "read";

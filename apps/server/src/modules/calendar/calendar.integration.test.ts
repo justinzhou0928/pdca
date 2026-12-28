@@ -230,4 +230,53 @@ describe("bounded recurring task materialization", () => {
       stop();
     }
   });
+
+  it("persists the creating client's IANA timezone and rejects invalid zones", async () => {
+    const { app, projectId } = await setup();
+    const headers = { "x-project-id": projectId };
+    const createSeries = (timezone?: string) =>
+      app.request(
+        jsonRequest(
+          "/api/work-items",
+          "POST",
+          {
+            title: "浏览器时区系列",
+            dueAt: Date.now(),
+            allDay: true,
+            recurrence: {
+              freq: "WEEKLY",
+              weekdays: ["MO"],
+              count: 2,
+              ...(timezone ? { timezone } : {}),
+            },
+          },
+          headers,
+        ),
+      );
+
+    const created = await createSeries("America/New_York");
+    expect(created.status).toBe(201);
+    const item = (await created.json()) as { recurrenceSeriesId: string };
+    const stored = await db.pool.exclusive(() =>
+      db.pool.query<{ timezone: string }>(
+        "select timezone from app.recurring_task_series where id = $1",
+        [item.recurrenceSeriesId],
+      ),
+    );
+    expect(stored.rows[0]?.timezone).toBe("America/New_York");
+
+    const fallback = await createSeries();
+    expect(fallback.status).toBe(201);
+    const fallbackItem = (await fallback.json()) as { recurrenceSeriesId: string };
+    const fallbackStored = await db.pool.exclusive(() =>
+      db.pool.query<{ timezone: string }>(
+        "select timezone from app.recurring_task_series where id = $1",
+        [fallbackItem.recurrenceSeriesId],
+      ),
+    );
+    expect(fallbackStored.rows[0]?.timezone).toBe("Asia/Shanghai");
+
+    const invalid = await createSeries("Not/AZone");
+    expect(invalid.status).toBe(400);
+  });
 });
