@@ -173,4 +173,5 @@
   - run [52305083289](https://github.com/justinzhou0928/pdca/actions/runs/52305083289)（`072f369`）：dependency audit success；CodeQL failure：`Code scanning is not enabled for this repository`；verify 在真实 PostgreSQL 17.12 上失败于 `db.integration.test.ts` 的断言，因为测试错误地假设外部 PostgreSQL 也被 `pool.exclusive` 串行化。
   - run [52318828902](https://github.com/justinzhou0928/pdca/actions/runs/52318828902)（`1ca736d`）：CodeQL 已改为显式跳过；verify 的 20 个测试文件全部通过，但进程因预期回滚被 Vitest 记为未处理拒绝而 exit 1。
   - 本地提交 `ed49c73` 在第二事务创建时立即挂载拒绝处理；本地 PGlite 单测通过。按用户要求“次日统一推送”，该提交及之后的本地改动尚未推送，因此远端 CI 尚未得到绿色运行；推送后必须确认 verify（含真实 PostgreSQL 与 E2E）通过。
+- 截至 2026-12-28 收尾，本地 `main` 领先 `origin/main` 3 个提交（`ed49c73`、`01d4d13`、`f5b6e6d`），工作区干净；次日推送后需重新观察 GitHub Actions（真实 PostgreSQL、E2E、Biome 门禁）。
 - 尚未能在本机执行的环境项：Docker 容器 smoke、CodeQL（需仓库启用代码扫描，私有仓库通常需要 GitHub Advanced Security）、Windows 干净机器安装/升级/卸载完整矩阵、带受信任证书的签名发布、PostgreSQL dump/restore 往返。这些项在登记表中保持 `[~]`，不作为已通过证据。
