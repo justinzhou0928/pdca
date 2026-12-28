@@ -17,7 +17,8 @@
 - **管理与导出**：项目所有者管理成员和邀请；当前项目可在「项目设置 → 数据」导出为 JSON。
 - **默认零配置数据库**：内置 PGlite，不需要安装 PostgreSQL；也支持连接外部 PostgreSQL。
 - **部署形态**：开发环境由 Vite + API 两个进程组成；生产可由单个 Node 进程同时托管 API 与前端，支持 Docker Compose（默认 PGlite，或可选 PostgreSQL）。
-- **Windows 离线桌面版**：Electron 窗口内嵌同一套服务与本地 PGlite，自动本机登录；提供 NSIS 安装包，不联网即可使用。
+- **Windows 离线桌面版**：Electron 窗口内嵌同一套服务与本地 PGlite，自动本机登录；提供免安装单文件，普通用户双击即可运行，不联网即可使用。
+- **自动化发布**：推送 `v*` tag 后，GitHub Actions 运行测试，构建 Windows 免安装版并推送 GHCR 镜像，成功后创建 GitHub Release。
 
 ## 技术栈
 
@@ -50,7 +51,7 @@ docker compose up -d --build
 
 默认访问 http://localhost:3000，数据保存在命名卷 `pdca-data`。使用外部 PostgreSQL 时，在 `.env` 中补充 URL 安全的 `POSTGRES_PASSWORD`，改用 `docker compose -f docker-compose.postgres.yml up -d --build`。HTTPS、备份、升级与 systemd 部署见 [DEPLOY.md](docs/DEPLOY.md)。
 
-### Windows 离线桌面版
+### Windows 离线桌面版（免安装）
 
 ```powershell
 npm install
@@ -60,7 +61,9 @@ npm install
 npm run dist:win
 ```
 
-安装包输出到 `desktop/release/PDCA-0.1.0-Setup.exe`。桌面版使用本地 PGlite，自动登录本机账号，数据与备份说明见 [DESKTOP.md](docs/DESKTOP.md)。
+免安装单文件输出到 `desktop/release/PDCA-0.1.0-portable.exe`，普通用户双击即可运行，无需安装或管理员权限。桌面版使用本地 PGlite，自动登录本机账号，数据与备份说明见 [DESKTOP.md](docs/DESKTOP.md)。
+
+推送到 `v*` tag 也会自动触发 GitHub Actions 构建并发布免安装版与 GHCR 容器镜像，触发方式与所需权限见 [RELEASE.md](docs/RELEASE.md)。
 
 ## 环境变量
 
@@ -137,6 +140,7 @@ apps/web/src/    React 前端（features / components / lib / api）
 packages/shared/ 跨端类型、权限矩阵、指标与时间工具
 e2e/             Playwright 用例
 docs/            文档（入口见 docs/README.md）
+.github/         GitHub Actions 发布工作流
 deploy/          Docker 环境变量与 Caddy 示例
 Dockerfile       单进程 Web 服务器镜像
 docker-compose*.yml  Linux 自托管部署编排
@@ -150,7 +154,8 @@ data/            默认运行时数据目录（gitignore）
 - [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)：产品边界、领域模型、权限、API、前端结构
 - [docs/DATABASE.md](docs/DATABASE.md)：数据库方案、迁移、备份与隔离约定
 - [docs/DEPLOY.md](docs/DEPLOY.md)：本地运行、生产部署、反向代理、环境变量
-- [docs/DESKTOP.md](docs/DESKTOP.md)：Windows 离线桌面版、数据目录、备份恢复与安装包
+- [docs/DESKTOP.md](docs/DESKTOP.md)：Windows 离线桌面版、免安装单文件、数据目录、备份恢复
+- [docs/RELEASE.md](docs/RELEASE.md)：tag 触发发布、Windows 免安装版、GHCR 镜像与校验
 - [docs/features/calendar-recurrence-reminders.md](docs/features/calendar-recurrence-reminders.md)：日历、定期任务与提醒的需求、实现范围与分期规划
 - [docs/design/prototype/index.html](docs/design/prototype/index.html)：视觉与页面原型
 - [docs/design/screenshots](docs/design/screenshots)：页面截图

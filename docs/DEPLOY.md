@@ -104,6 +104,7 @@ docker compose logs -f pdca
   ```
   该文件会同时启动 `postgres:16-alpine` 和 PDCA；应用通过内部网络 `db:5432` 连接，数据保存在命名卷 `pdca-pgdata`。首次启动时应用自动建表与迁移。PGlite 与 PostgreSQL 之间没有内置全量迁移工具，切换前请先自行迁移数据。
 - Dockerfile、Compose 文件和示例环境变量都在仓库根目录与 `deploy/` 中；镜像不包含反向代理，TLS 终止由 Caddy / nginx / Traefik 等提供。
+- 推送 `v*` tag 后，GitHub Actions 会自动构建并推送镜像到 GHCR，见 [发布与 CI/CD](RELEASE.md)。
 
 ## 4. 数据库部署
 

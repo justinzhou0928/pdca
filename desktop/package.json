@@ -29,26 +29,28 @@
       {
         "from": "runtime",
         "to": "runtime"
+      },
+      {
+        "from": "runtime/node_modules",
+        "to": "runtime/node_modules"
       }
     ],
     "win": {
       "icon": "assets/icon.ico",
+      "requestedExecutionLevel": "asInvoker",
       "target": [
         {
-          "target": "nsis",
+          "target": "portable",
           "arch": [
             "x64"
           ]
         }
       ],
-      "artifactName": "PDCA-${version}-Setup.${ext}"
+      "artifactName": "PDCA-${version}-portable.${ext}"
     },
-    "nsis": {
-      "oneClick": false,
-      "perMachine": false,
-      "allowToChangeInstallationDirectory": true,
-      "createDesktopShortcut": true,
-      "shortcutName": "PDCA 工作台"
+    "portable": {
+      "artifactName": "PDCA-${version}-portable.${ext}",
+      "requestExecutionLevel": "user"
     }
   }
 }
