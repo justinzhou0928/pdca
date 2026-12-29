@@ -9,6 +9,24 @@ function headers(extra: Record<string, string> = {}): Record<string, string> {
 }
 
 describe("setup application security", () => {
+  it("keeps liveness available and readiness closed before setup completes", async () => {
+    const app = createSetupApp({
+      webDir: null,
+      stage: "database",
+      setupToken: token,
+      onComplete: async () => {},
+    });
+    const live = await app.request("/api/livez");
+    expect(live.status).toBe(200);
+    expect(((await live.json()) as { status: string }).status).toBe("ok");
+    const ready = await app.request("/api/readyz");
+    expect(ready.status).toBe(503);
+    expect(((await ready.json()) as { status: string }).status).toBe("not_ready");
+    const health = await app.request("/api/health");
+    expect(health.status).toBe(200);
+    expect(((await health.json()) as { setupRequired: boolean }).setupRequired).toBe(true);
+  });
+
   it("requires the startup token for status-changing setup endpoints", async () => {
     let calls = 0;
     const app = createSetupApp({

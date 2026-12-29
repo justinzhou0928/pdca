@@ -202,6 +202,10 @@ export function createSetupApp(deps: SetupAppDeps): Hono<AppEnv> {
   app.get("/api/health", (c) =>
     c.json({ status: "setup_required", time: Date.now(), database: null, setupRequired: true }),
   );
+  // Liveness must not depend on setup completion; readiness stays false until the database
+  // and administrator are configured and the main application takes over.
+  app.get("/api/livez", (c) => c.json({ status: "ok", time: Date.now() }));
+  app.get("/api/readyz", (c) => c.json({ status: "not_ready", time: Date.now() }, 503));
   app.all("/api/*", (c) =>
     c.json(errorBody("SETUP_REQUIRED", "系统尚未完成初始化，请先完成浏览器中的安装向导"), 503),
   );
