@@ -137,6 +137,10 @@ jobs:
           $lines | Set-Content -LiteralPath 'release\SHA256SUMS.txt' -Encoding ascii
 
       - name: Attest build provenance
+        # User-owned private repositories cannot persist GitHub artifact attestations.
+        # Public repositories (or accounts with the feature enabled via repository variable)
+        # publish provenance; private releases still ship SBOM and SHA-256 checksums.
+        if: github.event.repository.visibility == 'public' || vars.ENABLE_ATTESTATIONS == 'true'
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8
         with:
           subject-checksums: desktop/release/SHA256SUMS.txt
@@ -216,7 +220,7 @@ jobs:
           secret="$(openssl rand -hex 32)"
           setup_token="$(openssl rand -hex 32)"
           docker run -d --name pdca-smoke \
-            --read-only --tmpfs /tmp --tmpfs /data \
+            --read-only --tmpfs /tmp --tmpfs /data:rw,mode=1777 \
             --security-opt no-new-privileges:true --cap-drop ALL \
             -p 127.0.0.1:33001:3000 \
             -e BETTER_AUTH_SECRET="$secret" \

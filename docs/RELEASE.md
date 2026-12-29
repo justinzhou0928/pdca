@@ -63,7 +63,7 @@ Linux 采用原子化容器交付而非离线 tar 是明确的范围决策：容
 - `PDCA-<version>-portable.zip`：`PDCA.exe` 与运行时。
 - `pdca-windows-runtime.spdx.json`：运行时的 SPDX SBOM。
 - `SHA256SUMS.txt`：所有 Windows 发布文件的 SHA-256。
-- GitHub artifact attestation：由 `actions/attest-build-provenance` 关联到每个文件摘要，可通过 GitHub CLI 验证来源。
+- GitHub artifact attestation（仅公开仓库或账号/仓库已启用该功能时）：由 `actions/attest-build-provenance` 关联到每个文件摘要，可通过 GitHub CLI 验证来源；用户所有的私有仓库该功能不可用，此时跳过该步骤并保留 SBOM 与 SHA-256。
 - SBOM 与来源证明解决“谁构建、构建了什么”的可追溯性；SHA-256 用于校验文件完整性。
 
 ### Linux 容器
@@ -77,7 +77,7 @@ Linux 采用原子化容器交付而非离线 tar 是明确的范围决策：容
   echo <具有 read:packages 权限的 PAT> | docker login ghcr.io -u <GitHub 用户名> --password-stdin
   docker pull ghcr.io/<owner>/<repo>:<version>
   docker run -d --name pdca -p 127.0.0.1:3000:3000 \
-    --read-only --tmpfs /tmp --tmpfs /data \
+    --read-only --tmpfs /tmp --tmpfs /data:rw,mode=1777 \
     --security-opt no-new-privileges:true --cap-drop ALL \
     -e BETTER_AUTH_SECRET="$(openssl rand -hex 32)" \
     -e BETTER_AUTH_URL=http://localhost:3000 \
@@ -111,4 +111,5 @@ Linux 采用原子化容器交付而非离线 tar 是明确的范围决策：容
 - 历史 `v0.2.1` 发布成功（4 个作业）并在本地完成安装/启动/卸载验证；`v0.2.0` 的 Node 22 扩展路径问题已修复并回标为预发布。
 - 本轮整改新增 SBOM、provenance、多架构镜像、容器签名和容器 smoke；Windows 安装包由发布工作流从源码构建并生成 SBOM/SHA-256/来源证明。
 - 新的发布工作流尚未推送新 tag 做端到端运行；首次发布时按实际 tag 验证。
+- `/data` 使用 `--tmpfs /data:rw,mode=1777`（或 Compose 命名卷）时，非 root 容器用户才能写入 PGlite 数据与 `pdca.config.json`；直接挂载默认 root 权限的 tmpfs 会导致首次安装保存失败。
 - Windows 升级回滚、离线/无 WebView2 的原始设备镜像 smoke 仍需要真实测试机验证。

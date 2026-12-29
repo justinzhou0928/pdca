@@ -54,6 +54,7 @@
 - 修复发布工作流：Windows 作业在根构建之后才同步标签版本，导致构建戳输入失效；Docker 构建阶段补齐根 `scripts/`，避免镜像构建找不到 `build-stamp`/清理/迁移复制脚本。
 - 修复首次安装向导阶段 `/api/livez` 被 503 拦截的问题：存活探针在数据库与管理员配置完成前保持可用，`/api/readyz` 在就绪前返回 503。
 - 修复发布镜像仍携带 Vitest/Vite：运行时安装改为 `npm ci --omit=dev --omit=optional`，避免 `better-auth` 的可选 peer 把测试工具作为 `devOptional` 装入生产镜像；容器元数据关闭自动 `latest` 标签，与发布文档的不可变标签约定一致。
+- 修复容器 smoke 与发布文档示例：`/data` 的 tmpfs 需显式为非 root 进程可写（`mode=1777`）；用户所有的私有仓库不支持 GitHub artifact attestation，Windows provenance 步骤改为仅在公开仓库或显式启用 `ENABLE_ATTESTATIONS` 变量时执行，私有发布保留 SBOM 与 SHA-256。
 
 ### Known limitations
 
