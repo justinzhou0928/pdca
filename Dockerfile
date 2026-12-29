@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1
 
-FROM node:22.24.0-bookworm-slim AS build
+FROM node:26.15.1-bookworm-slim AS build
 WORKDIR /app
 ENV npm_config_update_notifier=false \
     NODE_OPTIONS=--max-old-space-size=1024
@@ -19,7 +19,7 @@ COPY apps/server apps/server
 COPY apps/web apps/web
 RUN npm run build
 
-FROM node:22.24.0-bookworm-slim AS runtime
+FROM node:26.15.1-bookworm-slim AS runtime
 WORKDIR /app
 ENV NODE_ENV=production \
     HOST=0.0.0.0 \
