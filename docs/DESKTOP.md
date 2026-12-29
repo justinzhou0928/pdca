@@ -191,3 +191,4 @@ npm run dist:win
 - 本机构建产物：`PDCA-0.3.0-setup.exe` 31.4 MiB、`PDCA-0.3.0-portable.zip` 50.0 MiB；便携包由同一 release 与运行时打包。
 - 历史记录：v0.2.1 正式安装包已从 Release 下载、校验摘要、静默安装、自动登录、隐藏退出、任务创建与卸载清理；本地 Node 26 构建曾完成真实窗口验证。
 - GitHub Release `v0.2.1`：发布工作流全部作业成功；从 Release 下载的安装包 SHA-256 与资产摘要一致，静默安装成功，安装后的 `PDCA.exe`（ProductVersion 0.2.1，内置 Node 22.24.0）完成自动登录、隐藏退出和任务创建验证，卸载后程序目录、快捷方式、注册表卸载项与测试数据均清理干净。
+- GitHub Release `v0.3.0`（2026-12-29，run 52438744223）：Release 工作流 Verify and E2E、Windows 构建、Linux 容器、GitHub Release 四个作业全部成功；附件 `PDCA-0.3.0-setup.exe`（32,967,838 字节）、`PDCA-0.3.0-portable.zip`（52,395,709 字节）、运行时 SPDX SBOM、`SHA256SUMS.txt`、`container-digest.txt` 已发布；容器多架构构建、cosign 签名与推后 smoke（首次安装、`livez`、`setup/apply`、`readyz`）通过。用户所有的私有仓库不支持 Windows artifact attestation，该步骤按条件跳过。

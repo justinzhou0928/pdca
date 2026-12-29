@@ -108,8 +108,7 @@ Linux 采用原子化容器交付而非离线 tar 是明确的范围决策：容
 
 ## 6. 当前状态与限制
 
-- 历史 `v0.2.1` 发布成功（4 个作业）并在本地完成安装/启动/卸载验证；`v0.2.0` 的 Node 22 扩展路径问题已修复并回标为预发布。
-- 本轮整改新增 SBOM、provenance、多架构镜像、容器签名和容器 smoke；Windows 安装包由发布工作流从源码构建并生成 SBOM/SHA-256/来源证明。
-- 新的发布工作流尚未推送新 tag 做端到端运行；首次发布时按实际 tag 验证。
+- 最新 `v0.3.0` 发布成功（[run 52438744223](https://github.com/justinzhou0928/pdca/actions/runs/52438744223)：Verify and E2E、Windows 安装包、Linux 容器、GitHub Release 全部 success）；Release 已发布 5 个附件：`PDCA-0.3.0-setup.exe`、`PDCA-0.3.0-portable.zip`、`pdca-windows-runtime.spdx.json`、`SHA256SUMS.txt`、`container-digest.txt`。`v0.2.1` 发布与本地安装/启动/卸载验证见历史记录；`v0.2.0` 的 Node 22 扩展路径问题已修复并回标为预发布。
+- 发布工作流已实际验证多架构镜像、容器签名与推后 smoke（含首次安装向导和 `/api/readyz`）；Windows 安装包由发布工作流从源码构建并生成 SBOM 与 SHA-256。用户所有的私有仓库不支持 GitHub artifact attestation，Windows 的 provenance 步骤按条件跳过；容器仍由 buildx 生成 provenance/SBOM 并用 cosign 签名。
 - `/data` 使用 `--tmpfs /data:rw,mode=1777`（或 Compose 命名卷）时，非 root 容器用户才能写入 PGlite 数据与 `pdca.config.json`；直接挂载默认 root 权限的 tmpfs 会导致首次安装保存失败。
-- Windows 升级回滚、离线/无 WebView2 的原始设备镜像 smoke 仍需要真实测试机验证。
+- Windows 升级回滚、干净机器安装/卸载矩阵、离线/无 WebView2 的真实设备 smoke 仍需真实测试机验证。

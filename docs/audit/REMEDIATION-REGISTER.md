@@ -65,7 +65,7 @@
 | ENG-02 | x | 服务端全量覆盖率阈值与 PGlite 集成测试通过；GitHub Actions 的真实 PostgreSQL 17.12 矩阵在 run 52412930602 通过（22 个测试文件通过、1 个 PGlite 专属跳过，71 条通过/1 条跳过）；本地用真实 PostgreSQL 17.6 同样通过，并修复了桌面引导测试跨文件残留管理员的状态依赖与 CI 浏览器时区问题。 |
 | ENG-03 | ~ | Node 22.24.0、Rust 1.101.0、npm 11.20.0、精确依赖版本与锁文件已固定；镜像使用精确 tag。剩余：基础镜像未固定 registry digest。 |
 | ENG-04 | x | 单一版本源 0.3.0；`set-version` 同步 10 个来源，`validate:version` 通过并纳入 verify。 |
-| ENG-05 | x | Actions 全部固定 40 位 SHA（validate:config 通过）；发布包含 SPDX SBOM、SHA-256、OIDC build provenance 与容器 cosign 签名；所有者决定 Windows 构建不启用代码签名，签名门禁已移除。实际发布执行待推送 tag。 |
+| ENG-05 | x | Actions 全部固定 40 位 SHA（validate:config 通过）；发布包含 SPDX SBOM、SHA-256、容器 buildx provenance/cosign 签名；所有者决定 Windows 构建不启用代码签名，签名门禁已移除。`v0.3.0` 已实际发布成功（run 52438744223）；用户所有的私有仓库不支持 artifact attestation，Windows provenance 步骤按条件跳过。 |
 | ENG-06 | ~ | 发布使用 `environment: release`，文档给出不可变 tag、回滚 runbook；剩余：GitHub 环境 required reviewers 配置与真实回滚演练需仓库管理员完成。 |
 | ENG-07 | ~ | CI 运行 build 后 E2E；发布工作流含容器启动/健康/安装/管理员/readyz smoke。剩余：Windows 安装包在全新机器上的静默安装/升级/卸载 smoke 未自动化。 |
 | ENG-08 | x | 发布工作流覆盖 linux/amd64+linux/arm64 不可变 digest、SBOM/provenance、cosign 签名与容器 smoke；[发布文档](../RELEASE.md) 新增平台支持矩阵，按验收允许的“明确声明仅容器交付”将离线 OCI tar 与 Linux 原生归档列为明确非范围（可从源码/标准 `docker save` 获得离线形态）。 |
@@ -176,10 +176,10 @@
   - run [52412930602](https://github.com/justinzhou0928/pdca/actions/runs/52412930602)（`b930403`）：**全部作业成功**。verify 作业的 Typecheck/coverage/build/guard、Playwright 安装、Browser E2E（7 条通过，含 UTC 场景）、PostgreSQL dump/restore roundtrip（`projects=2, migrations=4`）均 success；dependency audit success；dependency review 仅在 PR 运行而跳过；CodeQL 因仓库未启用 code scanning 显式跳过。
 - 截至 2026-12-29 收尾，`main` 与 `origin/main` 同步，工作区干净；代码提交 `b930403` 及随后记录证据的文档提交均通过 GitHub Actions CI，最终本地门禁与远端 CI 均通过。
 - GitHub 仓库配置只读查询（2026-12-28）：`environments total=0`、`actions variables total=0`、`actions secrets total=0`。因此 `release` 环境审批保护与 `ENABLE_CODEQL` 变量尚未配置；CodeQL 未验证。
-- 尚未能在本机执行的环境项：Docker 容器 smoke、CodeQL（需仓库启用代码扫描，私有仓库通常需要 GitHub Advanced Security）、Windows 干净机器安装/升级/卸载完整矩阵。PostgreSQL 备份恢复往返已用本地 PostgreSQL 17.6 实测，并已在 CI run 52412930602 的服务容器中实际运行成功。
+- 尚未能在本机执行的环境项：CodeQL（需仓库启用代码扫描，私有仓库通常需要 GitHub Advanced Security）、Windows 干净机器安装/升级/卸载完整矩阵；Docker 容器 smoke 已由 GitHub Release run 52438744223 实际执行并通过。
 - 2026-12-29 真实 PostgreSQL 本地实测（官方 Windows 便携版 PostgreSQL 17.6，位于忽略目录 `.tools`，测试库可丢弃）：
   - `PDCA_TEST_DATABASE_URL=... npm run test:coverage -w @pdca/server`：22 个测试文件 / 71 条通过，1 个文件 / 1 条跳过（`backup-restore.integration.test.ts` 为 PGlite 专属）；覆盖率 Statements 79.1%、Branches 65.07%、Functions 78.68%、Lines 84.35%。此前外部 PostgreSQL 下失败的两个测试均属测试自身的错误假设：`db.integration.test.ts` 的串行断言与预期回滚未处理拒绝；本次还修复了 `desktop-session.integration.test.ts` 依赖“库里没有其他测试留下的管理员”的状态依赖（beforeEach `db.reset()`）。
-  - `PDCA_PG_BIN=... PDCA_TEST_DATABASE_URL=... npm run test:backup-restore`：通过。流程为 `pg_dump --format=custom` → 新建临时库 → `pg_restore` → 验证标记行、`app.projects` 与 `app.schema_migrations` 计数（projects=1, migrations=4）→ 删除探针行/临时库；CI 用 `PDCA_PG_CONTAINER` 在 `postgres:17.12-alpine` 容器内执行相同脚本（已加入 `ci.yml` 的 `verify` 作业，待推送后实际运行）。
+  - `PDCA_PG_BIN=... PDCA_TEST_DATABASE_URL=... npm run test:backup-restore`：通过。流程为 `pg_dump --format=custom` → 新建临时库 → `pg_restore` → 验证标记行、`app.projects` 与 `app.schema_migrations` 计数（projects=1, migrations=4）→ 删除探针行/临时库；CI 用 `PDCA_PG_CONTAINER` 在 `postgres:17.12-alpine` 容器内执行相同脚本，并已随 `v0.3.0` 的 main/Release CI 作业实际运行。
 - 2026-12-29 发布前二次复核（独立代码审计 + 全量门禁）确认并修复的隐藏问题：
   - 首次安装 `POST /api/setup/apply` 在创建管理员阶段失败后关闭连接池，但 `identity/auth.ts` 仍缓存旧池的 Better Auth/Drizzle 实例，同一进程重试会永久失败；改为按连接池缓存认证实例，并支持“账号已创建、角色未授予”时的同凭据幂等重试。`bootstrap.integration.test.ts` 新增重试用例。
   - `worklog-service.ts` 在读取任务后、锁定目标前检查取消状态，外部 PostgreSQL 下可与任务取消并发写入工时；改为按“目标 → 任务行”顺序加锁后重读状态。
@@ -194,3 +194,4 @@
   - 容器 smoke 进一步暴露：安装向导挂载期间 `/api/livez` 落入通用 `/api/*` 的 503 兜底，容器存活探针在首次安装前永远失败。已为 setup 阶段提供独立的 `/api/livez`（200）与 `/api/readyz`（503），并新增 `setup-app.test.ts` 用例。
   - 继续执行容器 smoke 暴露生产镜像包含 `node_modules/vitest`：根锁文件中 Vitest/Vite 因 `better-auth` 的可选 peer 被标记为 `devOptional`，`npm ci --omit=dev` 仍会安装。运行时安装改为 `npm ci --omit=dev --omit=optional`（本地隔离验证 117 个包，Vitest/Vite/Playwright 均不存在，Better Auth 与 PGlite 保留）；同时发现 `docker/metadata-action` 默认自动追加 `latest` 与 RELEASE.md 的不可变标签约定冲突，已设置 `flavor: latest=false`。
   - 容器 smoke 后续暴露：`--tmpfs /data` 覆盖了镜像内 `/data` 的 node 属主，非 root 进程无法写入 PGlite 与 `pdca.config.json`，首次安装 `setup/apply` 返回 500；smoke 与 RELEASE.md 示例改为 `--tmpfs /data:rw,mode=1777`。Windows 构建的 `actions/attest-build-provenance` 在用户所有的私有仓库上被 GitHub 拒绝（功能仅公开仓库可用），已按仓库可见性/`ENABLE_ATTESTATIONS` 变量门控，私有发布保留 SBOM 与 SHA-256。
+  - `v0.3.0` 最终发布成功（run 52438744223）：Verify and E2E、Windows 安装包、Linux 容器、GitHub Release 全部 success；Release 附件为 `PDCA-0.3.0-setup.exe`、`PDCA-0.3.0-portable.zip`、`pdca-windows-runtime.spdx.json`、`SHA256SUMS.txt`、`container-digest.txt`。桌面 Tauri 产品名同步改为 ASCII `PDCA`，原始构建文件名不再包含中文。
