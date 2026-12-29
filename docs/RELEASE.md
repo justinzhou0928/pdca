@@ -3,7 +3,7 @@
 本仓库有两级流水线：
 
 - [ci.yml](../.github/workflows/ci.yml)：所有 `main` 推送和 Pull Request 必须运行类型检查、Biome lint/format、服务端覆盖率、前端测试、真实 PostgreSQL 集成矩阵、构建、配置校验、护栏与浏览器 E2E；同时运行依赖漏洞审计与依赖评审，并在代码扫描可用时运行 CodeQL。
-- [release.yml](../.github/workflows/release.yml)：只有推送 `v*` tag 才触发，负责签名、SBOM、来源证明、多架构镜像和 GitHub Release。
+- [release.yml](../.github/workflows/release.yml)：只有推送 `v*` tag 才触发，负责 Windows 构建、SBOM、来源证明、多架构镜像和 GitHub Release。
 
 ## 1. 触发一次发布
 
@@ -14,10 +14,6 @@ git push origin v0.3.0
 
 - 发布前必须先在 `main` 上通过 CI。tag 直接触发发布，因此不要把未通过 main CI 的提交打 tag。
 - 发布工作流使用受保护的 GitHub Environment `release`；维护者应在仓库 Settings → Environments 中为它配置 required reviewers，避免任何有 tag 推送权限的人直接发布。
-- 发布前必须配置受保护 environment 或仓库 secrets：
-  - `WINDOWS_SIGNING_PFX_BASE64`：受信任 Authenticode PFX 的 Base64；
-  - `WINDOWS_SIGNING_PFX_PASSWORD`：PFX 密码。
-- 缺少任一签名 secret 时，Windows 作业会在构建前失败，不会悄悄生成未签名正式版。
 - 预发布 tag（含 `-`）仍会被标记为 GitHub Pre-release；稳定 tag 发布为正式 Release。容器镜像只推送不可移动的 tag，不再自动维护 `latest` 或主版本浮动标签。
 
 ## 2. 工作流结构
@@ -33,7 +29,7 @@ CI（main / PR）
 Release（v* tag）
    ├── test（verify + E2E）
    ├── windows-portable（release environment）
-   │     └── 签名 PDCA.exe → 打包 → 签名 setup.exe → SBOM → SHA256SUMS → provenance
+   │     └── PDCA.exe → 打包 → SBOM → SHA256SUMS → provenance
    └── container（release environment）
          └── buildx amd64+arm64 → SBOM/provenance → push → cosign sign → 容器 smoke
                    │
@@ -45,9 +41,9 @@ Release（v* tag）
 |---|---|
 | `verify` | `npm run verify`（含前端测试、全服务端覆盖率门禁、配置校验）与 E2E；CI 在真实 PostgreSQL 服务上再跑一遍数据库集成测试 |
 | `audit` / `dependency-review` / `codeql` | 生产及开发依赖漏洞、PR 依赖变化；CodeQL 需仓库先启用 code scanning（私有仓库需要 GitHub Advanced Security）并设置 Actions 变量 `ENABLE_CODEQL=true`，否则该作业显式跳过而不是伪装通过 |
-| `windows-portable` | 强制 Authenticode 证书、签名应用和安装器、生成 SPDX JSON SBOM、SHA-256、GitHub build provenance；任何步骤失败都不发布 |
+| `windows-portable` | 构建 PDCA.exe、生成 NSIS 安装包与便携包、生成 SPDX JSON SBOM、SHA-256、GitHub build provenance；任何步骤失败都不发布 |
 | `container` | 构建 `linux/amd64` 与 `linux/arm64` 镜像，推送精确版本 tag，生成 SBOM 与 provenance，用 cosign keyless 签名，并在推后运行容器 smoke |
-| `github-release` | 仅在签名构建和容器作业都成功后创建/更新 GitHub Release |
+| `github-release` | 仅在 Windows 构建和容器作业都成功后创建/更新 GitHub Release |
 
 ## 3. 发布产物
 
@@ -55,7 +51,7 @@ Release（v* tag）
 
 | 平台 | 官方交付 | 架构 | 明确不在交付范围 |
 |---|---|---|---|
-| Windows 10/11 桌面 | 签名后的 NSIS 安装包与便携 ZIP；运行时 SBOM、SHA-256、来源证明 | x64 | Windows ARM64/x86、自动更新、macOS/Linux 桌面壳 |
+| Windows 10/11 桌面 | NSIS 安装包与便携 ZIP；运行时 SBOM、SHA-256、来源证明 | x64 | Windows ARM64/x86、自动更新、macOS/Linux 桌面壳 |
 | Linux 服务器 | GHCR 多架构 OCI 镜像（不可变 digest + SBOM/provenance/cosign）；支持从源码按锁定工具链构建 | amd64、arm64 | 离线 OCI tar、Linux 原生二进制/安装包 |
 | macOS | 不在官方发布范围 | — | 桌面壳、预构建产物 |
 
@@ -63,12 +59,12 @@ Linux 采用原子化容器交付而非离线 tar 是明确的范围决策：容
 
 ### Windows
 
-- `PDCA-<version>-setup.exe`：签名后的 NSIS 当前用户安装包。
-- `PDCA-<version>-portable.zip`：签名后的 `PDCA.exe` 与运行时。
+- `PDCA-<version>-setup.exe`：NSIS 当前用户安装包。
+- `PDCA-<version>-portable.zip`：`PDCA.exe` 与运行时。
 - `pdca-windows-runtime.spdx.json`：运行时的 SPDX SBOM。
 - `SHA256SUMS.txt`：所有 Windows 发布文件的 SHA-256。
 - GitHub artifact attestation：由 `actions/attest-build-provenance` 关联到每个文件摘要，可通过 GitHub CLI 验证来源。
-- SBOM、来源证明和签名解决“谁构建、构建了什么”的可追溯性；SHA-256 仍只是完整性校验，不代替签名。
+- SBOM 与来源证明解决“谁构建、构建了什么”的可追溯性；SHA-256 用于校验文件完整性。
 
 ### Linux 容器
 
@@ -107,13 +103,12 @@ Linux 采用原子化容器交付而非离线 tar 是明确的范围决策：容
 
 - GitHub Actions 自动提供 `GITHUB_TOKEN`；权限在 workflow 中最小化声明。
 - 受保护 environment `release` 配置审阅人。
-- Windows Authenticode：PFX 的 Base64 与密码。若使用 Azure Trusted Signing，需要改接对应签名步骤；不能使用自签证书冒充正式发布。
 - Container：GitHub OIDC + GHCR `packages: write`；cosign keyless 签名依赖 `id-token: write`。
 - 可选：把 Release 环境设置为仅允许受保护分支/tag 引用。
 
 ## 6. 当前状态与限制
 
-- 历史 `v0.2.1` 发布成功（4 个作业）并在本地完成安装/启动/卸载验证；当时尚未接入可靠签名，`v0.2.0` 的 Node 22 扩展路径问题已修复并回标为预发布。
-- 本轮整改新增签名门禁、SBOM、provenance、多架构镜像和容器 smoke，但当前仓库没有签名证书；在新 secrets 配置前，tag 发布会按设计失败，不会生成未签名正式包。
-- 新发布工作流只有在具备签名凭据并实际推送新 tag 后才算完成端到端发布验证；缺证书是外部条件，不是可用自签证书替代的环节。
-- Windows 升级回滚、离线/无 WebView2 的原始设备镜像 smoke 仍需要真实发布凭据和测试机验证。
+- 历史 `v0.2.1` 发布成功（4 个作业）并在本地完成安装/启动/卸载验证；`v0.2.0` 的 Node 22 扩展路径问题已修复并回标为预发布。
+- 本轮整改新增 SBOM、provenance、多架构镜像、容器签名和容器 smoke；Windows 安装包由发布工作流从源码构建并生成 SBOM/SHA-256/来源证明。
+- 新的发布工作流尚未推送新 tag 做端到端运行；首次发布时按实际 tag 验证。
+- Windows 升级回滚、离线/无 WebView2 的原始设备镜像 smoke 仍需要真实测试机验证。

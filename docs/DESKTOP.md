@@ -11,7 +11,7 @@
   - `PDCA-<版本>-setup.exe`：NSIS 按当前用户安装的安装包，不需要管理员权限。
   - `PDCA-<版本>-portable.zip`：解压后直接运行 `PDCA.exe`，不安装、不写注册表。
 - **前置条件：系统 WebView2 Runtime**：Windows 11 与多数已更新的 Windows 10 已自带。NSIS 安装包使用 `downloadBootstrapper`：目标机器缺少 WebView2 时，安装程序会联网下载并静默安装 Evergreen Runtime；**首次安装需要联网**。便携包不包含 WebView2 安装器，目标机器必须已经安装 WebView2，否则窗口无法创建。两种形态都不包含离线安装器或固定版本运行时。
-- **首发范围**：Windows x64。macOS/Linux 桌面包、自动更新、代码签名、系统级通知与云端同步不在范围内。
+- **首发范围**：Windows x64。macOS/Linux 桌面包、自动更新、系统级通知与云端同步不在范围内。
 
 ## 2. 运行结构
 
@@ -152,7 +152,7 @@ npm run dist:win
 - `release/PDCA-<版本>-portable.zip`：免安装包，包含 `PDCA.exe` 与 `runtime/`。
 - 打包脚本会打印两个文件的 SHA-256；CI 还会生成 `SHA256SUMS.txt`。
 
-本机构建实测（Node 22.24.0、Rust 1.101、Tauri CLI 2.13.1；未签名，仅本地验证）：
+本机构建实测（Node 22.24.0、Rust 1.101、Tauri CLI 2.13.1；仅本地验证）：
 
 | 产物 | 大小 | 说明 |
 |---|---:|---|
@@ -165,7 +165,7 @@ npm run dist:win
 
 作为对比，迁移前 Electron 免安装单文件为 121.5 MiB，解包后约 476.9 MiB；安装包下降约 72%。便携包使用 ZIP 压缩，比 NSIS 安装包大约 20 MiB。便携包内的运行时包含当前构建机的完整 Node 可执行文件；进一步压缩需要替换 Node 运行时并改用 SQLite，这不在本次迁移范围内。
 
-本地直接运行 `npm run dist:win` 生成的安装包是未签名产物，只用于开发验证。正式发布工作流在 Windows 作业开始前强制检查 `WINDOWS_SIGNING_PFX_BASE64` 与 `WINDOWS_SIGNING_PFX_PASSWORD` 两个受保护 environment secret，并使用 `signtool` 签名应用可执行文件与安装器、校验 `Get-AuthenticodeSignature` 状态为 `Valid`；缺少证书时作业失败，不会悄悄发布“正式”未签名版本。历史 `v0.2.1` 是签名接入前的未签名版本。
+本地直接运行 `npm run dist:win` 生成的安装包可用于本地验证。正式发布由发布工作流从同一源码构建，并生成 SPDX SBOM、SHA-256 与 GitHub build provenance。
 
 应用图标源文件为 `desktop/assets/icon.png` 与 `desktop/assets/icon.ico`，Tauri 使用 `desktop/src-tauri/icons/icon.ico`。
 
@@ -178,7 +178,7 @@ npm run dist:win
 - 登录会话过期会自动恢复，但本地密码不对用户开放；不提供切换本地账号的能力。
 - 便携包不再是单文件 exe，而是包含外壳与 `runtime/` 的 ZIP；换来的是启动时无需反复自解压。
 - 构建机需要 Rust、MSVC 生成工具和 Windows SDK；不要把它们和终端用户运行时要求混为一谈。
-- 本地开发构建未签名；正式发布必须经代码签名。干净 Windows 虚拟机与非管理员用户安装/升级矩阵仍需在具备签名证书和发布凭据后执行。
+- 干净 Windows 虚拟机与非管理员用户安装/升级/卸载矩阵仍需在干净环境执行。
 
 ## 8. 已执行的验证
 
@@ -187,7 +187,7 @@ npm run dist:win
 - 运行时冒烟：`desktop/scripts/smoke-runtime.mjs` 通过（PORT=0 握手、健康 challenge 的 HMAC proof、错误令牌拒绝、POST bootstrap 两次可用、Web 资源与 CSP、stdin 优雅退出）；运行时由 Node 22.24.0 精确生成，`runtime-manifest.json` 记录 Node 版本与 SHA-256 并由冒烟测试校验。
 - Rust 外壳：24 条单元测试通过（握手解析/HMAC、导航同源、配置原子写与损坏恢复、桌面日志与 `server.log` 轮转、守卫脚本转义）。
 - 真实 Tauri 0.3.0 release：通过 WebView2 调试协议连接真实窗口，自动登录为 `local@pdca.local`；清 Cookie 并 reload 后路径仍为 `/today`，项目切换器可见，Cookie 过期自动恢复成功；`bootstrapTokenInUrl:false`；服务端日志确认 `POST /api/desktop/session` 200。
-- 0.3.0 安装包静默安装到隔离目录成功；安装后的 `PDCA.exe` 使用内置运行时（未设置 `PDCA_DESKTOP_RUNTIME_DIR`，`runtime-manifest.json` 为 Node 22.24.0 `exactMatch:true`）再次通过上述 WebView 验证。本机执行静默卸载时卸载器未正常退出，已手动清理安装目录、开始菜单快捷方式和卸载注册表项；干净机器上的卸载/升级矩阵仍需在具备签名证书后补验。
-- 本机构建产物（未签名）：`PDCA-0.3.0-setup.exe` 31.4 MiB、`PDCA-0.3.0-portable.zip` 50.0 MiB；便携包由同一 release 与运行时打包。
+- 0.3.0 安装包静默安装到隔离目录成功；安装后的 `PDCA.exe` 使用内置运行时（未设置 `PDCA_DESKTOP_RUNTIME_DIR`，`runtime-manifest.json` 为 Node 22.24.0 `exactMatch:true`）再次通过上述 WebView 验证。本机执行静默卸载时卸载器未正常退出，已手动清理安装目录、开始菜单快捷方式和卸载注册表项；干净机器上的卸载/升级矩阵仍需在干净环境补验。
+- 本机构建产物：`PDCA-0.3.0-setup.exe` 31.4 MiB、`PDCA-0.3.0-portable.zip` 50.0 MiB；便携包由同一 release 与运行时打包。
 - 历史记录：v0.2.1 正式安装包已从 Release 下载、校验摘要、静默安装、自动登录、隐藏退出、任务创建与卸载清理；本地 Node 26 构建曾完成真实窗口验证。
 - GitHub Release `v0.2.1`：发布工作流全部作业成功；从 Release 下载的安装包 SHA-256 与资产摘要一致，静默安装成功，安装后的 `PDCA.exe`（ProductVersion 0.2.1，内置 Node 22.24.0）完成自动登录、隐藏退出和任务创建验证，卸载后程序目录、快捷方式、注册表卸载项与测试数据均清理干净。

@@ -182,7 +182,7 @@ npm run smoke:runtime
 | [数据库说明](docs/DATABASE.md) | PGlite / PostgreSQL 共用 schema、迁移、备份与恢复 |
 | [部署说明](docs/DEPLOY.md) | 本地启动、Docker、首次安装向导、环境变量、HTTPS、systemd |
 | [离线桌面版](docs/DESKTOP.md) | Tauri 2 外壳、自动登录、安装包与便携包、数据目录、已知限制 |
-| [发布与 CI/CD](docs/RELEASE.md) | main/PR 门禁、签名、SBOM、来源证明、发布和回滚 |
+| [发布与 CI/CD](docs/RELEASE.md) | main/PR 门禁、SBOM、来源证明、发布和回滚 |
 | [文档索引](docs/README.md) | 全部功能文档与设计资料入口 |
 | [开发约定](AGENT.md) | 代码边界、数据库约定、测试与质量门槛 |
 | [贡献指南](CONTRIBUTING.md) / [安全策略](SECURITY.md) | 开发流程、必跑检查与私密漏洞报告渠道 |

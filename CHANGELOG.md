@@ -2,9 +2,9 @@
 
 格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本遵循语义化版本。
 
-## [0.3.0] - 2026-12-28（待签名后发布）
+## [0.3.0] - 2026-12-28
 
-本版本是工业级审计整改版本，未改变产品需求边界。发布前必须配置 Windows 代码签名凭据并在受保护的 `release` 环境运行发布工作流；未签名时不会生成正式安装包。
+本版本是工业级审计整改版本，未改变产品需求边界。
 
 ### Security
 
@@ -14,7 +14,7 @@
 - 统一 Hono body limit、Origin/CSRF 校验与基于 socket/受信代理 CIDR 的客户端 IP 规范化；移除对客户端转发头的盲信。
 - 桌面启动改为 `PORT=0` + 握手文件 + 健康挑战 HMAC 证明；bootstrap 令牌只通过请求头交换，不进入 URL。
 - 所有权转移改为管理员发起的一次性令牌，由目标账号确认后生效；删除旧的无确认转移接口。
-- 发布工作流强制代码签名、SPDX SBOM、SHA-256 与 OIDC build provenance；GitHub Actions 固定提交 SHA。
+- 发布工作流生成 SPDX SBOM、SHA-256 与 OIDC build provenance；GitHub Actions 固定提交 SHA。
 
 ### Added
 
@@ -47,7 +47,7 @@
 
 ### Known limitations
 
-- 未配置受信任的 Windows 代码签名证书前无法发布正式签名安装包；干净 Windows 安装/升级/卸载矩阵与 Linux 离线镜像 tar 仍需发布凭据和额外验证。
+- 干净 Windows 安装/升级/卸载矩阵与 Linux 离线镜像 tar 仍需额外验证。
 - 镜像基础镜像固定精确版本标签，尚未固定 registry digest。
 - 未实现邮箱验证、找回密码、实时通知、评论编辑/删除与任务删除接口。
 - 仅提供 Windows 桌面安装包；Linux 以 GHCR 多架构容器镜像交付。
@@ -55,7 +55,7 @@
 ## [0.2.1] - 2026-12-28
 
 - 修复 Node 22 下 Windows 扩展路径前缀导致桌面运行失败的问题。
-- 发布未签名的 Windows 安装包（30.3 MiB）与便携包（48.7 MiB），完成安装、自动登录、隐藏退出、任务创建和卸载验证。
+- 发布 Windows 安装包（30.3 MiB）与便携包（48.7 MiB），完成安装、自动登录、隐藏退出、任务创建和卸载验证。
 
 ## [0.2.0] - 2026-12-27
 

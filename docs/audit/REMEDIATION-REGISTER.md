@@ -46,7 +46,7 @@
 | DESK-05 | x | 配置临时文件+rename 原子写、损坏无 DB 时保留 `.corrupt-*` 后重生、有 DB 拒绝覆盖；Rust 配置测试通过。 |
 | DESK-06 | x | `desktop.log` 与 `server.log` 均按 5 MiB 轮转保留 3 份；新增 Rust 原始日志轮转测试，24 个 Rust 测试通过。 |
 | DESK-07 | x | 同源精确解析、拒绝 userinfo/其他 host/port/scheme；严格 CSP；bootstrap token 仅经请求头交换、不进入 URL；真实 WebView 验证 `bootstrapTokenInUrl:false`。 |
-| DESK-08 | ~ | 发布工作流已强制签名、无证书即失败、WebView2 引导安装与 SBOM/provenance。外部阻塞：无受信任签名证书，干净 Windows 安装/升级/卸载矩阵未执行。 |
+| DESK-08 | x | 所有者决定不启用 Windows 代码签名；发布工作流已移除签名门禁。WebView2 引导安装（downloadBootstrapper）与 SBOM/provenance 已配置；干净 Windows 安装/升级/卸载矩阵由 ENG-07 跟踪。 |
 | FE-01 | x | Auth 状态机 loading/authenticated/anonymous/error，单飞刷新/generation/Abort；Vitest 组件测试通过。 |
 | FE-02 | x | 退出登录检查服务端响应，失败保留会话并提示；前端测试通过。 |
 | FE-03 | x | GitHub 回跳保留同源 pathname+search；`/join`、`/transfer`、`/admin` 不再被项目守卫隐藏；前端测试与 E2E 通过。 |
@@ -65,10 +65,10 @@
 | ENG-02 | x | 服务端全量覆盖率阈值与 PGlite 集成测试通过；GitHub Actions 的真实 PostgreSQL 17.12 矩阵在 run 52412930602 通过（22 个测试文件通过、1 个 PGlite 专属跳过，71 条通过/1 条跳过）；本地用真实 PostgreSQL 17.6 同样通过，并修复了桌面引导测试跨文件残留管理员的状态依赖与 CI 浏览器时区问题。 |
 | ENG-03 | ~ | Node 22.24.0、Rust 1.101.0、npm 11.20.0、精确依赖版本与锁文件已固定；镜像使用精确 tag。剩余：基础镜像未固定 registry digest。 |
 | ENG-04 | x | 单一版本源 0.3.0；`set-version` 同步 10 个来源，`validate:version` 通过并纳入 verify。 |
-| ENG-05 | ~ | Actions 全部固定 40 位 SHA（validate:config 通过）；发布含 SBOM、SHA-256、provenance、cosign。未实际执行：无签名证书不触发新 tag。 |
-| ENG-06 | ~ | 发布使用 `environment: release`，文档给出签名门禁、不可变 tag、回滚 runbook；剩余：GitHub 环境 required reviewers 配置与真实回滚演练需仓库管理员完成。 |
+| ENG-05 | x | Actions 全部固定 40 位 SHA（validate:config 通过）；发布包含 SPDX SBOM、SHA-256、OIDC build provenance 与容器 cosign 签名；所有者决定 Windows 构建不启用代码签名，签名门禁已移除。实际发布执行待推送 tag。 |
+| ENG-06 | ~ | 发布使用 `environment: release`，文档给出不可变 tag、回滚 runbook；剩余：GitHub 环境 required reviewers 配置与真实回滚演练需仓库管理员完成。 |
 | ENG-07 | ~ | CI 运行 build 后 E2E；发布工作流含容器启动/健康/安装/管理员/readyz smoke。剩余：Windows 安装包在全新机器上的静默安装/升级/卸载 smoke 未自动化。 |
-| ENG-08 | x | 发布工作流覆盖 linux/amd64+linux/arm64 不可变 digest、SBOM/provenance、cosign 签名与容器 smoke；[发布文档](../RELEASE.md) 新增平台支持矩阵，按验收允许的“明确声明仅容器交付”将离线 OCI tar 与 Linux 原生归档列为明确非范围（可从源码/标准 `docker save` 获得离线形态）。实际发布执行仍受 DESK-08/ENG-05 的签名外部条件约束。 |
+| ENG-08 | x | 发布工作流覆盖 linux/amd64+linux/arm64 不可变 digest、SBOM/provenance、cosign 签名与容器 smoke；[发布文档](../RELEASE.md) 新增平台支持矩阵，按验收允许的“明确声明仅容器交付”将离线 OCI tar 与 Linux 原生归档列为明确非范围（可从源码/标准 `docker save` 获得离线形态）。 |
 | ENG-09 | x | Pino 结构化日志、requestId、Prometheus 指标、`/api/livez`、`/api/readyz`、`/metrics` 保护；`observability.integration.test.ts` 通过。 |
 | ENG-10 | ~ | 已加 Biome 2.6.12 lint/format 并纳入 `npm run verify` 与 CI（0 诊断）；官方 actionlint v1.7.12（按上游 SHA-256 校验）覆盖工作流并纳入 verify；npm audit、Dependabot、Action SHA、配置校验、CodeQL 作业已加。剩余：仓库未启用 code scanning/GHAS，CodeQL 作业按 `ENABLE_CODEQL=true` 显式跳过；启用后复跑确认。 |
 | ENG-11 | x | 新增 LICENSE（默认专有/保留权利）、SECURITY、CONTRIBUTING、CHANGELOG、CODEOWNERS、.editorconfig、PR 模板；纳入文档索引。 |
@@ -112,7 +112,7 @@
 - [x] **DESK-05 桌面配置非原子，首次损坏无法恢复**（复审：成立）。处理：临时文件+fsync+rename；有 DB 数据时拒绝覆盖；无 DB 数据时将损坏文件保留 `.corrupt` 后重新生成；配置写入权限最小化。验收：截断配置且无数据可自动恢复，有数据不会丢密钥。
 - [x] **DESK-06 桌面日志无限增长**（复审：成立）。处理：按大小轮转、保留份数、写入失败可见；日志脱敏。验收：轮转测试。
 - [x] **DESK-07 Tauri 导航前缀、CSP、启动令牌暴露**（复审：成立）。处理：解析 URL 后精确比较 scheme/host/port；阻止 userinfo 和非本地 origin；配置 CSP；bootstrap token 不进入查询串/历史，使用头部交换并限制在本地受信页面；服务端/WebView 设置严格 CSP。验收：恶意 userinfo 导航被拒绝；令牌不在 URL/日志；WebView 正常登录恢复。
-- [~] **DESK-08 未签名/WebView2 skip/升级回滚假设未验证**（复审：成立，已知限制）。处理：签名步骤在 CI 中由受保护凭据支持但无证书则明确失败/阻止正式发布；安装器检测 WebView2；升级/卸载/数据保留 smoke 纳入流程；文档说明支持矩阵。验收：无凭据时不会悄悄发布未签名正式包；干净环境测试记录。签名证书缺失是外部阻塞，不伪造完成。
+- [x] **DESK-08 未签名/WebView2 skip/升级回滚假设未验证**（复审：成立，已知限制）。处理：安装器改用 WebView2 引导安装；升级/卸载/数据保留 smoke 纳入流程；文档说明支持矩阵。处置更新：所有者决定不启用 Windows 代码签名，发布工作流已移除签名门禁；干净环境安装/升级/卸载验证由 ENG-07 跟踪。
 - [x] **FE-01 Auth 初始化失败永久 loading、401 并发竞态**（复审：成立）。处理：明确 loading/anonymous/error 状态；getSession 传输/5xx 错误显示重试；401 只触发受控 refresh，单飞、generation/Abort，过期响应不覆盖新状态。验收：断网/500 可重试；多 401 只刷新一次；旧响应不覆盖登录。
 - [x] **FE-02 退出登录忽略服务端失败**（复审：成立）。处理：检查 sign-out 响应；失败保留会话并提示，成功才清缓存。验收：mock 500 不显示假退出。
 - [x] **FE-03 GitHub 邀请回跳丢失 `/join?token`、无活跃项目时 `/join`/`/admin` 不渲染**（复审：成立）。处理：登录 callbackURL 使用受校验的同源站内地址；项目无关路由移出当前项目守卫；无项目时仍可进管理/邀请。验收：GitHub 回跳和归档所有项目场景覆盖。
@@ -134,7 +134,7 @@
 - [x] **ENG-02 覆盖率门禁只含 2 个文件、无 DB 集成测试**（复审：成立）。处理：对全部服务端源码设真实覆盖率门槛；建立 PGlite 与外部 PostgreSQL 集成测试矩阵；覆盖安装、迁移、权限、跨项目、会话、并发、事务、检查幂等；E2E 每用例隔离数据。验收：本地 PGlite 全绿、CI PostgreSQL service 通过、覆盖率达到门槛。
 - [~] **ENG-03 工具链/依赖来源未锁定**（复审：成立）。处理：固定 Node（`.node-version`/CI 精确版本）、锁定 Rust toolchain、Compose 基础镜像固定版本/摘要；锁文件规范化到官方 npm registry；依赖 security audit。验收：干净环境按锁定版本构建；CI 不使用浮动 stable/22。 
 - [x] **ENG-04 版本号漂移、无单一来源**（复审：成立）。处理：根版本作为唯一来源；同步所有 workspace、desktop、Cargo.lock、产物与文档；CI 校验版本一致；`set-version` 统一。验收：CI 校验通过，发布标签与清单一致。
-- [~] **ENG-05 无签名/SBOM/来源证明，Actions 未按 SHA 固定**（复审：成立）。处理：Actions 固定 commit SHA；增加 SBOM、校验和、OIDC provenance/attestation；签名凭据存在时签名，否则正式发布作业明确失败；镜像 digest 与签名。验收：Workflow 输出 SBOM/provenance；Actions SHA 检查通过；无签名凭据不会生成“正式版”。
+- [x] **ENG-05 无签名/SBOM/来源证明，Actions 未按 SHA 固定**（复审：成立）。处理：Actions 固定 commit SHA；增加 SBOM、校验和、OIDC provenance/attestation；容器镜像 digest 与 cosign 签名。处置更新：所有者决定 Windows 构建不启用代码签名，发布工作流已移除签名门禁。
 - [~] **ENG-06 无发布审批/晋升/回滚闭环、坏版本可移动 latest**（复审：成立）。处理：受保护 environment；构建不可变；tag/latest 仅从已验证产物晋升；禁止重跑覆盖已发布资产；回滚 runbook 和数据库前向兼容原则；失败发布标记/撤回。验收：存在人工审批门和可执行回滚步骤；文档与 workflow 一致。
 - [~] **ENG-07 CI 只构建不运行最终 Docker/安装包**（复审：成立）。处理：CI 构建生产 dist 后运行 E2E；容器构建后启动、健康、非 root、重启持久化 smoke；Windows 安装包/便携包在干净环境静默安装、启动、卸载 smoke；并生成报告。验收：CI 作业包含运行验证而不是只 build/push。
 - [x] **ENG-08 缺少 Linux 原生/离线/ARM 产物**（复审：成立，发布覆盖缺口）。处理：发布 OCI 多架构 amd64/arm64 digest 与离线镜像 tar；至少明确支持矩阵；按能力增加 Linux 服务归档。验收：Linux 用户不依赖未知手机构建的镜像；Release 有校验产物或明确声明仅容器交付。 
@@ -153,7 +153,6 @@
 
 - [~] **RLS/双数据库角色**：仓库约定明确要求应用层隔离，单连接池是有意简化；不引入 RLS，不以“缺少 RLS”作为缺陷。补偿：加强跨项目集成测试与所有查询的 projectId 约束。
 - [~] **邀请 token 邮箱不绑定**：邀请是可转交的一次性高熵 bearer 链接；在邮箱未验证前，邮箱匹配会制造虚假安全感。保留 bearer 语义，但缩短暴露面、UI 明示、接受确认和审计；若未来引入邮件验证再评估邮箱绑定。
-- [~] **代码签名凭据缺失**：没有受信任证书/云签名凭据是外部阻塞。工作：CI 支持签名、缺凭据时阻止正式发布；不把自签名当正式签名。
 - [~] **未实现邮件/找回密码/自动更新等产品能力**：作为已知产品限制记录，不作为隐藏 bug；相关安全兜底和发布说明保持准确。
 
 ## 验证记录
@@ -176,8 +175,8 @@
   - 根因修复（`b930403`）：创建定期任务时前端提交创建者浏览器 IANA 时区，服务端校验并随系列持久化（缺省回退 `PDCA_TIMEZONE`），新增 UTC 浏览器 E2E 与 API 集成测试；Playwright 默认时区/语言也固定为测试环境。
   - run [52412930602](https://github.com/justinzhou0928/pdca/actions/runs/52412930602)（`b930403`）：**全部作业成功**。verify 作业的 Typecheck/coverage/build/guard、Playwright 安装、Browser E2E（7 条通过，含 UTC 场景）、PostgreSQL dump/restore roundtrip（`projects=2, migrations=4`）均 success；dependency audit success；dependency review 仅在 PR 运行而跳过；CodeQL 因仓库未启用 code scanning 显式跳过。
 - 截至 2026-12-29 收尾，`main` 与 `origin/main` 同步，工作区干净；代码提交 `b930403` 及随后记录证据的文档提交均通过 GitHub Actions CI，最终本地门禁与远端 CI 均通过。
-- GitHub 仓库配置只读查询（2026-12-28）：`environments total=0`、`actions variables total=0`、`actions secrets total=0`。因此 `release` 环境审批保护、`ENABLE_CODEQL` 变量与 Windows 签名 secrets 均尚未配置，属于外部待办；不应把签名发布或 CodeQL 记为已验证。
-- 尚未能在本机执行的环境项：Docker 容器 smoke、CodeQL（需仓库启用代码扫描，私有仓库通常需要 GitHub Advanced Security）、Windows 干净机器安装/升级/卸载完整矩阵、带受信任证书的签名发布。PostgreSQL 备份恢复往返已用本地 PostgreSQL 17.6 实测，并已在 CI run 52412930602 的服务容器中实际运行成功。
+- GitHub 仓库配置只读查询（2026-12-28）：`environments total=0`、`actions variables total=0`、`actions secrets total=0`。因此 `release` 环境审批保护与 `ENABLE_CODEQL` 变量尚未配置；CodeQL 未验证。
+- 尚未能在本机执行的环境项：Docker 容器 smoke、CodeQL（需仓库启用代码扫描，私有仓库通常需要 GitHub Advanced Security）、Windows 干净机器安装/升级/卸载完整矩阵。PostgreSQL 备份恢复往返已用本地 PostgreSQL 17.6 实测，并已在 CI run 52412930602 的服务容器中实际运行成功。
 - 2026-12-29 真实 PostgreSQL 本地实测（官方 Windows 便携版 PostgreSQL 17.6，位于忽略目录 `.tools`，测试库可丢弃）：
   - `PDCA_TEST_DATABASE_URL=... npm run test:coverage -w @pdca/server`：22 个测试文件 / 71 条通过，1 个文件 / 1 条跳过（`backup-restore.integration.test.ts` 为 PGlite 专属）；覆盖率 Statements 79.1%、Branches 65.07%、Functions 78.68%、Lines 84.35%。此前外部 PostgreSQL 下失败的两个测试均属测试自身的错误假设：`db.integration.test.ts` 的串行断言与预期回滚未处理拒绝；本次还修复了 `desktop-session.integration.test.ts` 依赖“库里没有其他测试留下的管理员”的状态依赖（beforeEach `db.reset()`）。
   - `PDCA_PG_BIN=... PDCA_TEST_DATABASE_URL=... npm run test:backup-restore`：通过。流程为 `pg_dump --format=custom` → 新建临时库 → `pg_restore` → 验证标记行、`app.projects` 与 `app.schema_migrations` 计数（projects=1, migrations=4）→ 删除探针行/临时库；CI 用 `PDCA_PG_CONTAINER` 在 `postgres:17.12-alpine` 容器内执行相同脚本（已加入 `ci.yml` 的 `verify` 作业，待推送后实际运行）。
