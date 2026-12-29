@@ -175,7 +175,7 @@
   - run [52411475001](https://github.com/justinzhou0928/pdca/actions/runs/52411475001)（`207fe23`）：类型检查、覆盖率、真实 PostgreSQL、Biome/actionlint/env 校验均通过；Browser E2E 失败于 UTC 浏览器与 Asia/Shanghai 业务时区导致的日期错位。
   - 根因修复（`b930403`）：创建定期任务时前端提交创建者浏览器 IANA 时区，服务端校验并随系列持久化（缺省回退 `PDCA_TIMEZONE`），新增 UTC 浏览器 E2E 与 API 集成测试；Playwright 默认时区/语言也固定为测试环境。
   - run [52412930602](https://github.com/justinzhou0928/pdca/actions/runs/52412930602)（`b930403`）：**全部作业成功**。verify 作业的 Typecheck/coverage/build/guard、Playwright 安装、Browser E2E（7 条通过，含 UTC 场景）、PostgreSQL dump/restore roundtrip（`projects=2, migrations=4`）均 success；dependency audit success；dependency review 仅在 PR 运行而跳过；CodeQL 因仓库未启用 code scanning 显式跳过。
-- 截至 2026-12-29 收尾，`main` 与 `origin/main` 同步（`b930403` 已推送），工作区干净；最终本地门禁与远端 CI 均通过。
+- 截至 2026-12-29 收尾，`main` 与 `origin/main` 同步，工作区干净；代码提交 `b930403` 及随后记录证据的文档提交均通过 GitHub Actions CI，最终本地门禁与远端 CI 均通过。
 - GitHub 仓库配置只读查询（2026-12-28）：`environments total=0`、`actions variables total=0`、`actions secrets total=0`。因此 `release` 环境审批保护、`ENABLE_CODEQL` 变量与 Windows 签名 secrets 均尚未配置，属于外部待办；不应把签名发布或 CodeQL 记为已验证。
 - 尚未能在本机执行的环境项：Docker 容器 smoke、CodeQL（需仓库启用代码扫描，私有仓库通常需要 GitHub Advanced Security）、Windows 干净机器安装/升级/卸载完整矩阵、带受信任证书的签名发布。PostgreSQL 备份恢复往返已用本地 PostgreSQL 17.6 实测，并已在 CI run 52412930602 的服务容器中实际运行成功。
 - 2026-12-29 真实 PostgreSQL 本地实测（官方 Windows 便携版 PostgreSQL 17.6，位于忽略目录 `.tools`，测试库可丢弃）：
