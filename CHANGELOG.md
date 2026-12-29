@@ -7,6 +7,7 @@
 ### Changed
 
 - 桌面 Tauri 产品名改为纯 ASCII 的 `PDCA`，未重命名的原始构建文件名不再包含中文；发布产物继续使用 `PDCA-<版本>-setup.exe` 与 `PDCA-<版本>-portable.zip`，主程序为 `PDCA.exe`。
+- README 顶部版本徽章由过期的 `v2` 更新为 `0.3.0`，并纳入 `set-version` 版本同步与校验来源。
 
 ## [0.3.0] - 2026-12-28
 

@@ -4,7 +4,7 @@
   <p><strong>把每一个目标，拆成今天可以推进的一步。</strong></p>
   <p>自托管、中文优先的 PDCA 目标与任务管理工具。<br />从成功标准到任务执行，从周期检查到复盘改进，在一个地方完成闭环。</p>
   <p>
-    <img src="https://img.shields.io/badge/version-v2-6D5DF6?style=flat-square" alt="version v2" />
+    <img src="https://img.shields.io/badge/version-0.3.0-6D5DF6?style=flat-square" alt="version 0.3.0" />
     <img src="https://img.shields.io/badge/Node.js-22%2B-3C873A?style=flat-square&logo=nodedotjs&logoColor=white" alt="Node.js 22+" />
     <img src="https://img.shields.io/badge/TypeScript-strict-3178C6?style=flat-square&logo=typescript&logoColor=white" alt="TypeScript strict" />
     <img src="https://img.shields.io/badge/Tauri-2-FFC131?style=flat-square&logo=tauri&logoColor=111111" alt="Tauri 2" />

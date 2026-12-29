@@ -77,6 +77,24 @@ if (!checkOnly) {
   );
 }
 
+const readmePath = join(root, "README.md");
+const readme = readFileSync(readmePath, "utf8");
+const readmeBadge =
+  /(https:\/\/img\.shields\.io\/badge\/version-)([^-\s]+)(-6D5DF6\?style=flat-square" alt="version )([^"]+)(")/;
+const badgeMatch = readmeBadge.exec(readme);
+if (!badgeMatch) throw new Error("could not find the README version badge");
+track("README.md", badgeMatch[2]);
+if (!checkOnly) {
+  const encoded = encodeURIComponent(version).replaceAll("-", "--");
+  writeFileSync(
+    readmePath,
+    readme.replace(
+      readmeBadge,
+      `${badgeMatch[1]}${encoded}${badgeMatch[3]}${version}${badgeMatch[5]}`,
+    ),
+  );
+}
+
 const mismatches = observed.filter((item) => item.actual !== version);
 if (checkOnly) {
   if (mismatches.length > 0) {

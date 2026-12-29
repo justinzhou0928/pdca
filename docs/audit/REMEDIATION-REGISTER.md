@@ -64,7 +64,7 @@
 | FE-15 | x | 归并入 DATA-09，不重复修复。 |
 | ENG-02 | x | 服务端全量覆盖率阈值与 PGlite 集成测试通过；GitHub Actions 的真实 PostgreSQL 17.12 矩阵在 run 52412930602 通过（22 个测试文件通过、1 个 PGlite 专属跳过，71 条通过/1 条跳过）；本地用真实 PostgreSQL 17.6 同样通过，并修复了桌面引导测试跨文件残留管理员的状态依赖与 CI 浏览器时区问题。 |
 | ENG-03 | ~ | Node 22.24.0、Rust 1.101.0、npm 11.20.0、精确依赖版本与锁文件已固定；镜像使用精确 tag。剩余：基础镜像未固定 registry digest。 |
-| ENG-04 | x | 单一版本源 0.3.0；`set-version` 同步 10 个来源，`validate:version` 通过并纳入 verify。 |
+| ENG-04 | x | 单一版本源 0.3.0；`set-version` 同步 11 个来源（含 README 版本徽章），`validate:version` 通过并纳入 verify。 |
 | ENG-05 | x | Actions 全部固定 40 位 SHA（validate:config 通过）；发布包含 SPDX SBOM、SHA-256、容器 buildx provenance/cosign 签名；所有者决定 Windows 构建不启用代码签名，签名门禁已移除。`v0.3.0` 已实际发布成功（run 52438744223）；用户所有的私有仓库不支持 artifact attestation，Windows provenance 步骤按条件跳过。 |
 | ENG-06 | ~ | 发布使用 `environment: release`，文档给出不可变 tag、回滚 runbook；剩余：GitHub 环境 required reviewers 配置与真实回滚演练需仓库管理员完成。 |
 | ENG-07 | ~ | CI 运行 build 后 E2E；发布工作流含容器启动/健康/安装/管理员/readyz smoke。剩余：Windows 安装包在全新机器上的静默安装/升级/卸载 smoke 未自动化。 |
