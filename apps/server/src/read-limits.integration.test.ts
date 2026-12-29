@@ -76,6 +76,10 @@ describe("read path upper bounds", () => {
            from generate_series(1, 501) g`,
         [projectId, userId],
       );
+      await db.pool.query(
+        "update app.objectives set next_check_at = now() - interval '1 hour' where project_id = $1",
+        [projectId],
+      );
     });
 
     const timelineResponse = await app.request(
@@ -105,5 +109,29 @@ describe("read path upper bounds", () => {
     const objectives = (await objectivesResponse.json()) as Array<{ title: string }>;
     expect(objectives).toHaveLength(500);
     expect(objectives.some((objective) => objective.title === "extra-501")).toBe(true);
+
+    const now = Date.now();
+    const calendarResponse = await app.request(
+      jsonRequest(
+        `/api/calendar?from=${now - 7_200_000}&to=${now + 86_400_000}&scope=all`,
+        "GET",
+        undefined,
+        headers,
+      ),
+    );
+    expect(calendarResponse.status).toBe(200);
+    const calendar = (await calendarResponse.json()) as {
+      events: Array<{ kind: string; title: string }>;
+    };
+    expect(calendar.events.filter((event) => event.kind === "checkin")).toHaveLength(502);
+
+    const weeklyResponse = await app.request(
+      jsonRequest("/api/dashboard/weekly", "GET", undefined, headers),
+    );
+    expect(weeklyResponse.status).toBe(200);
+    const weekly = (await weeklyResponse.json()) as {
+      pendingCheckIns: Array<{ title: string }>;
+    };
+    expect(weekly.pendingCheckIns).toHaveLength(502);
   });
 });

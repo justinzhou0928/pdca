@@ -76,7 +76,8 @@ export async function getCalendarEvents(
     ...new Set(allRows.map((row) => row.ownerId).filter((id): id is string => Boolean(id))),
   ];
   const actors = await loadActors(db, actorIds);
-  const objectives = await listObjectives(db, ctx.projectId, {});
+  // Calendar completeness must not inherit the objectives API page cap.
+  const objectives = await listObjectives(db, ctx.projectId, {}, { limit: null });
 
   let reminderRows: Array<typeof reminders.$inferSelect> = [];
   if (workIds.length > 0) {

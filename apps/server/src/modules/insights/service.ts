@@ -33,7 +33,7 @@ export async function getTodayDashboard(
   projectId: string,
   now: number = Date.now(),
 ): Promise<TodayDashboard> {
-  const allObjectives = await listObjectives(db, projectId, { status: "active" });
+  const allObjectives = await listObjectives(db, projectId, { status: "active" }, { limit: null });
   const allWorkItems = await listWorkItems(db, projectId, {});
   const horizon = now + WEEK_MS;
 
@@ -70,7 +70,7 @@ export async function getWeeklyDashboard(
   const from = start.valueOf();
   const to = start.add(7, "day").valueOf() - 1;
 
-  const objectives = await listObjectives(db, projectId, {});
+  const objectives = await listObjectives(db, projectId, {}, { limit: null });
   const allWorkItems = await listWorkItems(db, projectId, {});
   const objectiveById = new Map(objectives.map((objective) => [objective.id, objective]));
 

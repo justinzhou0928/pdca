@@ -45,3 +45,5 @@ data/
 backups/
 backup/
 pdca-*.sql
+
+desktop/src-tauri/gen/

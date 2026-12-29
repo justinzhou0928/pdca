@@ -24,21 +24,20 @@ export async function addWorklog(
     throw badRequest("工时时间不能晚于当前时间");
   }
 
-  const item = (
+  const initial = (
     await db
       .select()
       .from(workItems)
       .where(and(eq(workItems.projectId, ctx.projectId), eq(workItems.id, workItemId)))
       .limit(1)
   )[0];
-  if (!item) throw notFound("任务不存在");
-  if (item.status === "cancelled") throw invalidTransition("已取消任务不能登记工时");
-  if (item.objectiveId !== null) {
+  if (!initial) throw notFound("任务不存在");
+  if (initial.objectiveId !== null) {
     const objective = (
       await db
         .select({ status: objectives.status })
         .from(objectives)
-        .where(and(eq(objectives.projectId, ctx.projectId), eq(objectives.id, item.objectiveId)))
+        .where(and(eq(objectives.projectId, ctx.projectId), eq(objectives.id, initial.objectiveId)))
         .limit(1)
         .for("update")
     )[0];
@@ -47,6 +46,21 @@ export async function addWorklog(
       throw invalidTransition("目标已关闭，不能登记工时");
     }
   }
+  // Lock order matches task updates: objective first, then the task row. Re-reading under the
+  // lock closes the race where the task is cancelled between the initial read and the insert.
+  const item = (
+    await db
+      .select()
+      .from(workItems)
+      .where(and(eq(workItems.projectId, ctx.projectId), eq(workItems.id, workItemId)))
+      .limit(1)
+      .for("update")
+  )[0];
+  if (!item) throw notFound("任务不存在");
+  if (item.objectiveId !== initial.objectiveId) {
+    throw invalidTransition("任务归属已变化，请刷新后重试");
+  }
+  if (item.status === "cancelled") throw invalidTransition("已取消任务不能登记工时");
 
   const row = (
     await db

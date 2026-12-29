@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import dayjs from "dayjs";
 import type { CalendarEvent, CalendarScope, ObjectiveSummary, WorkItem } from "@pdca/shared";
 import { ApiError, calendarApi, objectivesApi, remindersApi, workItemsApi } from "../../api/client";
@@ -57,7 +57,10 @@ export function TodayPage() {
     queryKey: ["calendar", projectId, range?.from, range?.to, scope],
     queryFn: () => calendarApi.range(projectId!, range!.from, range!.to, scope),
     enabled: Boolean(projectId && range),
-    placeholderData: keepPreviousData,
+    // Reuse the previous range only within the same project; never show project A's events
+    // while project B is selected.
+    placeholderData: (previousData, previousQuery) =>
+      previousQuery?.queryKey[1] === projectId ? previousData : undefined,
   });
 
   const reminderMutation = useMutation({

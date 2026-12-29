@@ -22,4 +22,10 @@ describe("activity summaries", () => {
       activitySummary("objective.closed", { title: "缩短交付周期", outcome: "cancelled" }),
     ).toContain("终止目标");
   });
+
+  it("工时事件显示数字分钟数", () => {
+    expect(activitySummary("worklog.created", { minutes: 45, itemTitle: "联调" })).toBe(
+      "记录 45 分钟工时",
+    );
+  });
 });

@@ -47,6 +47,18 @@ interface RequestContext {
   projectId: string;
 }
 
+let authEpoch = 0;
+
+/** Bumped whenever the signed-in identity changes so late 401s cannot affect a newer session. */
+export function currentAuthEpoch(): number {
+  return authEpoch;
+}
+
+export function advanceAuthEpoch(): number {
+  authEpoch += 1;
+  return authEpoch;
+}
+
 async function request<T>(
   path: string,
   init: RequestInit = {},
@@ -55,11 +67,14 @@ async function request<T>(
   const headers = new Headers(init.headers);
   if (init.body !== undefined) headers.set("Content-Type", "application/json");
   if (context) headers.set("X-Project-Id", context.projectId);
+  const epoch = authEpoch;
 
   const response = await fetch(`/api${path}`, { ...init, headers });
   const payload: unknown = await response.json().catch(() => null);
   if (!response.ok) {
-    if (response.status === 401) window.dispatchEvent(new Event("pdca:unauthorized"));
+    if (response.status === 401) {
+      window.dispatchEvent(new CustomEvent("pdca:unauthorized", { detail: { epoch } }));
+    }
     const body = payload as { error?: { code?: string; message?: string } } | null;
     const message =
       body?.error?.message ??

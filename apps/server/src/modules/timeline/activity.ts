@@ -14,7 +14,11 @@ const WORK_STATUS_LABEL: Record<string, string> = {
 };
 
 const stringValue = (data: Record<string, unknown>, key: string): string =>
-  typeof data[key] === "string" ? (data[key] as string) : "";
+  typeof data[key] === "string"
+    ? (data[key] as string)
+    : typeof data[key] === "number"
+      ? String(data[key])
+      : "";
 
 /** Human-readable projection for the read-only activity feed. */
 export function activitySummary(kind: ActivityKind, data: Record<string, unknown>): string {

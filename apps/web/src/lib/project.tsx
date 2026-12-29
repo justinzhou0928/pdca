@@ -4,6 +4,7 @@ import {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
   type ReactNode,
 } from "react";
@@ -33,6 +34,7 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
   const [selectedProjectId, setSelectedProjectId] = useState<string | null>(() =>
     localStorage.getItem("pdca.project.id"),
   );
+  const previousProjectIdRef = useRef<string | null>(null);
   const projectsQuery = useQuery({
     queryKey: ["projects"],
     queryFn: projectsApi.list,
@@ -45,6 +47,18 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (currentProject) localStorage.setItem("pdca.project.id", currentProject.id);
   }, [currentProject]);
+
+  // A selected project can disappear without an explicit switch (archived/removed elsewhere).
+  // Treat that fallback like a project switch so stale detail routes and caches are cleared.
+  const currentProjectId = currentProject?.id ?? null;
+  useEffect(() => {
+    const previous = previousProjectIdRef.current;
+    previousProjectIdRef.current = currentProjectId;
+    if (previous === null || previous === currentProjectId) return;
+    removeProjectScopedQueries(queryClient);
+    const safeRoute = safeProjectRouteAfterSwitch(location.pathname);
+    if (safeRoute) navigate(safeRoute, { replace: true });
+  }, [currentProjectId, location.pathname, navigate, queryClient]);
 
   const selectProject = useCallback(
     (projectId: string) => {

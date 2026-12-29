@@ -114,24 +114,18 @@ export async function latestChecksFor(
   const result = new Map<number, CheckIn>();
   if (objectiveIds.length === 0) return result;
 
+  // DISTINCT ON keeps the newest row per objective inside PostgreSQL instead of loading the
+  // complete check-in history and deduplicating it in memory.
   const rows = await db
-    .select()
+    .selectDistinctOn([checkIns.objectiveId])
     .from(checkIns)
     .where(and(eq(checkIns.projectId, projectId), inArray(checkIns.objectiveId, objectiveIds)))
-    .orderBy(desc(checkIns.createdAt), desc(checkIns.id));
-  const latestRows: CheckInRow[] = [];
-  const seen = new Set<number>();
-  for (const row of rows) {
-    if (!seen.has(row.objectiveId)) {
-      seen.add(row.objectiveId);
-      latestRows.push(row);
-    }
-  }
+    .orderBy(checkIns.objectiveId, desc(checkIns.createdAt), desc(checkIns.id));
   const actors = await loadActors(
     db,
-    latestRows.map((row) => row.createdBy),
+    rows.map((row) => row.createdBy),
   );
-  for (const row of latestRows) {
+  for (const row of rows) {
     result.set(row.objectiveId, toCheckIn(row, actorOf(actors, row.createdBy)));
   }
   return result;

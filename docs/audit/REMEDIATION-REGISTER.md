@@ -180,3 +180,13 @@
 - 2026-12-29 真实 PostgreSQL 本地实测（官方 Windows 便携版 PostgreSQL 17.6，位于忽略目录 `.tools`，测试库可丢弃）：
   - `PDCA_TEST_DATABASE_URL=... npm run test:coverage -w @pdca/server`：22 个测试文件 / 71 条通过，1 个文件 / 1 条跳过（`backup-restore.integration.test.ts` 为 PGlite 专属）；覆盖率 Statements 79.1%、Branches 65.07%、Functions 78.68%、Lines 84.35%。此前外部 PostgreSQL 下失败的两个测试均属测试自身的错误假设：`db.integration.test.ts` 的串行断言与预期回滚未处理拒绝；本次还修复了 `desktop-session.integration.test.ts` 依赖“库里没有其他测试留下的管理员”的状态依赖（beforeEach `db.reset()`）。
   - `PDCA_PG_BIN=... PDCA_TEST_DATABASE_URL=... npm run test:backup-restore`：通过。流程为 `pg_dump --format=custom` → 新建临时库 → `pg_restore` → 验证标记行、`app.projects` 与 `app.schema_migrations` 计数（projects=1, migrations=4）→ 删除探针行/临时库；CI 用 `PDCA_PG_CONTAINER` 在 `postgres:17.12-alpine` 容器内执行相同脚本（已加入 `ci.yml` 的 `verify` 作业，待推送后实际运行）。
+- 2026-12-29 发布前二次复核（独立代码审计 + 全量门禁）确认并修复的隐藏问题：
+  - 首次安装 `POST /api/setup/apply` 在创建管理员阶段失败后关闭连接池，但 `identity/auth.ts` 仍缓存旧池的 Better Auth/Drizzle 实例，同一进程重试会永久失败；改为按连接池缓存认证实例，并支持“账号已创建、角色未授予”时的同凭据幂等重试。`bootstrap.integration.test.ts` 新增重试用例。
+  - `worklog-service.ts` 在读取任务后、锁定目标前检查取消状态，外部 PostgreSQL 下可与任务取消并发写入工时；改为按“目标 → 任务行”顺序加锁后重读状态。
+  - `db:migrate` CLI 只读 `DATABASE_URL`，忽略安装向导写入的 `pdca.config.json`；改为与启动路径共用 `resolveDatabase` 选择逻辑。
+  - 日历/周检查/Today 内部复用目标列表 500 条上限导致第 501 个目标被静默遗漏；内部消费者改为不受 API 上限约束，最新检查改用 `DISTINCT ON`（`read-limits.integration.test.ts` 覆盖 502 个目标的日历与周检查结果）。
+  - 归档项目仍被周期任务调度器物化；候选查询排除归档项目，恢复后继续按窗口补齐。单条损坏系列改为独立保存点隔离，不再回滚整批。远期重复规则按真实首个发生日扩展初始窗口，避免“每周一”但 `dtstart` 不是周一时返回 400。`calendar.integration.test.ts` 新增 3 条用例。
+  - 前端修复：`/join` 因回调身份变化或刷新失败永久 loading；周视图按浏览器本地时刻换算服务端周键导致跨时区跳周；Today 日历 `keepPreviousData` 在切换项目后短暂显示上一项目事件；旧会话/匿名阶段的 401 清空新会话缓存；退出失败停留在 loading；归档项目后项目列表与详情路由未刷新。新增 `JoinPage.test.tsx`、`week-range.test.ts` 及 `auth.test.tsx` 代际/恢复用例。
+  - 其他：工时事件摘要正确显示数字分钟数；所有权转移接管待邀请成员时清理令牌哈希；桌面 `desktop/scripts/set-version.mjs` 仅为转发层，已删除并由 `desktop/package.json` 直接调用根脚本；桌面配置文档修正 `authSecret` 强度校验与 `server.log` 轮转说明，配置测试改名为未知字段容忍测试并使用符合 Node 校验的密钥。
+  - 已知残余：全天任务/目标日期仍以绝对时刻保存，跨时区查看或编辑可能偏移，已记入 `CHANGELOG.md` 的已知限制。
+  - 本次复核最终本地门禁：`npm run verify` exit 0（服务端 23 个测试文件 / 77 条通过，覆盖 Statements 79.88%、Branches 66.95%、Functions 79.16%、Lines 85.18%；前端 16 个文件 / 45 条通过；Biome 173 个文件 0 诊断；重复率 0.44%，全部文件 ≤400 行）；`npm run test:e2e` exit 0（7 条浏览器流程全部通过，含修复后的邀请接受流程）。

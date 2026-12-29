@@ -1,8 +1,7 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import dayjs from "dayjs";
-import isoWeek from "dayjs/plugin/isoWeek.js";
 import type { ObjectiveSummary } from "@pdca/shared";
 import { dashboardApi } from "../../api/client";
 import { formatDate, formatDateTime, formatShortDate } from "../../lib/format";
@@ -10,18 +9,13 @@ import { useProject } from "../../lib/project";
 import { Avatar, CheckStatusPill, ErrorPanel, Icon, Loading, StatusPill } from "../../lib/ui";
 import { PageHero } from "../../components/PageHero";
 import { CheckInDrawer } from "../objectives/CheckInDrawer";
-
-dayjs.extend(isoWeek);
-
-function toWeekParam(ms: number): string {
-  const day = dayjs(ms);
-  return `${day.isoWeekYear()}-W${String(day.isoWeek()).padStart(2, "0")}`;
-}
+import { isoWeekBounds, shiftIsoWeek } from "./week-range";
 
 export function WeeklyPage() {
   const { currentProject, can } = useProject();
   const projectId = currentProject?.id;
   const [week, setWeek] = useState<string | undefined>(undefined);
+  const [currentWeek, setCurrentWeek] = useState<string | null>(null);
   const [checking, setChecking] = useState<ObjectiveSummary | null>(null);
 
   const query = useQuery({
@@ -29,6 +23,11 @@ export function WeeklyPage() {
     queryFn: () => dashboardApi.weekly(projectId!, week),
     enabled: Boolean(projectId),
   });
+
+  const currentData = query.data;
+  useEffect(() => {
+    if (week === undefined && currentData) setCurrentWeek(currentData.week);
+  }, [currentData, week]);
 
   if (query.isPending) return <Loading />;
   if (query.isError) {
@@ -41,11 +40,16 @@ export function WeeklyPage() {
   }
 
   const data = query.data;
-  const periodStart = dayjs(data.period.from);
-  const previousWeek = periodStart.subtract(7, "day");
-  const nextWeek = periodStart.add(7, "day");
-  const canGoNext = nextWeek.valueOf() <= Date.now();
-  const isCurrentWeek = data.week === toWeekParam(Date.now());
+  // Server-provided week keys and civil dates keep navigation correct when the browser
+  // timezone differs from the server business timezone.
+  const bounds = isoWeekBounds(data.week);
+  const periodStart = bounds?.start ?? dayjs(data.period.from);
+  const periodEnd = bounds?.end ?? dayjs(data.period.to);
+  const previousWeek = shiftIsoWeek(data.week, -1);
+  const nextWeek = shiftIsoWeek(data.week, 1);
+  const currentWeekKey = currentWeek ?? data.week;
+  const canGoNext = nextWeek !== null && nextWeek <= currentWeekKey;
+  const isCurrentWeek = data.week === currentWeekKey;
   const waitingCount = data.pendingCheckIns.length;
 
   return (
@@ -54,13 +58,14 @@ export function WeeklyPage() {
         icon="calendar"
         eyebrow="周检查 · Weekly Check-in"
         title="看看哪里需要你决定下一步"
-        subtitle={`${periodStart.format("MM月DD日")} — ${dayjs(data.period.to).format("MM月DD日")} · 不统计“做了多少”，先对照结果，然后决定继续、调整还是收口。`}
+        subtitle={`${periodStart.format("MM月DD日")} — ${periodEnd.format("MM月DD日")} · 不统计“做了多少”，先对照结果，然后决定继续、调整还是收口。`}
         actions={
           <>
             <button
               className="btn"
               type="button"
-              onClick={() => setWeek(toWeekParam(previousWeek.valueOf()))}
+              disabled={!previousWeek}
+              onClick={() => previousWeek && setWeek(previousWeek)}
             >
               <Icon name="calendar" /> 上一周
             </button>
@@ -76,7 +81,7 @@ export function WeeklyPage() {
               className="btn"
               type="button"
               disabled={!canGoNext}
-              onClick={() => setWeek(toWeekParam(nextWeek.valueOf()))}
+              onClick={() => nextWeek && setWeek(nextWeek)}
             >
               下一周 <Icon name="arrow-right" />
             </button>

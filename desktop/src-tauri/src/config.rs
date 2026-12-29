@@ -239,17 +239,17 @@ mod tests {
     }
 
     #[test]
-    fn reads_existing_config_with_legacy_fields() {
+    fn ignores_unknown_fields_in_existing_config() {
         let directory = temporary_directory();
         let path = directory.join("desktop-config.json");
         fs::write(
             &path,
-            r#"{"email":"legacy@pdca.local","authSecret":"0123456789abcdef","password":"old-field"}"#,
+            r#"{"email":"existing@pdca.local","authSecret":"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef","unknown":"field"}"#,
         )
         .unwrap();
         let config = load_or_create_config(&path).unwrap();
-        assert_eq!(config.email, "legacy@pdca.local");
-        assert_eq!(config.auth_secret, "0123456789abcdef");
+        assert_eq!(config.email, "existing@pdca.local");
+        assert_eq!(config.auth_secret.len(), 64);
         fs::remove_dir_all(directory).unwrap();
     }
 

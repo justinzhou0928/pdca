@@ -41,7 +41,11 @@ export function AdminPage() {
   });
 
   async function refresh(): Promise<void> {
-    await queryClient.invalidateQueries({ queryKey: ["admin"] });
+    await Promise.all([
+      queryClient.invalidateQueries({ queryKey: ["admin"] }),
+      // 归档/恢复会改变项目切换器；当前项目被归档时 ProjectProvider 也会清理旧路由缓存。
+      queryClient.invalidateQueries({ queryKey: ["projects"] }),
+    ]);
   }
 
   async function toggleArchived(project: AdminProject): Promise<void> {

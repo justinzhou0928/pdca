@@ -136,7 +136,7 @@ async function completeFirstStage(completion: SetupCompletion): Promise<void> {
       writeDatabaseSelection(selection);
       configurationSaved = true;
       const { createInitialAdmin } = await import("./modules/identity/auth.js");
-      await createInitialAdmin(completion.admin);
+      await createInitialAdmin(completion.admin, pool);
     });
     console.log(`[pdca] 数据库配置已保存：${databaseConfigPath()}`);
     if (selection.type === "pglite") {
@@ -160,7 +160,7 @@ async function completeAdminStage(completion: SetupCompletion): Promise<void> {
   const pool = getPool();
   await pool.exclusive(async () => {
     const { createInitialAdmin } = await import("./modules/identity/auth.js");
-    await createInitialAdmin(completion.admin);
+    await createInitialAdmin(completion.admin, pool);
   });
   console.log("[pdca] 平台管理员已创建。");
   await mountMainApp(pool);

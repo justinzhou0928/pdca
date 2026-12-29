@@ -1,4 +1,4 @@
-import { and, asc, eq, gte, lt, lte, sql } from "drizzle-orm";
+import { and, asc, eq, gte, isNull, lt, lte, sql } from "drizzle-orm";
 import { Temporal } from "@js-temporal/polyfill";
 import { RRuleTemporal } from "rrule-temporal";
 import {
@@ -11,6 +11,7 @@ import { readServerConfig } from "../../infra/config.js";
 import type { PgDb, PgPool, ProjectContext } from "../../infra/db.js";
 import { actorOf, loadActors } from "../../infra/actors.js";
 import { badRequest, notFound } from "../../infra/errors.js";
+import { projects } from "../access/schema.js";
 import { objectives } from "../objectives/schema.js";
 import { writeActivity } from "../timeline/write.js";
 import { toWorkItem, type WorkItemRow } from "../work/dto.js";
@@ -180,6 +181,10 @@ export async function materializeRecurringTasks(
         objectiveId: recurringTaskSeries.objectiveId,
       })
       .from(recurringTaskSeries)
+      .innerJoin(
+        projects,
+        and(eq(projects.id, recurringTaskSeries.projectId), isNull(projects.archivedAt)),
+      )
       .where(
         and(
           eq(recurringTaskSeries.active, true),
@@ -191,61 +196,69 @@ export async function materializeRecurringTasks(
 
     let createdCount = 0;
     for (const candidate of candidates) {
-      if (candidate.objectiveId !== null) {
-        const objective = (
-          await db
-            .select({ status: objectives.status })
-            .from(objectives)
-            .where(
-              and(
-                eq(objectives.projectId, candidate.projectId),
-                eq(objectives.id, candidate.objectiveId),
-              ),
-            )
-            .limit(1)
-            .for("update")
-        )[0];
-        if (!objective || objective.status === "achieved" || objective.status === "cancelled") {
-          await db
+      try {
+        // One bad series must not roll back the whole batch. Each series commits through its
+        // own savepoint inside the outer advisory-locked transaction.
+        createdCount += await db.transaction(async (tx) => {
+          if (candidate.objectiveId !== null) {
+            const objective = (
+              await tx
+                .select({ status: objectives.status })
+                .from(objectives)
+                .where(
+                  and(
+                    eq(objectives.projectId, candidate.projectId),
+                    eq(objectives.id, candidate.objectiveId),
+                  ),
+                )
+                .limit(1)
+                .for("update")
+            )[0];
+            if (!objective || objective.status === "achieved" || objective.status === "cancelled") {
+              await tx
+                .update(recurringTaskSeries)
+                .set({ active: false, updatedAt: now })
+                .where(eq(recurringTaskSeries.id, candidate.id));
+              return 0;
+            }
+          }
+          const series = (
+            await tx
+              .select()
+              .from(recurringTaskSeries)
+              .where(eq(recurringTaskSeries.id, candidate.id))
+              .limit(1)
+              .for("update")
+          )[0];
+          if (!series?.active) return 0;
+          if (series.materializedUntil.getTime() >= threshold.getTime()) return 0;
+          const windowStart = new Date(
+            Math.max(
+              series.dtstart.getTime(),
+              series.materializedUntil.getTime(),
+              now.getTime() - SERIES_BACKFILL_DAYS * DAY_MS,
+            ),
+          );
+          const rows =
+            windowStart.getTime() <= horizon.getTime()
+              ? await materializeOccurrences(
+                  tx,
+                  series,
+                  windowStart,
+                  horizon,
+                  now,
+                  series.materializedUntil,
+                )
+              : [];
+          await tx
             .update(recurringTaskSeries)
-            .set({ active: false, updatedAt: now })
-            .where(eq(recurringTaskSeries.id, candidate.id));
-          continue;
-        }
+            .set({ materializedUntil: horizon, updatedAt: now })
+            .where(eq(recurringTaskSeries.id, series.id));
+          return rows.length;
+        });
+      } catch (error) {
+        console.error(`[recurrence] 系列 ${candidate.id} 生成失败，跳过本次批次`, error);
       }
-      const series = (
-        await db
-          .select()
-          .from(recurringTaskSeries)
-          .where(eq(recurringTaskSeries.id, candidate.id))
-          .limit(1)
-          .for("update")
-      )[0];
-      if (!series?.active) continue;
-      if (series.materializedUntil.getTime() >= threshold.getTime()) continue;
-      const windowStart = new Date(
-        Math.max(
-          series.dtstart.getTime(),
-          series.materializedUntil.getTime(),
-          now.getTime() - SERIES_BACKFILL_DAYS * DAY_MS,
-        ),
-      );
-      const rows =
-        windowStart.getTime() <= horizon.getTime()
-          ? await materializeOccurrences(
-              db,
-              series,
-              windowStart,
-              horizon,
-              now,
-              series.materializedUntil,
-            )
-          : [];
-      createdCount += rows.length;
-      await db
-        .update(recurringTaskSeries)
-        .set({ materializedUntil: horizon, updatedAt: now })
-        .where(eq(recurringTaskSeries.id, series.id));
     }
     return createdCount;
   });
@@ -289,8 +302,13 @@ export async function createRecurringTask(
   const reminderOffsets = normalizeReminderOffsets(input.reminderOffsetsMinutes);
   const rrule = buildRRuleText(recurrence, dtstart, timezone);
   const now = new Date();
+  // dtstart is the rule anchor, not necessarily an occurrence (e.g. a weekly rule whose
+  // selected weekday differs from the due date). Include the real first occurrence in the
+  // initial window even when the start date is far in the future.
+  const firstOccurrence = ruleOf({ rrule, timezone, dtstart }).next(dtstart, true);
+  if (!firstOccurrence) throw badRequest("重复规则没有产生任务，请检查重复设置");
   const horizon = new Date(
-    Math.max(now.getTime() + SERIES_HORIZON_DAYS * DAY_MS, dtstart.getTime()),
+    Math.max(now.getTime() + SERIES_HORIZON_DAYS * DAY_MS, firstOccurrence.epochMilliseconds),
   );
   const ownerId = input.ownerId ?? ctx.userId;
   const series = (

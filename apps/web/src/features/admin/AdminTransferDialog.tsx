@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import type { AdminProject, OwnershipTransferInvitation } from "@pdca/shared";
 import { ApiError, adminApi } from "../../api/client";
 import { formatDateTime } from "../../lib/format";
@@ -28,6 +28,7 @@ export function AdminTransferDialog({
   onClose: () => void;
 }) {
   const toast = useToast();
+  const queryClient = useQueryClient();
   const users = useQuery({
     queryKey: ["admin", "users"],
     queryFn: adminApi.users,
@@ -48,6 +49,7 @@ export function AdminTransferDialog({
     setError(null);
     try {
       const result = await adminApi.requestTransfer(project.id, userId);
+      void queryClient.invalidateQueries({ queryKey: ["admin"] });
       setInvitation(result);
       setLink(buildTransferLink(result));
       toast.showToast("确认链接已生成");

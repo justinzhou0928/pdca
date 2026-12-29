@@ -9,7 +9,7 @@ import { isLoopbackIp, normalizeClientIpHeaders, resolveClientIp } from "./infra
 import { readServerConfig } from "./infra/config.js";
 import { logger } from "./infra/logger.js";
 import { httpRequestDurationSeconds, httpRequestsTotal, renderMetrics } from "./infra/metrics.js";
-import { auth, authMethods } from "./modules/identity/auth.js";
+import { authMethods, getAuth } from "./modules/identity/auth.js";
 import type { PgPool } from "./infra/db.js";
 import { errorHandler, runIn, zodHook, type AppEnv, type SessionUser } from "./infra/http.js";
 import { AppError, unauthorized } from "./infra/errors.js";
@@ -42,7 +42,8 @@ export interface AppDeps {
 
 export function createApp(deps: AppDeps): Hono<AppEnv> {
   const app = new Hono<AppEnv>();
-  const getSession = deps.getSessionUser ?? getSessionUser;
+  const getSession =
+    deps.getSessionUser ?? ((headers: Headers) => getSessionUser(deps.pool, headers));
   const desktop = desktopBootstrap();
   const config = readServerConfig();
   const exactTrustedOrigins = new Set(
@@ -154,13 +155,13 @@ export function createApp(deps: AppDeps): Hono<AppEnv> {
       );
     }
     const headers = normalizeClientIpHeaders(c, config.trustedProxyCidrs);
-    return auth.handler(new Request(c.req.raw, { headers }));
+    return getAuth(deps.pool).handler(new Request(c.req.raw, { headers }));
   });
 
   // The Tauri WebView cannot inherit a Node-side session. Desktop builds opt in with a
   // per-launch bearer token and a loopback-only URL to establish the local session.
   if (desktop) {
-    app.route("/api/desktop", desktopSessionRoutes(desktop));
+    app.route("/api/desktop", desktopSessionRoutes(desktop, deps.pool));
   }
 
   app.get("/metrics", async (c) => {

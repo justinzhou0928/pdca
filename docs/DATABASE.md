@@ -91,7 +91,7 @@
 ## 4. 迁移机制
 
 - 迁移文件位于 [apps/server/src/db/pg/migrations](../apps/server/src/db/pg/migrations)，命名为 `NNNN_描述.sql`（从 `0000` 连续编号）。
-- `npm run dev` / `npm start` 启动时会自动执行未应用的迁移；也可以手动运行 `npm run db:migrate`。
+- `npm run dev` / `npm start` 启动时会自动执行未应用的迁移；也可以手动运行 `npm run db:migrate`。手动命令与启动路径使用同一数据库选择顺序：`DATABASE_URL` → 安装向导写入的 `pdca.config.json` → 内置 PGlite；尚未配置时失败退出而不是静默创建另一套 PGlite。
 - 迁移器在 [apps/server/src/db/pg/migrate.ts](../apps/server/src/db/pg/migrate.ts)：
    - 使用 PostgreSQL advisory lock，并在 PGlite 启动路径额外由 `pool.exclusive` 保护，避免多个实例同时迁移；
   - 每个文件在独立事务中执行，成功后把文件名写入 `app.schema_migrations`；

@@ -1,7 +1,8 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { Hono } from "hono";
+import type { PgPool } from "../../infra/db.js";
 import type { AppEnv } from "../../infra/http.js";
-import { auth, grantInitialAdmin } from "./auth.js";
+import { getAuth, grantInitialAdmin } from "./auth.js";
 
 const LOCAL_ACCOUNT_CONTEXT = "pdca-local-account-v1";
 const LOCAL_ACCOUNT_EMAIL = "local@pdca.local";
@@ -52,11 +53,12 @@ export function tokenMatches(expected: string, actual: string): boolean {
 }
 
 async function authRequest(
+  pool: PgPool,
   path: string,
   body: Record<string, string>,
   bootstrap: DesktopBootstrap,
 ): Promise<Response> {
-  return auth.handler(
+  return getAuth(pool).handler(
     new Request(`${bootstrap.baseUrl}/api/auth/${path}`, {
       method: "POST",
       headers: {
@@ -69,11 +71,12 @@ async function authRequest(
   );
 }
 
-async function localSession(bootstrap: DesktopBootstrap): Promise<Response> {
+async function localSession(pool: PgPool, bootstrap: DesktopBootstrap): Promise<Response> {
   const credentials = { email: bootstrap.email, password: bootstrap.password };
-  let authResponse = await authRequest("sign-in/email", credentials, bootstrap);
+  let authResponse = await authRequest(pool, "sign-in/email", credentials, bootstrap);
   if (authResponse.status === 401) {
     authResponse = await authRequest(
+      pool,
       "sign-up/email",
       { name: "本地用户", ...credentials },
       bootstrap,
@@ -91,7 +94,7 @@ async function localSession(bootstrap: DesktopBootstrap): Promise<Response> {
     .json()
     .catch(() => null)) as { user?: { id?: string } } | null;
   if (payload?.user?.id) {
-    await grantInitialAdmin(payload.user.id);
+    await grantInitialAdmin(pool, payload.user.id);
   }
 
   const headers = new Headers({
@@ -105,14 +108,14 @@ async function localSession(bootstrap: DesktopBootstrap): Promise<Response> {
   return new Response(JSON.stringify({ ok: true }), { status: 200, headers });
 }
 
-export function desktopSessionRoutes(bootstrap: DesktopBootstrap): Hono<AppEnv> {
+export function desktopSessionRoutes(bootstrap: DesktopBootstrap, pool: PgPool): Hono<AppEnv> {
   const routes = new Hono<AppEnv>();
   routes.post("/session", (c) => {
     const token = c.req.header("x-desktop-bootstrap-token") ?? "";
     if (!tokenMatches(bootstrap.token, token)) {
       return c.json({ error: { code: "NOT_FOUND", message: "接口不存在" } }, 404);
     }
-    return localSession(bootstrap);
+    return localSession(pool, bootstrap);
   });
   return routes;
 }

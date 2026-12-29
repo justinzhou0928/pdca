@@ -63,7 +63,7 @@ describe("identity bootstrap", () => {
       email: "root@example.test",
       password: "bootstrap-password-123",
     });
-    const response = await identity.auth.handler(
+    const response = await identity.getAuth(db.pool).handler(
       new Request("http://127.0.0.1:3000/api/auth/sign-up/email", {
         method: "POST",
         headers: { "content-type": "application/json", origin: "http://127.0.0.1:3000" },
@@ -82,5 +82,36 @@ describe("identity bootstrap", () => {
       ]),
     );
     expect(await projectCount(row.rows[0]!.id)).toBe(1);
+  });
+
+  it("finishes a bootstrap retry after a user was created without admin", async () => {
+    await db.reset();
+    const signUp = await identity.getAuth(db.pool).handler(
+      new Request("http://127.0.0.1:3000/api/auth/sign-up/email", {
+        method: "POST",
+        headers: { "content-type": "application/json", origin: "http://127.0.0.1:3000" },
+        body: JSON.stringify({
+          name: "半完成管理员",
+          email: "retry@example.test",
+          password: "bootstrap-password-123",
+        }),
+      }),
+    );
+    expect(signUp.status).toBe(200);
+    expect(await userRole("retry@example.test")).toBeNull();
+
+    await identity.createInitialAdmin({
+      email: "retry@example.test",
+      password: "bootstrap-password-123",
+    });
+    expect(await userRole("retry@example.test")).toBe("admin");
+    const row = await db.pool.exclusive(() =>
+      db.pool.query<{ id: string; count: string }>(
+        `select u.id, (select count(*)::text from app.projects p where p.owner_id = u.id) as count
+           from auth."user" u where u.email = $1`,
+        ["retry@example.test"],
+      ),
+    );
+    expect(row.rows[0]?.count).toBe("1");
   });
 });

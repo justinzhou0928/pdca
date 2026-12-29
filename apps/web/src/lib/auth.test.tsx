@@ -5,6 +5,7 @@ import { useState } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { AuthProvider, useAuth } from "./auth";
 import * as authApi from "../api/auth";
+import { advanceAuthEpoch, currentAuthEpoch } from "../api/client";
 import type { AuthUser } from "../api/auth";
 
 vi.mock("../api/auth", async (importOriginal) => {
@@ -116,10 +117,11 @@ describe("AuthProvider 会话状态机", () => {
     const clearSpy = vi.spyOn(queryClient, "clear");
     const pending = deferred<AuthUser | null>();
     getSessionMock.mockReturnValueOnce(pending.promise);
+    const epoch = currentAuthEpoch();
     act(() => {
-      window.dispatchEvent(new Event("pdca:unauthorized"));
-      window.dispatchEvent(new Event("pdca:unauthorized"));
-      window.dispatchEvent(new Event("pdca:unauthorized"));
+      window.dispatchEvent(new CustomEvent("pdca:unauthorized", { detail: { epoch } }));
+      window.dispatchEvent(new CustomEvent("pdca:unauthorized", { detail: { epoch } }));
+      window.dispatchEvent(new CustomEvent("pdca:unauthorized", { detail: { epoch } }));
     });
     expect(getSessionMock).toHaveBeenCalledTimes(2);
     expect(clearSpy).toHaveBeenCalledTimes(1);
@@ -139,6 +141,34 @@ describe("AuthProvider 会话状态机", () => {
     await act(async () => oldRequest.resolve(null));
     expect(screen.getByTestId("status")).toHaveTextContent("authenticated");
     expect(screen.getByTestId("user")).toHaveTextContent(user.email);
+  });
+
+  it("匿名状态或旧会话代际的 401 不触发清理与刷新", async () => {
+    getSessionMock.mockResolvedValueOnce(null);
+    const queryClient = renderAuth();
+    await waitFor(() => expect(screen.getByTestId("status")).toHaveTextContent("anonymous"));
+    const clearSpy = vi.spyOn(queryClient, "clear");
+    act(() => {
+      window.dispatchEvent(
+        new CustomEvent("pdca:unauthorized", { detail: { epoch: currentAuthEpoch() } }),
+      );
+    });
+    expect(getSessionMock).toHaveBeenCalledTimes(1);
+    expect(clearSpy).not.toHaveBeenCalled();
+    await act(async () => {
+      getSessionMock.mockResolvedValueOnce(user);
+    });
+    await userEvent.click(screen.getByRole("button", { name: "强制刷新" }));
+    await waitFor(() => expect(screen.getByTestId("status")).toHaveTextContent("authenticated"));
+    const staleEpoch = currentAuthEpoch();
+    advanceAuthEpoch();
+    clearSpy.mockClear();
+    act(() => {
+      window.dispatchEvent(new CustomEvent("pdca:unauthorized", { detail: { epoch: staleEpoch } }));
+    });
+    expect(getSessionMock).toHaveBeenCalledTimes(2);
+    expect(clearSpy).not.toHaveBeenCalled();
+    expect(screen.getByTestId("status")).toHaveTextContent("authenticated");
   });
 
   it("退出服务端失败时保留登录态并返回错误", async () => {
@@ -165,5 +195,27 @@ describe("AuthProvider 会话状态机", () => {
     await userEvent.click(screen.getByRole("button", { name: "退出" }));
     await waitFor(() => expect(screen.getByTestId("status")).toHaveTextContent("anonymous"));
     expect(queryClient.getQueryData(["keep"])).toBeUndefined();
+  });
+
+  it("退出失败时从被中止的刷新中恢复登录态", async () => {
+    getSessionMock.mockResolvedValueOnce(user);
+    signOutMock.mockRejectedValueOnce(new authApi.AuthRequestError("退出登录失败"));
+    renderAuth();
+    await waitFor(() => expect(screen.getByTestId("status")).toHaveTextContent("authenticated"));
+    const pending = deferred<AuthUser | null>();
+    getSessionMock.mockReturnValueOnce(pending.promise);
+    act(() => {
+      window.dispatchEvent(
+        new CustomEvent("pdca:unauthorized", { detail: { epoch: currentAuthEpoch() } }),
+      );
+    });
+    await waitFor(() => expect(screen.getByTestId("status")).toHaveTextContent("loading"));
+    getSessionMock.mockResolvedValueOnce(user);
+    await userEvent.click(screen.getByRole("button", { name: "退出" }));
+    await waitFor(() =>
+      expect(screen.getByTestId("signout-message")).toHaveTextContent("退出登录失败"),
+    );
+    await waitFor(() => expect(screen.getByTestId("status")).toHaveTextContent("authenticated"));
+    expect(screen.getByTestId("user")).toHaveTextContent(user.email);
   });
 });

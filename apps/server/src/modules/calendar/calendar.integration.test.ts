@@ -279,4 +279,113 @@ describe("bounded recurring task materialization", () => {
     const invalid = await createSeries("Not/AZone");
     expect(invalid.status).toBe(400);
   });
+
+  it("materializes a far-future weekly rule whose selected weekday follows dtstart", async () => {
+    const { user, projectId } = await setup();
+    const { createRecurringTask } = await import("./recurrence-service.js");
+    const dueAt = Date.now() + 200 * DAY_MS;
+    const codes = ["SU", "MO", "TU", "WE", "TH", "FR", "SA"] as const;
+    const nextWeekday = codes[(new Date(dueAt).getUTCDay() + 1) % 7]!;
+    const created = await db.pool.transaction((tx) =>
+      createRecurringTask(
+        tx,
+        { projectId, userId: user.id, role: "owner" },
+        {
+          title: "远期每周任务",
+          dueAt,
+          allDay: false,
+          recurrence: { freq: "WEEKLY", weekdays: [nextWeekday], count: 1, timezone: "UTC" },
+        },
+      ),
+    );
+    expect(created.occurrenceAt).not.toBeNull();
+    expect(created.occurrenceAt!).toBeGreaterThan(dueAt);
+    expect(created.occurrenceAt!).toBeLessThanOrEqual(dueAt + DAY_MS);
+  });
+
+  it("stops materializing series in archived projects and resumes after restore", async () => {
+    const { user, projectId } = await setup();
+    const { createRecurringTask } = await import("./recurrence-service.js");
+    const now = new Date();
+    const first = await db.pool.transaction((tx) =>
+      createRecurringTask(
+        tx,
+        { projectId, userId: user.id, role: "owner" },
+        {
+          title: "归档项目周期任务",
+          dueAt: now.getTime(),
+          allDay: true,
+          recurrence: { freq: "DAILY" },
+        },
+      ),
+    );
+    const seriesId = first.recurrenceSeriesId!;
+    const before = await countOccurrences(db.pool, seriesId);
+    await db.pool.exclusive(async () => {
+      await db.pool.query("update app.projects set archived_at = now() where id = $1", [projectId]);
+      await db.pool.query(
+        "update app.recurring_task_series set materialized_until = now() - interval '2 days' where id = $1",
+        [seriesId],
+      );
+    });
+    expect(await materializeRecurringTasks(db.pool, now)).toBe(0);
+    expect(await countOccurrences(db.pool, seriesId)).toBe(before);
+
+    await db.pool.exclusive(() =>
+      db.pool.query("update app.projects set archived_at = null where id = $1", [projectId]),
+    );
+    // Existing occurrences are already materialized up to now+90d; advancing the clock must
+    // extend the horizon again once the project is restored.
+    const later = new Date(now.getTime() + 2 * DAY_MS);
+    expect(await materializeRecurringTasks(db.pool, later)).toBeGreaterThan(0);
+    expect(await countOccurrences(db.pool, seriesId)).toBeGreaterThan(before);
+  });
+
+  it("isolates a broken series so healthy series still materialize", async () => {
+    const { user, projectId } = await setup();
+    const timezone = "Asia/Shanghai";
+    const now = new Date();
+    const dtstart = new Date(now.getTime() - 3 * DAY_MS);
+    await db.pool.exclusive(async () => {
+      await db.pool.query(
+        `insert into app.recurring_task_series
+           (id, project_id, objective_id, title, owner_id, rrule, timezone, dtstart, all_day,
+            reminder_offsets_minutes, active, materialized_until, created_by, created_at, updated_at)
+         values ($1, $2, null, '损坏系列', $3, 'FREQ=NOTREAL', $4, $5, true, '[]'::jsonb, true,
+                 $6, $3, $7, $7)`,
+        [
+          randomUUID(),
+          projectId,
+          user.id,
+          timezone,
+          dtstart,
+          new Date(now.getTime() - 5 * DAY_MS),
+          now,
+        ],
+      );
+      await db.pool.query(
+        `insert into app.recurring_task_series
+           (id, project_id, objective_id, title, owner_id, rrule, timezone, dtstart, all_day,
+            reminder_offsets_minutes, active, materialized_until, created_by, created_at, updated_at)
+         values ($1, $2, null, '健康系列', $3, $4, $5, $6, true, '[]'::jsonb, true, $7, $3, $8, $8)`,
+        [
+          randomUUID(),
+          projectId,
+          user.id,
+          buildRRuleText({ freq: "DAILY" }, dtstart, timezone),
+          timezone,
+          dtstart,
+          new Date(now.getTime() - 4 * DAY_MS),
+          now,
+        ],
+      );
+    });
+    expect(await materializeRecurringTasks(db.pool, now)).toBeGreaterThan(0);
+    const healthy = await db.pool.exclusive(() =>
+      db.pool.query<{ count: string }>(
+        "select count(*)::text as count from app.work_items where title = '健康系列'",
+      ),
+    );
+    expect(Number(healthy.rows[0]?.count ?? 0)).toBeGreaterThan(0);
+  });
 });

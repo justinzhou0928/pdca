@@ -212,7 +212,12 @@ export async function acceptProjectTransfer(
       if (emailMembership) {
         await db
           .update(projectMembers)
-          .set({ userId: targetUser.id, role: "owner" })
+          .set({
+            userId: targetUser.id,
+            role: "owner",
+            inviteTokenHash: null,
+            inviteExpiresAt: null,
+          })
           .where(eq(projectMembers.id, emailMembership.id));
       } else {
         await db.insert(projectMembers).values({

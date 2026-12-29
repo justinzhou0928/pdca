@@ -30,6 +30,11 @@ export interface ListObjectivesQuery {
   status?: "active" | "closed" | ObjectiveStatus;
 }
 
+export interface ListObjectivesOptions {
+  /** null disables the API cap for internal consumers that must see every objective. */
+  limit?: number | null;
+}
+
 interface MetricColumns {
   metricName: string | null;
   metricUnit: string | null;
@@ -113,13 +118,15 @@ export async function listObjectives(
   db: PgDb,
   projectId: string,
   query: ListObjectivesQuery = {},
+  options: ListObjectivesOptions = {},
 ): Promise<ObjectiveSummary[]> {
-  const rows = await db
+  const base = db
     .select()
     .from(objectives)
     .where(filterCondition(projectId, query))
-    .orderBy(desc(objectives.updatedAt), desc(objectives.id))
-    .limit(500);
+    .orderBy(desc(objectives.updatedAt), desc(objectives.id));
+  const limit = options.limit === undefined ? 500 : options.limit;
+  const rows = limit === null ? await base : await base.limit(limit);
   if (rows.length === 0) return [];
 
   const ids = rows.map((row) => row.id);

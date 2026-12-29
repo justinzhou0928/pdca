@@ -1,11 +1,11 @@
-import { auth } from "../identity/auth.js";
+import { getAuth } from "../identity/auth.js";
 import type { PgPool, ProjectContext } from "../../infra/db.js";
 import type { SessionUser } from "../../infra/http.js";
 import type { ProjectRole } from "@pdca/shared";
 
 /** Better Auth session → local session user. */
-export async function getSessionUser(headers: Headers): Promise<SessionUser | null> {
-  const result = await auth.api.getSession({ headers });
+export async function getSessionUser(pool: PgPool, headers: Headers): Promise<SessionUser | null> {
+  const result = await getAuth(pool).api.getSession({ headers });
   if (!result) return null;
   const user = result.user as {
     id: string;
