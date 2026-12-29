@@ -29,7 +29,7 @@ CI（main / PR）
 Release（v* tag）
    ├── test（verify + E2E）
    ├── windows-portable（release environment）
-   │     └── PDCA.exe → 打包 → SBOM → SHA256SUMS → provenance
+   │     └── pdca-project.exe → 打包 → SBOM → SHA256SUMS → provenance
    └── container（release environment）
          └── buildx amd64+arm64 → SBOM/provenance → push → cosign sign → 容器 smoke
                    │
@@ -41,7 +41,7 @@ Release（v* tag）
 |---|---|
 | `verify` | `npm run verify`（含前端测试、全服务端覆盖率门禁、配置校验）与 E2E；CI 在真实 PostgreSQL 服务上再跑一遍数据库集成测试 |
 | `audit` / `dependency-review` / `codeql` | 生产及开发依赖漏洞、PR 依赖变化；CodeQL 需仓库先启用 code scanning（私有仓库需要 GitHub Advanced Security）并设置 Actions 变量 `ENABLE_CODEQL=true`，否则该作业显式跳过而不是伪装通过 |
-| `windows-portable` | 构建 PDCA.exe、生成 NSIS 安装包与便携包、生成 SPDX JSON SBOM、SHA-256、GitHub build provenance；任何步骤失败都不发布 |
+| `windows-portable` | 构建 pdca-project.exe、生成 NSIS 安装包与便携包、生成 SPDX JSON SBOM、SHA-256、GitHub build provenance；任何步骤失败都不发布 |
 | `container` | 构建 `linux/amd64` 与 `linux/arm64` 镜像，推送精确版本 tag，生成 SBOM 与 provenance，用 cosign keyless 签名，并在推后运行容器 smoke |
 | `github-release` | 仅在 Windows 构建和容器作业都成功后创建/更新 GitHub Release |
 
@@ -59,8 +59,8 @@ Linux 采用原子化容器交付而非离线 tar 是明确的范围决策：容
 
 ### Windows
 
-- `PDCA-<version>-setup.exe`：NSIS 当前用户安装包。
-- `PDCA-<version>-portable.zip`：`PDCA.exe` 与运行时。
+- `pdca-project_<version>_x64-setup.exe`：NSIS 当前用户安装包。
+- `pdca-project_<version>_x64-portable.zip`：`pdca-project.exe` 与运行时。
 - `pdca-windows-runtime.spdx.json`：运行时的 SPDX SBOM。
 - `SHA256SUMS.txt`：所有 Windows 发布文件的 SHA-256。
 - GitHub artifact attestation（仅公开仓库或账号/仓库已启用该功能时）：由 `actions/attest-build-provenance` 关联到每个文件摘要，可通过 GitHub CLI 验证来源；用户所有的私有仓库该功能不可用，此时跳过该步骤并保留 SBOM 与 SHA-256。

@@ -5,18 +5,18 @@
 ## 1. 定位
 
 - **同一套核心**：Tauri 2 只负责窗口、原生菜单、单实例与生命周期；业务 API、前端、数据库仍是仓库里的 `apps/server`、`apps/web`、`packages/shared` 与内置 PGlite，不维护第二套后端。
-- **Rust 只存在于桌面外壳与构建阶段**：`desktop/src-tauri` 编译为 `PDCA.exe`，不再像 Electron 那样携带 Chromium。业务代码全部仍是 TypeScript；终端用户不需要安装 Rust 或 Node。
+- **Rust 只存在于桌面外壳与构建阶段**：`desktop/src-tauri` 编译为 `pdca-project.exe`，不再像 Electron 那样携带 Chromium。业务代码全部仍是 TypeScript；终端用户不需要安装 Rust 或 Node。
 - **离线单用户工作区**：首次启动自动创建本机账号并直接进入工作台，不显示注册/登录流程；数据目录与旧 Electron 桌面版保持一致。
 - **两种分发形态**：
-  - `PDCA-<版本>-setup.exe`：NSIS 按当前用户安装的安装包，不需要管理员权限。
-  - `PDCA-<版本>-portable.zip`：解压后直接运行 `PDCA.exe`，不安装、不写注册表。
+  - `pdca-project_<版本>_x64-setup.exe`：NSIS 按当前用户安装的安装包，不需要管理员权限。
+  - `pdca-project_<版本>_x64-portable.zip`：解压后直接运行 `pdca-project.exe`，不安装、不写注册表。
 - **前置条件：系统 WebView2 Runtime**：Windows 11 与多数已更新的 Windows 10 已自带。NSIS 安装包使用 `downloadBootstrapper`：目标机器缺少 WebView2 时，安装程序会联网下载并静默安装 Evergreen Runtime；**首次安装需要联网**。便携包不包含 WebView2 安装器，目标机器必须已经安装 WebView2，否则窗口无法创建。两种形态都不包含离线安装器或固定版本运行时。
 - **首发范围**：Windows x64。macOS/Linux 桌面包、自动更新、系统级通知与云端同步不在范围内。
 
 ## 2. 运行结构
 
 ```text
-PDCA.exe（Tauri 2 外壳，Rust 编译，约 4.5 MiB）
+pdca-project.exe（Tauri 2 外壳，Rust 编译，约 4.5 MiB）
    │  1. 使用 %APPDATA%\PDCA 下的 desktop-config.json 和 PGlite 数据目录
    │  2. 生成本轮随机启动令牌与健康挑战值，删除上一次的握手文件
    │     以 PORT=0 启动内置 Node，由操作系统分配回环端口
@@ -148,8 +148,8 @@ npm run dist:win
 
 该命令会运行 `prepare:runtime`、`tauri build`（NSIS 目标）和打包脚本，输出：
 
-- `release/PDCA-<版本>-setup.exe`：按当前用户安装的安装包，普通用户权限即可。
-- `release/PDCA-<版本>-portable.zip`：免安装包，包含 `PDCA.exe` 与 `runtime/`。
+- `release/pdca-project_<版本>_x64-setup.exe`：按当前用户安装的安装包，普通用户权限即可。
+- `release/pdca-project_<版本>_x64-portable.zip`：免安装包，包含 `pdca-project.exe` 与 `runtime/`。
 - 打包脚本会打印两个文件的 SHA-256；CI 还会生成 `SHA256SUMS.txt`。
 
 本机构建实测（Node 22.24.0、Rust 1.101、Tauri CLI 2.13.1；仅本地验证）：
@@ -160,7 +160,7 @@ npm run dist:win
 | 本地构建 0.3.0 便携包（Node 22.24.0） | 50.0 MiB | 由同一 release 可执行文件与运行时打包 |
 | GitHub Release `v0.2.1` 安装包（Node 22） | 30.3 MiB | 从 Release 下载并校验摘要，已实际安装、启动与卸载验证 |
 | GitHub Release `v0.2.1` 便携包（Node 22） | 48.7 MiB | 发布工作流构建；Node 22 运行时已验证真实窗口 |
-| 便携包内的 `PDCA.exe` | 4.5 MiB | Tauri 外壳，不含 Chromium |
+| 便携包内的 `pdca-project.exe` | 4.5 MiB | Tauri 外壳，不含 Chromium |
 | 便携包内的运行时目录 | 137.8 MiB | 其中 Node 可执行文件约 95.5 MiB、依赖约 41.4 MiB |
 
 作为对比，迁移前 Electron 免安装单文件为 121.5 MiB，解包后约 476.9 MiB；安装包下降约 72%。便携包使用 ZIP 压缩，比 NSIS 安装包大约 20 MiB。便携包内的运行时包含当前构建机的完整 Node 可执行文件；进一步压缩需要替换 Node 运行时并改用 SQLite，这不在本次迁移范围内。

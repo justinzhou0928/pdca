@@ -93,8 +93,8 @@ docker compose logs -f pdca         # 全新实例首次启动时读取本次安
 
 最终用户可从 [GitHub Releases](https://github.com/justinzhou0928/pdca/releases/latest) 下载发布工作流生成的附件：
 
-- `PDCA-<版本>-setup.exe`：按当前用户安装，无需管理员权限。
-- `PDCA-<版本>-portable.zip`：解压后直接运行 `PDCA.exe`。
+- `pdca-project_<版本>_x64-setup.exe`：按当前用户安装，无需管理员权限。
+- `pdca-project_<版本>_x64-portable.zip`：解压后直接运行 `pdca-project.exe`。
 
 桌面版安装包约 30–34 MiB、便携包约 49–54 MiB（体积取决于打包机的 Node 版本），业务服务端仍然是 TypeScript；Rust 只用于编译 Tauri 外壳，终端用户不需要安装 Rust 或 Node。数据默认位于 `%APPDATA%\PDCA`，与服务器版不自动同步。
 
