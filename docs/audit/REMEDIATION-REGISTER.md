@@ -192,3 +192,4 @@
   - 本次复核最终本地门禁：`npm run verify` exit 0（服务端 23 个测试文件 / 78 条通过，覆盖 Statements 79.97%、Branches 66.95%、Functions 79.49%、Lines 85.26%；前端 16 个文件 / 45 条通过；Biome 173 个文件 0 诊断；重复率 0.44%，全部文件 ≤400 行）；`npm run test:e2e` exit 0（7 条浏览器流程全部通过，含修复后的邀请接受流程）。
   - 首次 `v0.3.0` 发布运行暴露两处发布链路缺陷：Windows 作业先执行根构建写入构建戳、再运行 `set-version` 改写锁定输入，导致运行时准备阶段判定 dist 过期；容器构建阶段未复制根 `scripts/`，`npm run build` 找不到 `build-stamp.mjs`。已将版本同步移到根构建之前、在 Docker 构建阶段复制 `scripts/`，随后重新触发同一版本发布。
   - 容器 smoke 进一步暴露：安装向导挂载期间 `/api/livez` 落入通用 `/api/*` 的 503 兜底，容器存活探针在首次安装前永远失败。已为 setup 阶段提供独立的 `/api/livez`（200）与 `/api/readyz`（503），并新增 `setup-app.test.ts` 用例。
+  - 继续执行容器 smoke 暴露生产镜像包含 `node_modules/vitest`：根锁文件中 Vitest/Vite 因 `better-auth` 的可选 peer 被标记为 `devOptional`，`npm ci --omit=dev` 仍会安装。运行时安装改为 `npm ci --omit=dev --omit=optional`（本地隔离验证 117 个包，Vitest/Vite/Playwright 均不存在，Better Auth 与 PGlite 保留）；同时发现 `docker/metadata-action` 默认自动追加 `latest` 与 RELEASE.md 的不可变标签约定冲突，已设置 `flavor: latest=false`。

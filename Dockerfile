@@ -31,7 +31,7 @@ COPY packages/shared/package.json packages/shared/
 COPY apps/server/package.json apps/server/
 COPY apps/web/package.json apps/web/
 RUN npm install -g npm@11.20.0 \
-    && npm ci --omit=dev --no-audit --no-fund
+    && npm ci --omit=dev --omit=optional --no-audit --no-fund
 
 COPY --from=build /app/packages/shared/dist ./packages/shared/dist
 COPY --from=build /app/apps/server/dist ./apps/server/dist

@@ -53,6 +53,7 @@
 - 移除桌面目录冗余的 `set-version` 转发脚本，改为直接调用根脚本；校正桌面配置、日志轮转与升级说明及对应测试。
 - 修复发布工作流：Windows 作业在根构建之后才同步标签版本，导致构建戳输入失效；Docker 构建阶段补齐根 `scripts/`，避免镜像构建找不到 `build-stamp`/清理/迁移复制脚本。
 - 修复首次安装向导阶段 `/api/livez` 被 503 拦截的问题：存活探针在数据库与管理员配置完成前保持可用，`/api/readyz` 在就绪前返回 503。
+- 修复发布镜像仍携带 Vitest/Vite：运行时安装改为 `npm ci --omit=dev --omit=optional`，避免 `better-auth` 的可选 peer 把测试工具作为 `devOptional` 装入生产镜像；容器元数据关闭自动 `latest` 标签，与发布文档的不可变标签约定一致。
 
 ### Known limitations
 
