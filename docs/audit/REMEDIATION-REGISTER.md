@@ -27,7 +27,7 @@
 | SEC-06 | x | Hono CSRF/Origin 校验统一挂载；跨来源写请求被拒绝；桌面与 SPA 正常（E2E、真实 WebView 验证）。 |
 | ARCH-01 | x | 828 个 `.npm/_cacache` 已 `git rm --cached`（本次提交保留删除），`.gitignore` 忽略 `.npm/`；`git ls-files .npm` 为空。 |
 | OPS-01 | x | 备份移到仓库外 `/var/backups/pdca/`，`umask 077`/600，文档加入 SHA-256 校验、加密与保留策略；仓库忽略 `backups/` 与 `*.sql`。 |
-| ENG-01 | ~ | `ci.yml` 覆盖 main/PR：类型、Biome lint/format、覆盖率、前端测试、真实 PostgreSQL、E2E、审计；`release.yml` 复用 test 作业。GitHub 已实际运行两轮，暴露并修复了租赁测试的数据库模式断言与未处理拒绝问题；最后修复 `ed49c73` 尚未推送复跑（用户要求次日统一推送），推送后确认绿色才关闭。 |
+| ENG-01 | x | `ci.yml` 覆盖 main/PR 的类型、Biome lint/format、覆盖率、前端测试、真实 PostgreSQL、E2E、审计与备份恢复；`release.yml` 复用 test 作业。实际运行曾暴露并修复 3 个测试/环境问题（外部 PostgreSQL 串行断言、未处理回滚拒绝、CI 浏览器 UTC 与业务时区错位）；2026-12-29 run 52412930602（`b930403`）全部作业成功（CodeQL 按配置跳过）。 |
 | DATA-01 | x | 系列持久化 IANA 时区（创建者浏览器时区，缺省回退业务时区；服务端校验），`rrule-temporal` + `@js-temporal/polyfill` 计算；DST/非本地时区测试与 UTC 浏览器 E2E 通过。 |
 | DATA-02 | x | `GET /api/calendar` 只读；后台调度器 5 分钟、30 天回补/90 天预生成、批量 100；`materialized_until` 防复活；集成测试通过。 |
 | DATA-03 | x | PGlite HTTP/后台/迁移共用 `pool.exclusive`；业务事务统一 Drizzle；服务代码裸 `BEGIN/COMMIT` 已移除，相关测试通过。 |
@@ -62,7 +62,7 @@
 | FE-13 | x | AdminPage 仅当前 tab 启用查询；前端测试通过。 |
 | FE-14 | x | web Vitest + jsdom/Testing Library 14 个测试文件全部通过，并纳入 `npm run verify`；E2E 关键路径通过。 |
 | FE-15 | x | 归并入 DATA-09，不重复修复。 |
-| ENG-02 | ~ | 服务端全量覆盖率阈值与 PGlite 集成测试通过；GitHub Actions 的真实 PostgreSQL 17.12 矩阵已实际运行（暴露并修复测试自身对两种数据库的错误假设）；本地另外用真实 PostgreSQL 17.6 实跑 22 个文件/71 条通过、1 条 PGlite 专属跳过，并修复了桌面引导测试跨文件残留管理员的状态依赖。最终推送后的 GitHub 绿跑仍待确认。 |
+| ENG-02 | x | 服务端全量覆盖率阈值与 PGlite 集成测试通过；GitHub Actions 的真实 PostgreSQL 17.12 矩阵在 run 52412930602 通过（22 个测试文件通过、1 个 PGlite 专属跳过，71 条通过/1 条跳过）；本地用真实 PostgreSQL 17.6 同样通过，并修复了桌面引导测试跨文件残留管理员的状态依赖与 CI 浏览器时区问题。 |
 | ENG-03 | ~ | Node 22.24.0、Rust 1.101.0、npm 11.20.0、精确依赖版本与锁文件已固定；镜像使用精确 tag。剩余：基础镜像未固定 registry digest。 |
 | ENG-04 | x | 单一版本源 0.3.0；`set-version` 同步 10 个来源，`validate:version` 通过并纳入 verify。 |
 | ENG-05 | ~ | Actions 全部固定 40 位 SHA（validate:config 通过）；发布含 SBOM、SHA-256、provenance、cosign。未实际执行：无签名证书不触发新 tag。 |
@@ -90,7 +90,7 @@
 - [x] **SEC-06 自定义 API 缺少统一 Origin/CSRF 防护**（复审：成立，同站子域条件成立）。处理：所有非安全方法统一 Origin 校验；浏览器写请求要求同源；使用 Hono 内置 CSRF/Origin 能力或统一中间件；无 CORS 跨源能力；文档说明非浏览器 API 的认证方式。验收：跨源/同站子域表单写请求 403；桌面和 SPA 正常。
 - [x] **ARCH-01 Git 跟踪 828 个 `.npm/_cacache` 文件**（二次盘点新发现，成立）。处理：停止跟踪并忽略 `.npm/`、缓存、备份和临时状态；仓库只保留源码/受控配置。验收：`git ls-files .npm` 为空；干净 clone 体积和文件数正常。
 - [x] **OPS-01 备份落入仓库目录和未忽略 `.sql`**（复审：成立）。处理：文档备份目录移出仓库，目录 700/文件 600；`.gitignore` 增加 `backups/`、根 `*.sql`；备份脚本生成校验和并标注加密/保留策略。验收：按文档命令不在工作区生成可误提交文件；忽略规则测试。
-- [~] **ENG-01 main/PR 没有 CI，tag 是首次验证**（复审：成立）。处理：增加 main/PR CI；测试、类型、构建、护栏、E2E 是必须项；发布工作流复用同一门禁。验收：PR/main 运行并阻止失败提交；发布前必过。
+- [x] **ENG-01 main/PR 没有 CI，tag 是首次验证**（复审：成立）。处理：增加 main/PR CI；测试、类型、构建、护栏、E2E 是必须项；发布工作流复用同一门禁。验收：PR/main 运行并阻止失败提交；发布前必过。
 
 ## P1 — 正确性、身份与发布可信度
 
@@ -131,7 +131,7 @@
 
 ## P1/P2 — 工程体系、发布与供应链
 
-- [~] **ENG-02 覆盖率门禁只含 2 个文件、无 DB 集成测试**（复审：成立）。处理：对全部服务端源码设真实覆盖率门槛；建立 PGlite 与外部 PostgreSQL 集成测试矩阵；覆盖安装、迁移、权限、跨项目、会话、并发、事务、检查幂等；E2E 每用例隔离数据。验收：本地 PGlite 全绿、CI PostgreSQL service 通过、覆盖率达到门槛。
+- [x] **ENG-02 覆盖率门禁只含 2 个文件、无 DB 集成测试**（复审：成立）。处理：对全部服务端源码设真实覆盖率门槛；建立 PGlite 与外部 PostgreSQL 集成测试矩阵；覆盖安装、迁移、权限、跨项目、会话、并发、事务、检查幂等；E2E 每用例隔离数据。验收：本地 PGlite 全绿、CI PostgreSQL service 通过、覆盖率达到门槛。
 - [~] **ENG-03 工具链/依赖来源未锁定**（复审：成立）。处理：固定 Node（`.node-version`/CI 精确版本）、锁定 Rust toolchain、Compose 基础镜像固定版本/摘要；锁文件规范化到官方 npm registry；依赖 security audit。验收：干净环境按锁定版本构建；CI 不使用浮动 stable/22。 
 - [x] **ENG-04 版本号漂移、无单一来源**（复审：成立）。处理：根版本作为唯一来源；同步所有 workspace、desktop、Cargo.lock、产物与文档；CI 校验版本一致；`set-version` 统一。验收：CI 校验通过，发布标签与清单一致。
 - [~] **ENG-05 无签名/SBOM/来源证明，Actions 未按 SHA 固定**（复审：成立）。处理：Actions 固定 commit SHA；增加 SBOM、校验和、OIDC provenance/attestation；签名凭据存在时签名，否则正式发布作业明确失败；镜像 digest 与签名。验收：Workflow 输出 SBOM/provenance；Actions SHA 检查通过；无签名凭据不会生成“正式版”。
@@ -172,10 +172,12 @@
 - GitHub Actions 实际运行记录（`main`，私有仓库，未启用 code scanning）：
   - run [52305083289](https://github.com/justinzhou0928/pdca/actions/runs/52305083289)（`072f369`）：dependency audit success；CodeQL failure：`Code scanning is not enabled for this repository`；verify 在真实 PostgreSQL 17.12 上失败于 `db.integration.test.ts` 的断言，因为测试错误地假设外部 PostgreSQL 也被 `pool.exclusive` 串行化。
   - run [52318828902](https://github.com/justinzhou0928/pdca/actions/runs/52318828902)（`1ca736d`）：CodeQL 已改为显式跳过；verify 的 20 个测试文件全部通过，但进程因预期回滚被 Vitest 记为未处理拒绝而 exit 1。
-  - 本地提交 `ed49c73` 在第二事务创建时立即挂载拒绝处理；本地 PGlite 单测通过。按用户要求“次日统一推送”，该提交及之后的本地改动尚未推送，因此远端 CI 尚未得到绿色运行；推送后必须确认 verify（含真实 PostgreSQL 与 E2E）通过。
-- 截至 2026-12-29 收尾，本地 `main` 已包含自 `ed49c73` 起的本地修复、测试与文档提交，工作区干净；推送全部提交后需重新观察 GitHub Actions（真实 PostgreSQL、E2E、Biome、actionlint、env 校验、备份恢复步骤）。
+  - run [52411475001](https://github.com/justinzhou0928/pdca/actions/runs/52411475001)（`207fe23`）：类型检查、覆盖率、真实 PostgreSQL、Biome/actionlint/env 校验均通过；Browser E2E 失败于 UTC 浏览器与 Asia/Shanghai 业务时区导致的日期错位。
+  - 根因修复（`b930403`）：创建定期任务时前端提交创建者浏览器 IANA 时区，服务端校验并随系列持久化（缺省回退 `PDCA_TIMEZONE`），新增 UTC 浏览器 E2E 与 API 集成测试；Playwright 默认时区/语言也固定为测试环境。
+  - run [52412930602](https://github.com/justinzhou0928/pdca/actions/runs/52412930602)（`b930403`）：**全部作业成功**。verify 作业的 Typecheck/coverage/build/guard、Playwright 安装、Browser E2E（7 条通过，含 UTC 场景）、PostgreSQL dump/restore roundtrip（`projects=2, migrations=4`）均 success；dependency audit success；dependency review 仅在 PR 运行而跳过；CodeQL 因仓库未启用 code scanning 显式跳过。
+- 截至 2026-12-29 收尾，`main` 与 `origin/main` 同步（`b930403` 已推送），工作区干净；最终本地门禁与远端 CI 均通过。
 - GitHub 仓库配置只读查询（2026-12-28）：`environments total=0`、`actions variables total=0`、`actions secrets total=0`。因此 `release` 环境审批保护、`ENABLE_CODEQL` 变量与 Windows 签名 secrets 均尚未配置，属于外部待办；不应把签名发布或 CodeQL 记为已验证。
-- 尚未能在本机执行的环境项：Docker 容器 smoke、CodeQL（需仓库启用代码扫描，私有仓库通常需要 GitHub Advanced Security）、Windows 干净机器安装/升级/卸载完整矩阵、带受信任证书的签名发布。PostgreSQL 备份恢复往返已用本地 PostgreSQL 17.6 实测；CI 服务容器内的同一脚本仍待推送后运行。
+- 尚未能在本机执行的环境项：Docker 容器 smoke、CodeQL（需仓库启用代码扫描，私有仓库通常需要 GitHub Advanced Security）、Windows 干净机器安装/升级/卸载完整矩阵、带受信任证书的签名发布。PostgreSQL 备份恢复往返已用本地 PostgreSQL 17.6 实测，并已在 CI run 52412930602 的服务容器中实际运行成功。
 - 2026-12-29 真实 PostgreSQL 本地实测（官方 Windows 便携版 PostgreSQL 17.6，位于忽略目录 `.tools`，测试库可丢弃）：
   - `PDCA_TEST_DATABASE_URL=... npm run test:coverage -w @pdca/server`：22 个测试文件 / 71 条通过，1 个文件 / 1 条跳过（`backup-restore.integration.test.ts` 为 PGlite 专属）；覆盖率 Statements 79.1%、Branches 65.07%、Functions 78.68%、Lines 84.35%。此前外部 PostgreSQL 下失败的两个测试均属测试自身的错误假设：`db.integration.test.ts` 的串行断言与预期回滚未处理拒绝；本次还修复了 `desktop-session.integration.test.ts` 依赖“库里没有其他测试留下的管理员”的状态依赖（beforeEach `db.reset()`）。
   - `PDCA_PG_BIN=... PDCA_TEST_DATABASE_URL=... npm run test:backup-restore`：通过。流程为 `pg_dump --format=custom` → 新建临时库 → `pg_restore` → 验证标记行、`app.projects` 与 `app.schema_migrations` 计数（projects=1, migrations=4）→ 删除探针行/临时库；CI 用 `PDCA_PG_CONTAINER` 在 `postgres:17.12-alpine` 容器内执行相同脚本（已加入 `ci.yml` 的 `verify` 作业，待推送后实际运行）。
