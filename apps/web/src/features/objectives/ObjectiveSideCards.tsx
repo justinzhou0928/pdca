@@ -1,4 +1,6 @@
 import type { Activity, ObjectiveSummary } from "@pdca/shared";
+import { useTranslation } from "react-i18next";
+import { activitySummaryText } from "../../lib/activity";
 import { formatDate, formatDateTime } from "../../lib/format";
 import { Avatar, CheckStatusPill, Icon, ProgressBar } from "../../lib/ui";
 
@@ -9,14 +11,15 @@ export function LatestCheckCard({
   objective: ObjectiveSummary;
   onViewChecks: () => void;
 }) {
+  const { t } = useTranslation();
   const check = objective.latestCheck;
   if (!check) {
     return (
       <section className="card side-card">
         <div className="side-card__head">
-          <span className="eyebrow">最近检查</span>
+          <span className="eyebrow">{t("objectives.side.latestCheck")}</span>
         </div>
-        <p className="side-card__line">还没有检查。到检查日时，对照成功标准写下实际结果。</p>
+        <p className="side-card__line">{t("objectives.side.noCheck")}</p>
       </section>
     );
   }
@@ -24,44 +27,46 @@ export function LatestCheckCard({
   return (
     <section className="card side-card">
       <div className="side-card__head">
-        <span className="eyebrow">最近检查</span>
+        <span className="eyebrow">{t("objectives.side.latestCheck")}</span>
         <CheckStatusPill status={check.status} />
       </div>
       <div className="side-card__meta">
         <Avatar actor={check.createdBy} size="sm" />
         <span>
-          <strong>{check.createdBy?.name ?? "未知"}</strong> · {formatDateTime(check.createdAt)}
+          <strong>{check.createdBy?.name ?? t("common.unknown")}</strong> ·{" "}
+          {formatDateTime(check.createdAt)}
         </span>
       </div>
       <blockquote>{check.result}</blockquote>
       <div className="side-card__foot">
-        <span>{closed ? "已关闭" : "下一次检查"}</span>
+        <span>{closed ? t("objectives.side.closed") : t("objectives.side.nextCheck")}</span>
         <strong>
           {closed ? formatDate(objective.closedAt) : formatDate(objective.nextCheckAt)}
         </strong>
       </div>
       <button className="side-link" type="button" onClick={onViewChecks}>
-        查看全部检查 {<Icon name="arrow-right" />}
+        {t("objectives.side.viewAllChecks")} {<Icon name="arrow-right" />}
       </button>
     </section>
   );
 }
 
 export function MetricSideCard({ objective }: { objective: ObjectiveSummary }) {
+  const { t } = useTranslation();
   const metric = objective.metric;
   if (!metric) {
     return (
       <section className="card side-card">
-        <div className="eyebrow">任务进度</div>
-        <div className="metric-side__name">还没有设置关键指标</div>
+        <div className="eyebrow">{t("objectives.side.taskProgress")}</div>
+        <div className="metric-side__name">{t("objectives.side.noMetric")}</div>
         <div className="metric-side__value">
           <strong>{objective.progress.percent}%</strong>
-          <span>按任务完成数计算</span>
+          <span>{t("objectives.side.byTaskCount")}</span>
         </div>
         <ProgressBar value={objective.progress.percent} />
         <div className="metric-side__target">
-          <span>已完成 {objective.workCounts.done}</span>
-          <span>共 {objective.workCounts.total} 项任务</span>
+          <span>{t("objectives.side.completedCount", { done: objective.workCounts.done })}</span>
+          <span>{t("objectives.side.totalTasks", { total: objective.workCounts.total })}</span>
         </div>
       </section>
     );
@@ -75,25 +80,19 @@ export function MetricSideCard({ objective }: { objective: ObjectiveSummary }) {
   const unit = metric.unit ? ` ${metric.unit}` : "";
   return (
     <section className="card side-card">
-      <div className="eyebrow">关键结果</div>
+      <div className="eyebrow">{t("objectives.side.keyResult")}</div>
       <div className="metric-side__name">{metric.name}</div>
       <div className="metric-side__value">
         <strong>
           {metric.current}
           {unit}
         </strong>
-        <span>
-          目标 {metric.target}
-          {unit}
-        </span>
+        <span>{t("objectives.side.goalValue", { value: `${metric.target}${unit}` })}</span>
       </div>
       <ProgressBar value={objective.progress.percent} tone={tone} />
       <div className="metric-side__target">
-        <span>
-          基线 {metric.baseline}
-          {unit}
-        </span>
-        <span>完成 {objective.progress.percent}%</span>
+        <span>{t("objectives.side.baseline", { value: `${metric.baseline}${unit}` })}</span>
+        <span>{t("objectives.side.attainment", { percent: objective.progress.percent })}</span>
       </div>
     </section>
   );
@@ -112,14 +111,15 @@ export function RecentActivityCard({
   activities: Activity[];
   onViewActivity: () => void;
 }) {
+  const { t } = useTranslation();
   const recent = activities.slice(0, 3);
   return (
     <section className="card side-card">
       <div className="side-card__head">
-        <h3>最近动态</h3>
+        <h3>{t("objectives.side.recentActivity")}</h3>
       </div>
       {recent.length === 0 ? (
-        <p className="side-card__line">还没有动态。</p>
+        <p className="side-card__line">{t("objectives.side.noActivity")}</p>
       ) : (
         <div className="activity-mini">
           {recent.map((activity) => {
@@ -130,7 +130,8 @@ export function RecentActivityCard({
                   <Icon name={meta.icon} />
                 </span>
                 <p>
-                  <strong>{activity.actor?.name ?? "系统"}</strong> {activity.summary}
+                  <strong>{activity.actor?.name ?? t("objectives.side.system")}</strong>{" "}
+                  {activitySummaryText(activity)}
                   <small>{formatDateTime(activity.createdAt)}</small>
                 </p>
               </div>
@@ -139,14 +140,14 @@ export function RecentActivityCard({
         </div>
       )}
       <div className="side-card__foot">
-        <span>评论、工时与系统事件都在这里</span>
+        <span>{t("objectives.side.footer")}</span>
         <button
           className="side-link"
           style={{ marginTop: 0 }}
           type="button"
           onClick={onViewActivity}
         >
-          查看全部 <Icon name="arrow-right" />
+          {t("objectives.side.viewAll")} <Icon name="arrow-right" />
         </button>
       </div>
     </section>

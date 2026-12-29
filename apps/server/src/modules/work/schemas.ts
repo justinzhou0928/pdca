@@ -39,6 +39,16 @@ export const updateWorkItemSchema = z
   .partial()
   .refine((value) => Object.keys(value).length > 0, { message: "至少提供一个要更新的字段" });
 
+export const updateRecurringSeriesSchema = z
+  .object({
+    title: requiredText("任务标题", 200),
+    description: optionalText(4000),
+    ownerId: z.string().trim().min(1).max(100),
+    reminderOffsetsMinutes: reminderOffsetsSchema,
+  })
+  .partial()
+  .refine((value) => Object.keys(value).length > 0, { message: "至少提供一个要更新的字段" });
+
 export const listWorkItemsQuerySchema = z.object({
   objectiveId: emptyToUndefined(z.coerce.number().int().positive().optional()),
   status: emptyToUndefined(statusSchema.optional()),

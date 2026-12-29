@@ -1,5 +1,6 @@
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ObjectiveDialog } from "./ObjectiveDialog";
 import { parseMetricValues } from "./metric-input";
@@ -14,6 +15,13 @@ vi.mock("../../api/client", async (importOriginal) => {
       create: vi.fn(),
       update: vi.fn(),
     },
+    projectsApi: {
+      ...actual.projectsApi,
+      detail: vi.fn().mockResolvedValue({
+        project: { id: "p1", name: "指标测试项目", role: "editor" },
+        members: [{ id: "m1", userId: "u1", email: "user@example.com", role: "owner" }],
+      }),
+    },
   };
 });
 
@@ -23,6 +31,17 @@ vi.mock("../../lib/project", () => ({
     can: () => true,
   }),
 }));
+
+vi.mock("../../lib/auth", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../../lib/auth")>();
+  return {
+    ...actual,
+    useAuth: () => ({
+      user: { id: "u1", email: "user@example.com", name: "测试用户", role: null },
+      changeLocale: vi.fn(),
+    }),
+  };
+});
 
 const createMock = vi.mocked(client.objectivesApi.create);
 
@@ -44,7 +63,12 @@ describe("目标指标输入", () => {
 
   it("表单留空当前值时报错且不提交", async () => {
     const user = userEvent.setup();
-    render(<ObjectiveDialog onClose={vi.fn()} onSaved={vi.fn()} />);
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={queryClient}>
+        <ObjectiveDialog onClose={vi.fn()} onSaved={vi.fn()} />
+      </QueryClientProvider>,
+    );
     await user.type(screen.getByLabelText("目标标题"), "降低交付周期");
     await user.type(screen.getByLabelText("成功标准"), "交付周期缩短到 5 天");
     await user.click(screen.getByRole("checkbox"));

@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useTranslation } from "react-i18next";
 import type { AdminProject } from "@pdca/shared";
 import { ApiError, adminApi } from "../../api/client";
 import { formatDateTime } from "../../lib/format";
@@ -11,12 +12,20 @@ import { AdminTransferDialog } from "./AdminTransferDialog";
 type Tab = "projects" | "users" | "audit";
 
 const TABS: Array<{ value: Tab; label: string }> = [
-  { value: "projects", label: "项目" },
-  { value: "users", label: "用户" },
-  { value: "audit", label: "操作记录" },
+  { value: "projects", label: "admin.tabs.projects" },
+  { value: "users", label: "admin.tabs.users" },
+  { value: "audit", label: "admin.tabs.audit" },
 ];
 
+const AUDIT_ACTIONS: Record<string, string> = {
+  "project.archive": "admin.audit.actionProjectArchive",
+  "project.restore": "admin.audit.actionProjectRestore",
+  "project.transfer.requested": "admin.audit.actionTransferRequested",
+  "project.transfer.accepted": "admin.audit.actionTransferAccepted",
+};
+
 export function AdminPage() {
+  const { t } = useTranslation();
   const queryClient = useQueryClient();
   const toast = useToast();
   const [tab, setTab] = useState<Tab>("projects");
@@ -53,9 +62,9 @@ export function AdminPage() {
     try {
       await adminApi.setArchived(project.id, !project.archived);
       await refresh();
-      toast.showToast(project.archived ? "项目已恢复" : "项目已归档");
+      toast.showToast(project.archived ? t("admin.toast.restored") : t("admin.toast.archived"));
     } catch (cause) {
-      toast.showToast(cause instanceof ApiError ? cause.message : "操作失败，请重试");
+      toast.showToast(cause instanceof ApiError ? cause.message : t("admin.toast.actionFailed"));
     } finally {
       setBusyId(null);
     }
@@ -66,7 +75,7 @@ export function AdminPage() {
   if (firstError) {
     return (
       <ErrorPanel
-        message={`平台数据加载失败：${firstError.message}`}
+        message={t("admin.loadFailed", { message: firstError.message })}
         onRetry={() => {
           void overview.refetch();
           void activeQuery.refetch();
@@ -82,9 +91,9 @@ export function AdminPage() {
     <div className="page">
       <PageHero
         icon="settings"
-        eyebrow="平台管理 · Platform"
-        title="平台管理"
-        subtitle="查看用户与项目元数据，归档恢复项目、转让所有者，并留下操作审计。不读取业务正文。"
+        eyebrow={t("admin.eyebrow")}
+        title={t("admin.title")}
+        subtitle={t("admin.subtitle")}
       />
 
       <div className="stat-row" style={{ gridTemplateColumns: "repeat(4, minmax(0, 1fr))" }}>
@@ -93,7 +102,7 @@ export function AdminPage() {
             <Icon name="users" />
           </span>
           <div className="stat-card__copy">
-            <span>用户</span>
+            <span>{t("admin.stats.users")}</span>
             <strong>{stats.users}</strong>
           </div>
         </div>
@@ -102,7 +111,7 @@ export function AdminPage() {
             <Icon name="target" />
           </span>
           <div className="stat-card__copy">
-            <span>活跃项目</span>
+            <span>{t("admin.stats.activeProjects")}</span>
             <strong>{stats.projects}</strong>
           </div>
         </div>
@@ -111,7 +120,7 @@ export function AdminPage() {
             <Icon name="users" />
           </span>
           <div className="stat-card__copy">
-            <span>共享项目</span>
+            <span>{t("admin.stats.sharedProjects")}</span>
             <strong>{stats.sharedProjects}</strong>
           </div>
         </div>
@@ -120,7 +129,7 @@ export function AdminPage() {
             <Icon name="folder" />
           </span>
           <div className="stat-card__copy">
-            <span>已归档项目</span>
+            <span>{t("admin.stats.archivedProjects")}</span>
             <strong>{stats.archivedProjects}</strong>
           </div>
         </div>
@@ -134,7 +143,7 @@ export function AdminPage() {
             className={`filter-chip${tab === item.value ? " is-active" : ""}`}
             onClick={() => setTab(item.value)}
           >
-            {item.label}
+            {t(item.label)}
           </button>
         ))}
       </div>
@@ -144,19 +153,19 @@ export function AdminPage() {
           <table className="data-table">
             <thead>
               <tr>
-                <th>项目</th>
-                <th>所有者</th>
-                <th>成员</th>
-                <th>可见性</th>
-                <th>更新时间</th>
-                <th>操作</th>
+                <th>{t("admin.projects.project")}</th>
+                <th>{t("admin.projects.owner")}</th>
+                <th>{t("admin.projects.members")}</th>
+                <th>{t("admin.projects.visibility")}</th>
+                <th>{t("admin.projects.updated")}</th>
+                <th>{t("admin.projects.actions")}</th>
               </tr>
             </thead>
             <tbody>
               {projects.isPending && (
                 <tr>
                   <td colSpan={6}>
-                    <div className="empty-panel">正在载入项目…</div>
+                    <div className="empty-panel">{t("admin.projects.loading")}</div>
                   </td>
                 </tr>
               )}
@@ -164,11 +173,17 @@ export function AdminPage() {
                 <tr key={project.id}>
                   <td>
                     <span className="cell-main">{project.name}</span>
-                    {project.archived && <span className="cell-sub">已归档</span>}
+                    {project.archived && (
+                      <span className="cell-sub">{t("admin.projects.archived")}</span>
+                    )}
                   </td>
                   <td>{project.ownerEmail}</td>
                   <td>{project.memberCount}</td>
-                  <td>{project.visibility === "shared" ? "共享" : "私有"}</td>
+                  <td>
+                    {project.visibility === "shared"
+                      ? t("admin.projects.shared")
+                      : t("admin.projects.private")}
+                  </td>
                   <td>{formatDateTime(project.updatedAt)}</td>
                   <td>
                     <span style={{ display: "inline-flex", gap: 6 }}>
@@ -178,7 +193,7 @@ export function AdminPage() {
                         disabled={project.archived}
                         onClick={() => setTransfer(project)}
                       >
-                        转让
+                        {t("admin.projects.transfer")}
                       </button>
                       <button
                         className="btn btn--small"
@@ -186,7 +201,9 @@ export function AdminPage() {
                         disabled={busyId === project.id}
                         onClick={() => void toggleArchived(project)}
                       >
-                        {project.archived ? "恢复" : "归档"}
+                        {project.archived
+                          ? t("admin.projects.restore")
+                          : t("admin.projects.archive")}
                       </button>
                     </span>
                   </td>
@@ -202,18 +219,18 @@ export function AdminPage() {
           <table className="data-table">
             <thead>
               <tr>
-                <th>邮箱</th>
-                <th>姓名</th>
-                <th>平台角色</th>
-                <th>项目数</th>
-                <th>创建时间</th>
+                <th>{t("admin.users.email")}</th>
+                <th>{t("admin.users.name")}</th>
+                <th>{t("admin.users.role")}</th>
+                <th>{t("admin.users.projectCount")}</th>
+                <th>{t("admin.users.created")}</th>
               </tr>
             </thead>
             <tbody>
               {users.isPending && (
                 <tr>
                   <td colSpan={5}>
-                    <div className="empty-panel">正在载入用户…</div>
+                    <div className="empty-panel">{t("admin.users.loading")}</div>
                   </td>
                 </tr>
               )}
@@ -227,7 +244,7 @@ export function AdminPage() {
                     <span
                       className={`status-pill tone-${user.role === "admin" ? "amber" : "slate"}`}
                     >
-                      {user.role === "admin" ? "管理员" : "用户"}
+                      {user.role === "admin" ? t("admin.users.admin") : t("admin.users.user")}
                     </span>
                   </td>
                   <td>{user.projectCount}</td>
@@ -244,24 +261,24 @@ export function AdminPage() {
           <table className="data-table">
             <thead>
               <tr>
-                <th>时间</th>
-                <th>操作者</th>
-                <th>动作</th>
-                <th>目标</th>
+                <th>{t("admin.audit.time")}</th>
+                <th>{t("admin.audit.actor")}</th>
+                <th>{t("admin.audit.action")}</th>
+                <th>{t("admin.audit.target")}</th>
               </tr>
             </thead>
             <tbody>
               {audit.isPending && (
                 <tr>
                   <td colSpan={4}>
-                    <div className="empty-panel">正在载入操作记录…</div>
+                    <div className="empty-panel">{t("admin.audit.loading")}</div>
                   </td>
                 </tr>
               )}
               {audit.data?.length === 0 && (
                 <tr>
                   <td colSpan={4}>
-                    <div className="empty-panel">还没有平台操作记录。</div>
+                    <div className="empty-panel">{t("admin.audit.empty")}</div>
                   </td>
                 </tr>
               )}
@@ -269,9 +286,14 @@ export function AdminPage() {
                 <tr key={entry.id}>
                   <td>{formatDateTime(entry.createdAt)}</td>
                   <td>{entry.actorEmail}</td>
-                  <td>{entry.action}</td>
                   <td>
-                    {entry.targetType}:{entry.targetId.slice(0, 8)}
+                    {AUDIT_ACTIONS[entry.action] ? t(AUDIT_ACTIONS[entry.action]!) : entry.action}
+                  </td>
+                  <td>
+                    {entry.targetType === "project"
+                      ? t("admin.audit.targetProject")
+                      : entry.targetType}
+                    :{entry.targetId.slice(0, 8)}
                   </td>
                 </tr>
               ))}

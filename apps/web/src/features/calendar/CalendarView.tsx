@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import dayjs from "dayjs";
+import { useTranslation } from "react-i18next";
 import FullCalendar, { joinClassNames, type CalendarRef } from "@fullcalendar/react";
 import dayGridPlugin from "@fullcalendar/react/daygrid";
 import timeGridPlugin from "@fullcalendar/react/timegrid";
@@ -7,10 +8,12 @@ import listPlugin from "@fullcalendar/react/list";
 import multiMonthPlugin from "@fullcalendar/react/multimonth";
 import interactionPlugin from "@fullcalendar/react/interaction";
 import zhCnLocale from "@fullcalendar/react/locales/zh-cn";
+import enLocale from "@fullcalendar/react/locales/en";
 import "@fullcalendar/react/skeleton.css";
 import "./calendar.css";
 import type { CalendarEvent, CalendarScope } from "@pdca/shared";
 import { Icon } from "../../lib/ui";
+import { formatWeekdayNarrow, formatWeekdayShort } from "../../lib/format";
 
 export type CalendarViewMode = "month" | "week" | "year" | "list";
 export type CalendarRange = { from: number; to: number };
@@ -23,22 +26,19 @@ const FC_VIEW: Record<CalendarViewMode, string> = {
 };
 
 const VIEW_OPTIONS: Array<{ value: CalendarViewMode; label: string }> = [
-  { value: "week", label: "周" },
-  { value: "month", label: "月" },
-  { value: "year", label: "年" },
-  { value: "list", label: "日程" },
+  { value: "week", label: "today.calendar.view.week" },
+  { value: "month", label: "today.calendar.view.month" },
+  { value: "year", label: "today.calendar.view.year" },
+  { value: "list", label: "today.calendar.view.list" },
 ];
 
 const LEGEND: Array<{ kind: CalendarEvent["kind"]; label: string }> = [
-  { kind: "task", label: "任务" },
-  { kind: "recurring", label: "定期任务" },
-  { kind: "checkin", label: "目标检查" },
-  { kind: "done", label: "已完成" },
-  { kind: "overdue", label: "已逾期" },
+  { kind: "task", label: "today.calendar.legend.task" },
+  { kind: "recurring", label: "today.calendar.legend.recurring" },
+  { kind: "checkin", label: "today.calendar.legend.checkin" },
+  { kind: "done", label: "today.calendar.legend.done" },
+  { kind: "overdue", label: "today.calendar.legend.overdue" },
 ];
-
-const WEEKDAY_NAMES = ["周日", "周一", "周二", "周三", "周四", "周五", "周六"];
-const WEEKDAY_BRIEF = ["日", "一", "二", "三", "四", "五", "六"];
 
 export function localDateKey(value: Date | number | string): string {
   return dayjs(value).format("YYYY-MM-DD");
@@ -102,9 +102,11 @@ export function CalendarView({
   overdueCount,
   loading = false,
 }: CalendarViewProps) {
+  const { t, i18n } = useTranslation();
   const calendarRef = useRef<CalendarRef>(null);
   const maxEvents = useMaxEvents();
   const [title, setTitle] = useState("");
+  const fcLocale = i18n.resolvedLanguage === "zh-CN" ? zhCnLocale : enLocale;
 
   const fcEvents = useMemo(
     () =>
@@ -125,21 +127,17 @@ export function CalendarView({
   }
 
   return (
-    <section className="card cal-card" aria-label="工作安排日历">
+    <section className="card cal-card" aria-label={t("today.calendar.aria")}>
       <div className="cal-head">
         <div>
-          <div className="eyebrow">日程 · CALENDAR</div>
+          <div className="eyebrow">{t("today.calendar.eyebrow")}</div>
           <h2>
             {title || "…"} <span className="cal-range">{rangeLabel}</span>
           </h2>
-          <p>
-            {view === "year"
-              ? "点击日期在右侧查看当天安排；选择日期后切到「月」查看该月详情。"
-              : "点击日期查看当天全部安排；较多时显示「更多」。"}
-          </p>
+          <p>{view === "year" ? t("today.calendar.hintYear") : t("today.calendar.hint")}</p>
         </div>
         <div className="cal-tools">
-          <div className="cal-seg" role="tablist" aria-label="日历视图">
+          <div className="cal-seg" role="tablist" aria-label={t("today.calendar.viewAria")}>
             {VIEW_OPTIONS.map((option) => (
               <button
                 key={option.value}
@@ -149,14 +147,14 @@ export function CalendarView({
                 className={view === option.value ? "is-active" : ""}
                 onClick={() => switchView(option.value)}
               >
-                {option.label}
+                {t(option.label)}
               </button>
             ))}
           </div>
           <div className="cal-nav">
             <button
               type="button"
-              aria-label="上一段时间"
+              aria-label={t("today.calendar.prevAria")}
               onClick={() => calendarRef.current?.getApi().prev()}
             >
               ‹
@@ -169,11 +167,11 @@ export function CalendarView({
                 onSelectDate(localDateKey(Date.now()));
               }}
             >
-              今天
+              {t("today.calendar.today")}
             </button>
             <button
               type="button"
-              aria-label="下一段时间"
+              aria-label={t("today.calendar.nextAria")}
               onClick={() => calendarRef.current?.getApi().next()}
             >
               ›
@@ -183,7 +181,7 @@ export function CalendarView({
       </div>
 
       <div className="cal-filterbar">
-        <div className="cal-scope" role="tablist" aria-label="日历范围">
+        <div className="cal-scope" role="tablist" aria-label={t("today.calendar.scopeAria")}>
           <button
             type="button"
             role="tab"
@@ -191,7 +189,7 @@ export function CalendarView({
             className={`cal-scope-chip${scope === "mine" ? " is-active" : ""}`}
             onClick={() => onScopeChange("mine")}
           >
-            我负责的 {scope === "mine" && <b>{scopeCount}</b>}
+            {t("today.calendar.scopeMine")} {scope === "mine" && <b>{scopeCount}</b>}
           </button>
           <button
             type="button"
@@ -200,14 +198,14 @@ export function CalendarView({
             className={`cal-scope-chip${scope === "all" ? " is-active" : ""}`}
             onClick={() => onScopeChange("all")}
           >
-            项目全部 {scope === "all" && <b>{scopeCount}</b>}
+            {t("today.calendar.scopeAll")} {scope === "all" && <b>{scopeCount}</b>}
           </button>
         </div>
         <div className="cal-legend">
           {LEGEND.map((item) => (
             <span key={item.kind}>
               <i className={`cal-dot cal-dot--${item.kind}`} />
-              {item.label}
+              {t(item.label)}
             </span>
           ))}
         </div>
@@ -219,8 +217,7 @@ export function CalendarView({
           plugins={[dayGridPlugin, timeGridPlugin, listPlugin, multiMonthPlugin, interactionPlugin]}
           initialView={FC_VIEW[view]}
           initialDate={selectedDate}
-          firstDay={1}
-          locale={zhCnLocale}
+          locale={fcLocale}
           headerToolbar={false}
           footerToolbar={false}
           height="100%"
@@ -261,7 +258,9 @@ export function CalendarView({
           rowMoreLinkClass="cal-more"
           rowMoreLinkInnerClass="cal-more-inner"
           moreLinkContent={(info) =>
-            info.view.type === "multiMonthYear" ? `+${info.num}` : `+${info.num} 更多`
+            info.view.type === "multiMonthYear"
+              ? t("today.calendar.moreShort", { count: info.num })
+              : t("today.calendar.more", { count: info.num })
           }
           tableClass="pdcal-table"
           tableHeaderClass="pdcal-table-head"
@@ -271,11 +270,11 @@ export function CalendarView({
           dayHeaderRowClass="pdcal-dow-row"
           dayHeaderDividerClass="pdcal-divider"
           dayHeaderContent={(info) => {
-            if (info.view.type === "multiMonthYear") return WEEKDAY_BRIEF[info.dow] ?? "";
-            if (info.view.type === "dayGridMonth") return WEEKDAY_NAMES[info.dow] ?? "";
+            if (info.view.type === "multiMonthYear") return formatWeekdayNarrow(info.date);
+            if (info.view.type === "dayGridMonth") return formatWeekdayShort(info.date);
             return (
               <span className="pdcal-day-head">
-                <b>{WEEKDAY_NAMES[info.dow] ?? ""}</b>
+                <b>{formatWeekdayShort(info.date)}</b>
                 <small>{dayjs(info.date).format("M/D")}</small>
               </span>
             );
@@ -295,7 +294,7 @@ export function CalendarView({
           dayCellTopContent={(info) => (
             <span className="pdcal-day-label">
               <span className="pdcal-day-number">{info.dayNumberText || info.text}</span>
-              {info.isToday && <span className="pdcal-today-tag">今天</span>}
+              {info.isToday && <span className="pdcal-today-tag">{t("today.calendar.today")}</span>}
             </span>
           )}
           dayCellInnerClass="pdcal-day-inner"
@@ -308,7 +307,7 @@ export function CalendarView({
           allDaySlot
           allDayHeaderClass="pdcal-allday-head"
           allDayHeaderInnerClass="pdcal-allday-head-inner"
-          allDayHeaderContent={() => "全天"}
+          allDayHeaderContent={() => t("today.calendar.allDay")}
           allDayDividerClass="pdcal-divider"
           nowIndicator
           scrollTime="08:00:00"
@@ -326,17 +325,18 @@ export function CalendarView({
           listDayBodyClass="pdcal-list-day-body"
           noEventsClass="pdcal-no-events"
           noEventsInnerClass="pdcal-no-events-inner"
-          noEventsContent={() => "这段时间没有安排"}
+          noEventsContent={() => t("today.calendar.noEvents")}
         />
       </div>
 
       <div className="cal-foot">
         <span>
           <Icon name="bell" />
-          界面内提醒已开启 · 只在这页和右上角铃铛中显示
+          {t("today.calendar.footerReminder")}
         </span>
         <span>
-          <b>{overdueCount} 项已逾期</b> · 点击日期切换右侧详情
+          <b>{t("today.calendar.footerOverdue", { count: overdueCount })}</b> ·{" "}
+          {t("today.calendar.footerHint")}
         </span>
       </div>
     </section>

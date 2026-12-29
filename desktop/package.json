@@ -1,20 +1,20 @@
 {
-    "name":  "pdca-desktop",
-    "version":  "0.3.0",
-    "private":  true,
-    "description":  "PDCA 工作台离线桌面版",
-    "author":  "PDCA",
-    "scripts":  {
-                    "prepare:runtime":  "node scripts/prepare-runtime.mjs",
-                    "start":  "npm run prepare:runtime \u0026\u0026 tauri dev",
-                    "dev":  "npm run prepare:runtime \u0026\u0026 tauri dev",
-                    "build":  "npm run prepare:runtime \u0026\u0026 tauri build",
-                    "dist:win":  "npm run build \u0026\u0026 node scripts/package-windows.mjs",
-                    "smoke:runtime":  "node scripts/smoke-runtime.mjs",
-                    "set-version":  "node ../scripts/set-version.mjs",
-                    "tauri":  "tauri"
-                },
-    "devDependencies":  {
-                            "@tauri-apps/cli":  "2.13.1"
-                        }
+  "name": "pdca-desktop",
+  "version": "0.3.1",
+  "private": true,
+  "description": "PDCA 工作台离线桌面版",
+  "author": "PDCA",
+  "scripts": {
+    "prepare:runtime": "node scripts/prepare-runtime.mjs",
+    "start": "npm run prepare:runtime && tauri dev",
+    "dev": "npm run prepare:runtime && tauri dev",
+    "build": "npm run prepare:runtime && tauri build",
+    "dist:win": "npm run build && node scripts/package-windows.mjs",
+    "smoke:runtime": "node scripts/smoke-runtime.mjs",
+    "set-version": "node ../scripts/set-version.mjs",
+    "tauri": "tauri"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "2.13.1"
+  }
 }

@@ -12,6 +12,7 @@ export const user = authSchema.table("user", {
   createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
   role: text("role"),
+  locale: text("locale"),
 });
 
 export const session = authSchema.table(

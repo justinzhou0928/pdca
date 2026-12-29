@@ -21,14 +21,18 @@ import type {
   ProjectSummary,
   ProjectVisibility,
   ReminderListResponse,
+  RecurringSeriesDetail,
+  RecurringSeriesMutation,
   TodayDashboard,
   UpdateObjectiveInput,
+  UpdateRecurringSeriesInput,
   UpdateWorkItemInput,
   WeeklyDashboard,
   WorkItem,
   WorkItemNode,
   WorkItemStatus,
 } from "@pdca/shared";
+import i18n from "../i18n";
 
 export class ApiError extends Error {
   readonly code: string;
@@ -66,22 +70,39 @@ async function request<T>(
 ): Promise<T> {
   const headers = new Headers(init.headers);
   if (init.body !== undefined) headers.set("Content-Type", "application/json");
+  headers.set("Accept-Language", i18n.resolvedLanguage ?? "en");
   if (context) headers.set("X-Project-Id", context.projectId);
   const epoch = authEpoch;
 
-  const response = await fetch(`/api${path}`, { ...init, headers });
+  let response: Response;
+  try {
+    response = await fetch(`/api${path}`, { ...init, headers });
+  } catch (cause) {
+    if (init.signal?.aborted) throw cause;
+    throw new ApiError(i18n.t("errors.network"), "NETWORK_ERROR", 0);
+  }
   const payload: unknown = await response.json().catch(() => null);
   if (!response.ok) {
     if (response.status === 401) {
       window.dispatchEvent(new CustomEvent("pdca:unauthorized", { detail: { epoch } }));
     }
     const body = payload as { error?: { code?: string; message?: string } } | null;
+    const code = body?.error?.code ?? "UNKNOWN";
+    const byCode: Record<string, string> = {
+      VALIDATION_ERROR: "errors.badRequest",
+      NOT_FOUND: "errors.notFound",
+      UNAUTHORIZED: "errors.unauthorized",
+      FORBIDDEN: "errors.forbidden",
+      NO_PROJECT: "errors.noProject",
+      CONFLICT: "errors.conflict",
+      INVALID_STATE_TRANSITION: "errors.invalidTransition",
+      INTERNAL_ERROR: "errors.internal",
+    };
+    const key = byCode[code];
+    const localized = key ? i18n.t(key) : i18n.t("errors.response", { status: response.status });
     const message =
-      body?.error?.message ??
-      (response.status >= 500
-        ? `接口没有返回数据（${response.status}）`
-        : `请求失败（${response.status}）`);
-    throw new ApiError(message, body?.error?.code ?? "UNKNOWN", response.status);
+      i18n.resolvedLanguage === "zh-CN" && body?.error?.message ? body.error.message : localized;
+    throw new ApiError(message, code, response.status);
   }
   return payload as T;
 }
@@ -233,6 +254,36 @@ export const workItemsApi = {
     return request<WorkItem>(
       `/work-items/${id}`,
       { method: "PATCH", body: JSON.stringify(input) },
+      { projectId },
+    );
+  },
+};
+
+export const recurringSeriesApi = {
+  get(projectId: string, seriesId: string): Promise<RecurringSeriesDetail> {
+    return request<RecurringSeriesDetail>(
+      `/recurring-series/${encodeURIComponent(seriesId)}`,
+      {},
+      { projectId },
+    );
+  },
+
+  update(
+    projectId: string,
+    seriesId: string,
+    input: UpdateRecurringSeriesInput,
+  ): Promise<RecurringSeriesMutation> {
+    return request<RecurringSeriesMutation>(
+      `/recurring-series/${encodeURIComponent(seriesId)}`,
+      { method: "PATCH", body: JSON.stringify(input) },
+      { projectId },
+    );
+  },
+
+  stop(projectId: string, seriesId: string): Promise<RecurringSeriesMutation> {
+    return request<RecurringSeriesMutation>(
+      `/recurring-series/${encodeURIComponent(seriesId)}/stop`,
+      { method: "POST" },
       { projectId },
     );
   },

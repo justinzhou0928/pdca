@@ -1,12 +1,14 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { ROLE_LABELS, type ProjectSummary, type ProjectVisibility } from "@pdca/shared";
+import { useTranslation } from "react-i18next";
+import type { ProjectSummary, ProjectVisibility } from "@pdca/shared";
 import { ApiError, downloadExport, projectsApi } from "../api/client";
 import { useProject } from "../lib/project";
 import { useToast } from "../lib/toast";
 import { Icon, Modal } from "../lib/ui";
 
 export function CreateProjectDialog({ onClose }: { onClose: () => void }) {
+  const { t } = useTranslation();
   const queryClient = useQueryClient();
   const toast = useToast();
   const { selectProject } = useProject();
@@ -17,7 +19,7 @@ export function CreateProjectDialog({ onClose }: { onClose: () => void }) {
   async function submit(event: FormEvent): Promise<void> {
     event.preventDefault();
     if (!name.trim()) {
-      setError("请输入项目名称");
+      setError(t("shell.createProject.nameRequired"));
       return;
     }
     setBusy(true);
@@ -26,10 +28,10 @@ export function CreateProjectDialog({ onClose }: { onClose: () => void }) {
       const created = await projectsApi.create(name.trim());
       queryClient.setQueryData<ProjectSummary[]>(["projects"], (old) => [...(old ?? []), created]);
       selectProject(created.id);
-      toast.showToast("项目已创建");
+      toast.showToast(t("shell.createProject.created"));
       onClose();
     } catch (cause) {
-      setError(cause instanceof ApiError ? cause.message : "创建项目失败，请重试");
+      setError(cause instanceof ApiError ? cause.message : t("shell.createProject.failed"));
     } finally {
       setBusy(false);
     }
@@ -37,13 +39,13 @@ export function CreateProjectDialog({ onClose }: { onClose: () => void }) {
 
   return (
     <Modal
-      title="新建项目"
-      subtitle="项目是协作与可见性的边界。"
+      title={t("shell.createProject.title")}
+      subtitle={t("shell.createProject.subtitle")}
       onClose={onClose}
       footer={
         <>
           <button className="btn btn--ghost" type="button" onClick={onClose}>
-            取消
+            {t("common.cancel")}
           </button>
           <button
             className="btn btn--primary"
@@ -51,7 +53,7 @@ export function CreateProjectDialog({ onClose }: { onClose: () => void }) {
             form="create-project-form"
             disabled={busy}
           >
-            {busy ? "创建中…" : "创建私有项目"}
+            {busy ? t("shell.createProject.creating") : t("shell.createProject.submit")}
           </button>
         </>
       }
@@ -59,23 +61,24 @@ export function CreateProjectDialog({ onClose }: { onClose: () => void }) {
       <form id="create-project-form" onSubmit={(event) => void submit(event)}>
         {error && <div className="form-error">{error}</div>}
         <label className="form-field">
-          <span className="form-label">项目名称</span>
+          <span className="form-label">{t("shell.createProject.nameLabel")}</span>
           <input
             className="form-input"
             data-autofocus
             maxLength={100}
-            placeholder="例如：Q4 交付改进"
+            placeholder={t("shell.createProject.namePlaceholder")}
             value={name}
             onChange={(event) => setName(event.target.value)}
           />
         </label>
-        <p className="form-hint">创建后你是项目所有者，可以在项目设置里邀请成员或修改可见性。</p>
+        <p className="form-hint">{t("shell.createProject.hint")}</p>
       </form>
     </Modal>
   );
 }
 
 export function ProjectSettingsDialog({ onClose }: { onClose: () => void }) {
+  const { t } = useTranslation();
   const queryClient = useQueryClient();
   const toast = useToast();
   const { currentProject: project, can } = useProject();
@@ -120,9 +123,9 @@ export function ProjectSettingsDialog({ onClose }: { onClose: () => void }) {
         old?.map((item) => (item.id === updated.id ? updated : item)),
       );
       await refreshAll();
-      toast.showToast("项目已更新");
+      toast.showToast(t("shell.projectSettings.updated"));
     } catch (cause) {
-      setError(cause instanceof ApiError ? cause.message : "保存失败，请重试");
+      setError(cause instanceof ApiError ? cause.message : t("shell.projectSettings.saveFailed"));
     } finally {
       setBusy(false);
     }
@@ -140,13 +143,13 @@ export function ProjectSettingsDialog({ onClose }: { onClose: () => void }) {
         setInviteLink(
           `${window.location.origin}/join?token=${encodeURIComponent(member.inviteToken)}`,
         );
-        toast.showToast("邀请链接已生成，请发给对方");
+        toast.showToast(t("shell.projectSettings.inviteCreated"));
       } else {
-        toast.showToast("成员权限已更新");
+        toast.showToast(t("shell.projectSettings.roleUpdated"));
       }
       await refreshAll();
     } catch (cause) {
-      setError(cause instanceof ApiError ? cause.message : "邀请失败，请重试");
+      setError(cause instanceof ApiError ? cause.message : t("shell.projectSettings.inviteFailed"));
     } finally {
       setBusy(false);
     }
@@ -156,9 +159,9 @@ export function ProjectSettingsDialog({ onClose }: { onClose: () => void }) {
     if (!inviteLink) return;
     try {
       await navigator.clipboard.writeText(inviteLink);
-      toast.showToast("邀请链接已复制");
+      toast.showToast(t("shell.projectSettings.linkCopied"));
     } catch {
-      window.prompt("复制邀请链接", inviteLink);
+      window.prompt(t("shell.projectSettings.copyLink"), inviteLink);
     }
   }
 
@@ -168,24 +171,24 @@ export function ProjectSettingsDialog({ onClose }: { onClose: () => void }) {
     setError(null);
     try {
       await downloadExport(projectId);
-      toast.showToast("当前项目已导出为 JSON");
+      toast.showToast(t("shell.projectSettings.exported"));
     } catch (cause) {
-      setError(cause instanceof ApiError ? cause.message : "导出失败，请重试");
+      setError(cause instanceof ApiError ? cause.message : t("shell.projectSettings.exportFailed"));
     } finally {
       setBusy(false);
     }
   }
 
   async function removeMember(memberId: string): Promise<void> {
-    if (!projectId || !window.confirm("移除这个成员？对方将立即失去项目访问权限。")) return;
+    if (!projectId || !window.confirm(t("shell.projectSettings.removeConfirm"))) return;
     setBusy(true);
     setError(null);
     try {
       await projectsApi.removeMember(projectId, memberId);
       await refreshAll();
-      toast.showToast("成员已移除");
+      toast.showToast(t("shell.projectSettings.memberRemoved"));
     } catch (cause) {
-      setError(cause instanceof ApiError ? cause.message : "移除失败，请重试");
+      setError(cause instanceof ApiError ? cause.message : t("shell.projectSettings.removeFailed"));
     } finally {
       setBusy(false);
     }
@@ -196,14 +199,14 @@ export function ProjectSettingsDialog({ onClose }: { onClose: () => void }) {
   if (!project) return null;
 
   return (
-    <Modal title="项目设置" subtitle={project.name} onClose={onClose}>
+    <Modal title={t("shell.projectSettings.title")} subtitle={project.name} onClose={onClose}>
       {error && <div className="form-error">{error}</div>}
       <form onSubmit={(event) => void saveSettings(event)}>
         <div className="settings-section">
-          <div className="settings-section__title">基本信息</div>
+          <div className="settings-section__title">{t("shell.projectSettings.basic")}</div>
           <div className="form-field">
             <label className="form-label" htmlFor="settings-project-name">
-              项目名称
+              {t("shell.projectSettings.nameLabel")}
             </label>
             <input
               id="settings-project-name"
@@ -216,7 +219,7 @@ export function ProjectSettingsDialog({ onClose }: { onClose: () => void }) {
           </div>
           <div className="form-field">
             <label className="form-label" htmlFor="settings-project-visibility">
-              可见性
+              {t("shell.projectSettings.visibilityLabel")}
             </label>
             <select
               id="settings-project-visibility"
@@ -225,23 +228,23 @@ export function ProjectSettingsDialog({ onClose }: { onClose: () => void }) {
               disabled={!canUpdateProject}
               onChange={(event) => setVisibility(event.target.value as ProjectVisibility)}
             >
-              <option value="private">私有（仅自己）</option>
-              <option value="shared">共享（指定成员）</option>
+              <option value="private">{t("shell.projectSettings.private")}</option>
+              <option value="shared">{t("shell.projectSettings.shared")}</option>
             </select>
           </div>
           {canUpdateProject && (
             <button className="btn btn--primary btn--small" type="submit" disabled={busy}>
-              保存
+              {t("common.save")}
             </button>
           )}
-          {!canUpdateProject && <p className="form-hint">只有项目所有者可以修改项目或管理成员。</p>}
+          {!canUpdateProject && <p className="form-hint">{t("shell.projectSettings.ownerOnly")}</p>}
         </div>
       </form>
 
       <div className="settings-section">
-        <div className="settings-section__title">成员</div>
+        <div className="settings-section__title">{t("shell.projectSettings.members")}</div>
         {detail.isPending ? (
-          <p className="form-hint">正在载入成员…</p>
+          <p className="form-hint">{t("shell.projectSettings.loadingMembers")}</p>
         ) : (
           <div className="member-list">
             {members.map((member) => (
@@ -252,8 +255,8 @@ export function ProjectSettingsDialog({ onClose }: { onClose: () => void }) {
                 <div className="member-row__main">
                   <strong>{member.email}</strong>
                   <small>
-                    {ROLE_LABELS[member.role]}
-                    {member.userId ? "" : " · 待接受邀请"}
+                    {t(`role.${member.role}`)}
+                    {member.userId ? "" : ` · ${t("shell.projectSettings.pendingInvite")}`}
                   </small>
                 </div>
                 {canManageMembers && member.role !== "owner" && (
@@ -263,7 +266,7 @@ export function ProjectSettingsDialog({ onClose }: { onClose: () => void }) {
                     disabled={busy}
                     onClick={() => void removeMember(member.id)}
                   >
-                    移除
+                    {t("shell.projectSettings.remove")}
                   </button>
                 )}
               </div>
@@ -273,34 +276,34 @@ export function ProjectSettingsDialog({ onClose }: { onClose: () => void }) {
         {canManageMembers && (
           <form className="invite-form" onSubmit={(event) => void invite(event)}>
             <label className="form-field invite-form__email">
-              <span className="form-label">添加成员</span>
+              <span className="form-label">{t("shell.projectSettings.addMember")}</span>
               <input
                 className="form-input"
                 type="email"
-                placeholder="成员邮箱"
+                placeholder={t("shell.projectSettings.memberEmail")}
                 value={email}
                 onChange={(event) => setEmail(event.target.value)}
               />
             </label>
             <label className="form-field invite-form__role">
-              <span className="form-label">权限</span>
+              <span className="form-label">{t("shell.projectSettings.permission")}</span>
               <select
                 className="form-select"
                 value={inviteRole}
                 onChange={(event) => setInviteRole(event.target.value as "editor" | "viewer")}
               >
-                <option value="viewer">只读</option>
-                <option value="editor">可编辑</option>
+                <option value="viewer">{t("shell.projectSettings.readOnly")}</option>
+                <option value="editor">{t("shell.projectSettings.canEdit")}</option>
               </select>
             </label>
             <button className="btn btn--small" type="submit" disabled={busy || !email.trim()}>
-              添加
+              {t("shell.projectSettings.add")}
             </button>
           </form>
         )}
         {inviteLink && (
           <div style={{ marginTop: 12 }}>
-            <p className="form-hint">请把下面的链接发给对方；链接 7 天内有效，只能使用一次。</p>
+            <p className="form-hint">{t("shell.projectSettings.linkHint")}</p>
             <div style={{ display: "flex", gap: 8 }}>
               <input
                 className="form-input"
@@ -313,7 +316,7 @@ export function ProjectSettingsDialog({ onClose }: { onClose: () => void }) {
                 type="button"
                 onClick={() => void copyInviteLink()}
               >
-                复制
+                {t("shell.projectSettings.copy")}
               </button>
             </div>
           </div>
@@ -321,15 +324,15 @@ export function ProjectSettingsDialog({ onClose }: { onClose: () => void }) {
       </div>
 
       <div className="settings-section">
-        <div className="settings-section__title">数据</div>
-        <p className="form-hint">导出当前项目的目标、任务、检查、评论、工时和动态，格式为 JSON。</p>
+        <div className="settings-section__title">{t("shell.projectSettings.data")}</div>
+        <p className="form-hint">{t("shell.projectSettings.exportHint")}</p>
         <button
           className="btn btn--small"
           type="button"
           disabled={busy}
           onClick={() => void exportProject()}
         >
-          <Icon name="download" /> 导出项目数据
+          <Icon name="download" /> {t("shell.projectSettings.export")}
         </button>
       </div>
     </Modal>

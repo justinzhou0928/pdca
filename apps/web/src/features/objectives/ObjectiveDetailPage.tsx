@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Link, useParams, useSearchParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useTranslation } from "react-i18next";
 import { objectivesApi, ApiError } from "../../api/client";
 import { invalidateObjectiveViews } from "../../lib/cache";
 import { formatDate } from "../../lib/format";
@@ -22,6 +23,7 @@ function isTab(value: string | null): value is Tab {
 }
 
 export function ObjectiveDetailPage() {
+  const { t } = useTranslation();
   const params = useParams<{ id: string }>();
   const objectiveId = Number(params.id ?? "");
   const validId = Number.isInteger(objectiveId) && objectiveId > 0;
@@ -58,22 +60,25 @@ export function ObjectiveDetailPage() {
 
   const reopen = useMutation({
     mutationFn: () => {
-      if (!projectId) throw new Error("请选择项目");
+      if (!projectId) throw new Error(t("objectives.checkin.error.projectRequired"));
       return objectivesApi.reopen(projectId, objectiveId);
     },
     onSuccess: async () => {
       if (projectId) await invalidateObjectiveViews(queryClient, projectId, objectiveId);
-      toast.showToast("目标已重开");
+      toast.showToast(t("objectives.detail.reopened"));
     },
-    onError: (cause) => toast.showToast(cause instanceof ApiError ? cause.message : "重开失败"),
+    onError: (cause) =>
+      toast.showToast(
+        cause instanceof ApiError ? cause.message : t("objectives.detail.reopenFailed"),
+      ),
   });
 
   if (!validId) {
     return (
       <div className="page">
         <div className="card empty-panel">
-          <strong>目标不存在</strong>
-          <Link to="/objectives">返回目标</Link>
+          <strong>{t("objectives.detail.notFound")}</strong>
+          <Link to="/objectives">{t("objectives.detail.backToObjectives")}</Link>
         </div>
       </div>
     );
@@ -82,7 +87,7 @@ export function ObjectiveDetailPage() {
   if (objectiveQuery.isError) {
     return (
       <ErrorPanel
-        message={`目标加载失败：${objectiveQuery.error.message}`}
+        message={t("objectives.detail.loadFailed", { message: objectiveQuery.error.message })}
         onRetry={() => void objectiveQuery.refetch()}
       />
     );
@@ -113,7 +118,7 @@ export function ObjectiveDetailPage() {
     <div className="page">
       <div className="detail-topline">
         <Link className="back-button" to="/objectives">
-          <Icon name="arrow-left" /> 目标
+          <Icon name="arrow-left" /> {t("objectives.detail.back")}
         </Link>
         <span>·</span>
         <span>{currentProject?.name}</span>
@@ -128,8 +133,8 @@ export function ObjectiveDetailPage() {
             <span className="plain-tag">
               <Icon name="calendar" />
               {closed
-                ? `已于 ${formatDate(objective.closedAt)} 关闭`
-                : `下次检查 ${formatDate(objective.nextCheckAt)}`}
+                ? t("objectives.detail.closedAt", { date: formatDate(objective.closedAt) })
+                : t("objectives.detail.nextCheck", { date: formatDate(objective.nextCheckAt) })}
             </span>
           </div>
         }
@@ -139,7 +144,7 @@ export function ObjectiveDetailPage() {
           <>
             {!closed && can("objective:update") && (
               <button className="btn btn--ghost" type="button" onClick={() => setEditOpen(true)}>
-                编辑目标
+                {t("objectives.detail.edit")}
               </button>
             )}
             {!closed && can("objective:checkin") && (
@@ -148,7 +153,7 @@ export function ObjectiveDetailPage() {
                 type="button"
                 onClick={() => setCheckInOpen(true)}
               >
-                <Icon name="plus" /> 写检查
+                <Icon name="plus" /> {t("objectives.detail.checkIn")}
               </button>
             )}
             {closed && can("objective:reopen") && (
@@ -158,7 +163,9 @@ export function ObjectiveDetailPage() {
                 disabled={reopen.isPending}
                 onClick={() => reopen.mutate()}
               >
-                {reopen.isPending ? "重开中…" : "重开目标"}
+                {reopen.isPending
+                  ? t("objectives.detail.reopening")
+                  : t("objectives.detail.reopen")}
               </button>
             )}
           </>
@@ -167,26 +174,30 @@ export function ObjectiveDetailPage() {
 
       <section className="card criteria-card">
         <div className="criteria-main">
-          <div className="eyebrow">成功标准</div>
+          <div className="eyebrow">{t("objectives.detail.successCriteria")}</div>
           <p className="criteria-text">{objective.successCriteria}</p>
         </div>
         <div className="criteria-divider" />
         <div className="criteria-stats">
           <div className="criteria-stat">
-            <span>目标值</span>
+            <span>{t("objectives.detail.target")}</span>
             <strong>
               {metric ? `${metric.target}${metric.unit ? ` ${metric.unit}` : ""}` : "—"}
             </strong>
           </div>
           <div className="criteria-stat">
-            <span>当前</span>
+            <span>{t("objectives.detail.current")}</span>
             <strong>
               {metric ? `${metric.current}${metric.unit ? ` ${metric.unit}` : ""}` : "—"}
             </strong>
           </div>
           <div className="criteria-stat">
-            <span>检查节奏</span>
-            <strong>{closed ? "已关闭" : `每 ${objective.checkinCadenceDays} 天`}</strong>
+            <span>{t("objectives.detail.cadence")}</span>
+            <strong>
+              {closed
+                ? t("objectives.detail.closed")
+                : t("objectives.detail.cadenceDays", { days: objective.checkinCadenceDays })}
+            </strong>
           </div>
         </div>
         <div className="criteria-divider" />
@@ -194,15 +205,8 @@ export function ObjectiveDetailPage() {
           <div className="criteria-person">
             <Avatar actor={objective.owner} size="sm" />
             <span>
-              <small>负责人</small>
-              <strong>{objective.owner?.name ?? "未分配"}</strong>
-            </span>
-          </div>
-          <div className="criteria-person">
-            <Avatar actor={objective.reviewer} size="sm" />
-            <span>
-              <small>审核人</small>
-              <strong>{objective.reviewer?.name ?? "未设置"}</strong>
+              <small>{t("objectives.detail.owner")}</small>
+              <strong>{objective.owner?.name ?? t("common.unassigned")}</strong>
             </span>
           </div>
         </div>
@@ -214,21 +218,24 @@ export function ObjectiveDetailPage() {
           type="button"
           onClick={() => setTab("tasks")}
         >
-          任务<span className="tab-count">{taskTotal}</span>
+          {t("objectives.detail.tasks")}
+          <span className="tab-count">{taskTotal}</span>
         </button>
         <button
           className={`detail-tab${tab === "checks" ? " is-active" : ""}`}
           type="button"
           onClick={() => setTab("checks")}
         >
-          检查<span className="tab-count">{checksQuery.data?.length ?? 0}</span>
+          {t("objectives.detail.checks")}
+          <span className="tab-count">{checksQuery.data?.length ?? 0}</span>
         </button>
         <button
           className={`detail-tab${tab === "activity" ? " is-active" : ""}`}
           type="button"
           onClick={() => setTab("activity")}
         >
-          动态<span className="tab-count">{activityCount}</span>
+          {t("objectives.detail.activity")}
+          <span className="tab-count">{activityCount}</span>
         </button>
       </div>
 
@@ -238,14 +245,14 @@ export function ObjectiveDetailPage() {
             <section className="card task-card">
               <div className="task-card__head">
                 <div>
-                  <div className="eyebrow">工作拆解</div>
-                  <h2>任务</h2>
+                  <div className="eyebrow">{t("objectives.detail.workBreakdown")}</div>
+                  <h2>{t("objectives.detail.tasksTitle")}</h2>
                 </div>
               </div>
               <div className="task-overall">
                 <ProgressBar value={taskPercent} />
                 <span>
-                  {taskDone} / {taskTotal} 已完成
+                  {t("objectives.detail.taskProgress", { done: taskDone, total: taskTotal })}
                 </span>
               </div>
               <TaskTree
@@ -295,7 +302,7 @@ export function ObjectiveDetailPage() {
           onSaved={() => {
             setEditOpen(false);
             invalidateThis();
-            toast.showToast("目标已更新");
+            toast.showToast(t("objectives.detail.updated"));
           }}
         />
       )}

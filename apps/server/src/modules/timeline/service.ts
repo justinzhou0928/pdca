@@ -31,6 +31,7 @@ function toActivity(row: ActivityRow, actor: Activity["actor"]): Activity {
     objectiveId: row.objectiveId,
     workItemId: row.workItemId,
     actor,
+    data,
     summary: activitySummary(row.kind as ActivityKind, data),
     detail: detailValue,
     createdAt: row.createdAt.getTime(),

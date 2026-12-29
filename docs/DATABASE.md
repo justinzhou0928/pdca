@@ -54,14 +54,14 @@
 
 | Schema / 表 | 作用 |
 |---|---|
-| `auth.user / session / account / verification` | Better Auth 身份、会话与账号数据 |
+| `auth.user / session / account / verification` | Better Auth 身份、会话与账号数据；`auth.user.locale` 保存界面语言偏好（迁移 `0004`） |
 | `app.projects` | 项目、所有者、可见性（`private / shared`）、归档时间 |
 | `app.project_members` | 项目成员、角色（`owner / editor / viewer`）、邀请令牌哈希与过期时间 |
 | `app.objectives` | 目标、成功标准、指标、状态、负责人、检查节奏 |
 | `app.check_ins` | 检查记录与提交时快照；`client_request_id` 在每个目标下唯一，重试返回原结果 |
 | `app.work_items` | 任务、父子关系、排序、检查来源；含全天/定时、提醒设置、重复系列与实例时间 |
 | `app.recurring_task_series` | 定期任务系列：RRULE、持久化 IANA 时区、开始时间、提醒设置、启用状态与 `materialized_until` 生成游标 |
-| `app.reminders` | 每个任务/用户/提前量的界面内提醒状态（`pending / read`）与提醒时间；稳定键 `(work_item_id,user_id,offset_minutes)` |
+| `app.reminders` | 每个任务/用户/提前量的提醒状态（`pending / read`）与提醒时间；稳定键 `(work_item_id,user_id,offset_minutes)` |
 | `app.worklogs` | 工时 |
 | `app.comments` | 人工评论 |
 | `app.activities` | 系统 Activity，追加写入 |

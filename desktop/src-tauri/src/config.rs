@@ -9,12 +9,6 @@ use std::{
 };
 use tauri::{AppHandle, Manager};
 
-#[derive(Debug, Clone)]
-pub struct DesktopPaths {
-    pub data_dir: PathBuf,
-    pub log_dir: PathBuf,
-}
-
 #[derive(Debug, Serialize, Deserialize)]
 pub struct DesktopConfig {
     pub email: String,

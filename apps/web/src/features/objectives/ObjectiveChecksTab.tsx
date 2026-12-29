@@ -1,9 +1,11 @@
 import type { CheckIn, ObjectiveSummary } from "@pdca/shared";
+import { useTranslation } from "react-i18next";
 import { DECISION_LABEL, formatDateTime } from "../../lib/format";
 import { Avatar, CheckStatusPill, Icon } from "../../lib/ui";
 import { MetricSideCard } from "./ObjectiveSideCards";
 
 function CheckInCard({ check, latest }: { check: CheckIn; latest: boolean }) {
+  const { t } = useTranslation();
   return (
     <article className={`card checkin-card${latest ? " checkin-card--latest" : ""}`}>
       <div className="checkin-card__top">
@@ -16,28 +18,32 @@ function CheckInCard({ check, latest }: { check: CheckIn; latest: boolean }) {
         <span className="checkin-card__by">
           <Avatar actor={check.createdBy} size="sm" />
           <span>
-            <strong>{check.createdBy?.name ?? "未知"}</strong> · 检查人
+            <strong>{check.createdBy?.name ?? t("common.unknown")}</strong> ·{" "}
+            {t("objectives.checks.by")}
           </span>
         </span>
       </div>
       <p className="checkin-result">{check.result}</p>
       <div className="checkin-field-grid">
         <div className="checkin-field">
-          <span>计划/任务快照</span>
+          <span>{t("objectives.checks.snapshot")}</span>
           <p>
             {check.workTotal > 0
-              ? `${check.workDone} / ${check.workTotal} 项任务已完成`
-              : "提交检查时还没有任务"}
+              ? t("objectives.checks.snapshotValue", {
+                  done: check.workDone,
+                  total: check.workTotal,
+                })
+              : t("objectives.checks.snapshotEmpty")}
           </p>
         </div>
         {check.retrospective ? (
           <div className="checkin-field">
-            <span>复盘</span>
+            <span>{t("objectives.checks.retrospective")}</span>
             <p>{check.retrospective}</p>
           </div>
         ) : check.metricValue !== null ? (
           <div className="checkin-field">
-            <span>当时指标值</span>
+            <span>{t("objectives.checks.metricValue")}</span>
             <p>{check.metricValue}</p>
           </div>
         ) : null}
@@ -45,7 +51,7 @@ function CheckInCard({ check, latest }: { check: CheckIn; latest: boolean }) {
       {check.blockers && (
         <div className="checkin-field-grid">
           <div className="checkin-field">
-            <span>障碍 / 需要支持</span>
+            <span>{t("objectives.checks.blockers")}</span>
             <p>{check.blockers}</p>
           </div>
         </div>
@@ -53,7 +59,7 @@ function CheckInCard({ check, latest }: { check: CheckIn; latest: boolean }) {
       {check.nextStep && (
         <div className="checkin-field-grid">
           <div className="checkin-field">
-            <span>下一步</span>
+            <span>{t("objectives.checks.nextStep")}</span>
             <p>{check.nextStep}</p>
           </div>
         </div>
@@ -74,13 +80,14 @@ export function ObjectiveChecksTab({
   checks: CheckIn[];
   objective: ObjectiveSummary;
 }) {
+  const { t } = useTranslation();
   return (
     <div className="detail-grid">
       <div className="main-column">
         {checks.length === 0 ? (
           <div className="card empty-panel">
-            <strong>还没有检查</strong>
-            到检查日时，对照成功标准写下实际结果，然后决定继续、调整、完成还是终止。
+            <strong>{t("objectives.checks.empty.title")}</strong>
+            {t("objectives.checks.empty.body")}
           </div>
         ) : (
           <div className="checkin-list">
@@ -94,14 +101,12 @@ export function ObjectiveChecksTab({
         <MetricSideCard objective={objective} />
         <section className="card side-card">
           <div className="side-card__head">
-            <h3>检查的作用</h3>
+            <h3>{t("objectives.checks.side.title")}</h3>
           </div>
-          <p className="side-card__line">
-            检查不是汇报。先对照成功标准，写下实际结果；然后决定继续、调整、完成或终止。
-          </p>
+          <p className="side-card__line">{t("objectives.checks.side.body")}</p>
           <div className="side-card__foot">
-            <span>下一步可以直接变成一个任务</span>
-            <strong>不再单独建“改进项”</strong>
+            <span>{t("objectives.checks.side.footLabel")}</span>
+            <strong>{t("objectives.checks.side.footValue")}</strong>
           </div>
         </section>
       </aside>

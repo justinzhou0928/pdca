@@ -1,8 +1,16 @@
-import { and, desc, eq, inArray, sql } from "drizzle-orm";
-import type { Actor, CheckIn, Objective, ObjectiveMetric, WorkCounts } from "@pdca/shared";
+import { and, asc, desc, eq, inArray, sql } from "drizzle-orm";
+import type {
+  Actor,
+  CheckIn,
+  Objective,
+  ObjectiveMetric,
+  WorkCounts,
+  WorkItem,
+} from "@pdca/shared";
 import type { PgDb } from "../../infra/db.js";
 import { actorOf, loadActors } from "../../infra/actors.js";
 import { workItems } from "../work/schema.js";
+import { toWorkItem } from "../work/dto.js";
 import { checkIns, type objectives } from "./schema.js";
 
 export type ObjectiveRow = typeof objectives.$inferSelect;
@@ -127,6 +135,32 @@ export async function latestChecksFor(
   );
   for (const row of rows) {
     result.set(row.objectiveId, toCheckIn(row, actorOf(actors, row.createdBy)));
+  }
+  return result;
+}
+
+/** Follow-up tasks created from a check-in's next step, keyed by check-in id. */
+export async function latestFollowUpsFor(
+  db: PgDb,
+  projectId: string,
+  checks: CheckIn[],
+): Promise<Map<number, WorkItem>> {
+  const result = new Map<number, WorkItem>();
+  const ids = checks.map((check) => check.id);
+  if (ids.length === 0) return result;
+  const rows = await db
+    .select()
+    .from(workItems)
+    .where(and(eq(workItems.projectId, projectId), inArray(workItems.originCheckInId, ids)))
+    .orderBy(asc(workItems.id));
+  const actors = await loadActors(
+    db,
+    rows.map((row) => row.ownerId).filter((id): id is string => Boolean(id)),
+  );
+  for (const row of rows) {
+    if (row.originCheckInId !== null && !result.has(row.originCheckInId)) {
+      result.set(row.originCheckInId, toWorkItem(row, actorOf(actors, row.ownerId)));
+    }
   }
   return result;
 }

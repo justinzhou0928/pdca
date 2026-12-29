@@ -1,62 +1,62 @@
 {
-    "name": "pdca",
-    "version": "0.3.0",
-    "private": true,
-    "type": "module",
-    "packageManager": "npm@11.20.0",
-    "description": "自托管、中文优先的 PDCA 项目任务管理工具",
-    "workspaces": [
-        "packages/*",
-        "apps/*"
-    ],
-    "scripts": {
-        "predev": "npm run build -w @pdca/shared",
-        "typecheck": "npm run typecheck --workspaces --if-present && npm run typecheck:e2e",
-        "typecheck:e2e": "tsc -p tsconfig.json --noEmit",
-        "pretest": "npm run build -w @pdca/shared",
-        "test": "npm run test --workspaces --if-present",
-        "test:web": "npm run test -w @pdca/web",
-        "test:backup-restore": "node scripts/pg-backup-restore-check.mjs",
-        "pretest:coverage": "npm run build -w @pdca/shared",
-        "test:coverage": "npm run test:coverage -w @pdca/server",
-        "guard": "node scripts/guard.mjs",
-        "lint": "biome lint .",
-        "format": "biome format --write .",
-        "format:check": "biome format .",
-        "validate:config": "node scripts/validate-config.mjs",
-        "lint:workflows": "node scripts/actionlint.mjs",
-        "validate:version": "node scripts/set-version.mjs --check",
-        "set-version": "node scripts/set-version.mjs",
-        "verify": "npm run typecheck && npm run validate:version && npm run lint && npm run format:check && npm run test:coverage && npm run test:web && npm run build && npm run validate:config && npm run lint:workflows && npm run guard",
-        "pretest:e2e": "npm run build -w @pdca/shared",
-        "test:e2e": "playwright test",
-        "dev": "concurrently -k -n server,web -c cyan,green \"npm run dev -w @pdca/server\" \"npm run dev -w @pdca/web\"",
-        "predev:server": "npm run build -w @pdca/shared",
-        "dev:server": "npm run dev -w @pdca/server",
-        "predev:web": "npm run build -w @pdca/shared",
-        "dev:web": "npm run dev -w @pdca/web",
-        "start": "npm run start -w @pdca/server",
-        "db:migrate": "npm run db:migrate -w @pdca/server",
-        "build": "npm run build -w @pdca/shared && npm run build -w @pdca/server && npm run build -w @pdca/web && node scripts/build-stamp.mjs write"
-    },
-    "engines": {
-        "node": ">=22.12"
-    },
-    "allowScripts": {
-        "esbuild@0.28.2": true
-    },
-    "devDependencies": {
-        "@biomejs/biome": "2.6.12",
-        "@playwright/test": "1.66.1",
-        "@types/node": "22.20.8",
-        "@vitest/coverage-v8": "5.1.2",
-        "concurrently": "10.1.0",
-        "cross-env": "10.1.0",
-        "jscpd": "5.5.0",
-        "vite": "8.4.6",
-        "yaml": "2.9.1"
-    },
-    "overrides": {
-        "cross-spawn": "7.1.2"
-    }
+  "name": "pdca",
+  "version": "0.3.1",
+  "private": true,
+  "type": "module",
+  "packageManager": "npm@11.20.0",
+  "description": "自托管、跨语言的 PDCA 项目任务管理工具",
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "scripts": {
+    "predev": "npm run build -w @pdca/shared",
+    "typecheck": "npm run typecheck --workspaces --if-present && npm run typecheck:e2e",
+    "typecheck:e2e": "tsc -p tsconfig.json --noEmit",
+    "pretest": "npm run build -w @pdca/shared",
+    "test": "npm run test --workspaces --if-present",
+    "test:web": "npm run test -w @pdca/web",
+    "test:backup-restore": "node scripts/pg-backup-restore-check.mjs",
+    "pretest:coverage": "npm run build -w @pdca/shared",
+    "test:coverage": "npm run test:coverage -w @pdca/server",
+    "guard": "node scripts/guard.mjs",
+    "lint": "biome lint .",
+    "format": "biome format --write .",
+    "format:check": "biome format .",
+    "validate:config": "node scripts/validate-config.mjs",
+    "lint:workflows": "node scripts/actionlint.mjs",
+    "validate:version": "node scripts/set-version.mjs --check",
+    "set-version": "node scripts/set-version.mjs",
+    "verify": "npm run typecheck && npm run validate:version && npm run lint && npm run format:check && npm run test:coverage && npm run test:web && npm run build && npm run validate:config && npm run lint:workflows && npm run guard",
+    "pretest:e2e": "npm run build -w @pdca/shared",
+    "test:e2e": "playwright test",
+    "dev": "concurrently -k -n server,web -c cyan,green \"npm run dev -w @pdca/server\" \"npm run dev -w @pdca/web\"",
+    "predev:server": "npm run build -w @pdca/shared",
+    "dev:server": "npm run dev -w @pdca/server",
+    "predev:web": "npm run build -w @pdca/shared",
+    "dev:web": "npm run dev -w @pdca/web",
+    "start": "npm run start -w @pdca/server",
+    "db:migrate": "npm run db:migrate -w @pdca/server",
+    "build": "npm run build -w @pdca/shared && npm run build -w @pdca/server && npm run build -w @pdca/web && node scripts/build-stamp.mjs write"
+  },
+  "engines": {
+    "node": ">=22.12"
+  },
+  "allowScripts": {
+    "esbuild@0.28.2": true
+  },
+  "devDependencies": {
+    "@biomejs/biome": "2.6.12",
+    "@playwright/test": "1.66.1",
+    "@types/node": "22.20.8",
+    "@vitest/coverage-v8": "5.1.2",
+    "concurrently": "10.1.0",
+    "cross-env": "10.1.0",
+    "jscpd": "5.5.0",
+    "vite": "8.4.6",
+    "yaml": "2.9.1"
+  },
+  "overrides": {
+    "cross-spawn": "7.1.2"
+  }
 }

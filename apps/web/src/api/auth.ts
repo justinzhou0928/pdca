@@ -1,10 +1,14 @@
 /** Client helpers for Better Auth's local credential and optional GitHub OAuth endpoints. */
 
+import type { SupportedLocale } from "@pdca/shared";
+import i18n from "../i18n";
+
 export interface AuthUser {
   id: string;
   email: string;
   name: string;
   role: string | null;
+  locale?: string | null;
 }
 
 export interface AuthMethods {
@@ -37,6 +41,7 @@ async function authFetch<T>(path: string, init: RequestInit = {}): Promise<AuthR
   const headers = new Headers(init.headers);
   if (init.body !== undefined) headers.set("Content-Type", "application/json");
   headers.set("Accept", "application/json");
+  headers.set("Accept-Language", i18n.resolvedLanguage ?? "en");
 
   let res: Response;
   try {
@@ -47,7 +52,7 @@ async function authFetch<T>(path: string, init: RequestInit = {}): Promise<AuthR
       ok: false,
       status: 0,
       data: null,
-      message: "无法连接认证服务，请检查网络后重试",
+      message: i18n.t("auth.network"),
       code: "NETWORK_ERROR",
     };
   }
@@ -57,16 +62,15 @@ async function authFetch<T>(path: string, init: RequestInit = {}): Promise<AuthR
   const nested = record?.error as { message?: string; code?: string } | undefined;
 
   if (!res.ok) {
-    let message = nested?.message ?? flat?.message ?? `认证服务返回 ${res.status}`;
-    if (flat?.code === "INVALID_ORIGIN") {
-      message = "当前访问地址未被服务端信任，请改用正确地址访问，或联系管理员将地址加入信任列表";
-    }
+    let message = i18n.t("auth.failed");
+    const code = flat?.code ?? nested?.code ?? null;
+    if (code === "INVALID_ORIGIN") message = i18n.t("auth.invalidOrigin");
     return {
       ok: false,
       status: res.status,
       data: null,
       message,
-      code: flat?.code ?? nested?.code ?? null,
+      code,
     };
   }
   if (record && "error" in record && record.error) {
@@ -74,7 +78,7 @@ async function authFetch<T>(path: string, init: RequestInit = {}): Promise<AuthR
       ok: false,
       status: res.status,
       data: null,
-      message: nested?.message ?? "认证失败",
+      message: i18n.t("auth.failed"),
       code: flat?.code ?? nested?.code ?? null,
     };
   }
@@ -90,20 +94,22 @@ async function authFetch<T>(path: string, init: RequestInit = {}): Promise<AuthR
 function localizedError(result: AuthResponse<unknown>): string {
   switch (result.code) {
     case "INVALID_EMAIL_OR_PASSWORD":
-      return "邮箱或密码错误";
+      return i18n.t("auth.invalidCredentials");
     case "USER_ALREADY_EXISTS":
     case "USER_ALREADY_EXISTS_USE_ANOTHER_EMAIL":
-      return "该邮箱已经注册，请直接登录";
+      return i18n.t("auth.emailExists");
     case "PASSWORD_TOO_SHORT":
-      return "密码长度不符合要求";
+      return i18n.t("auth.passwordTooShort");
     case "PASSWORD_TOO_LONG":
-      return "密码过长";
+      return i18n.t("auth.passwordTooLong");
     case "INVALID_EMAIL":
-      return "邮箱格式不正确";
+      return i18n.t("auth.invalidEmail");
     case "INVALID_PASSWORD":
-      return "密码不合法";
+      return i18n.t("auth.invalidPassword");
+    case "INVALID_ORIGIN":
+      return i18n.t("auth.invalidOrigin");
     default:
-      return result.message ?? "操作失败，请重试";
+      return result.message ?? i18n.t("errors.unknown");
   }
 }
 
@@ -130,7 +136,9 @@ export async function getSession(signal?: AbortSignal): Promise<AuthUser | null>
   if (res.ok) return res.data?.user ?? null;
   // 只有明确的 401 才代表未登录；网络错误和 5xx 必须进入可重试错误态。
   if (res.status === 401) return null;
-  throw new AuthRequestError(res.message ?? `登录状态检查失败（${res.status}）`);
+  throw new AuthRequestError(
+    res.message ?? i18n.t("auth.statusCheckFailed", { status: res.status }),
+  );
 }
 
 export async function signInEmail(email: string, password: string): Promise<AuthResult> {
@@ -176,7 +184,7 @@ export async function startGithubLogin(): Promise<string | null> {
     }),
   });
   if (!res.ok) return localizedError(res);
-  if (!res.data?.url) return "GitHub 未返回授权地址";
+  if (!res.data?.url) return i18n.t("auth.githubNoUrl");
   window.location.assign(res.data.url);
   return null;
 }
@@ -184,4 +192,18 @@ export async function startGithubLogin(): Promise<string | null> {
 export async function signOut(): Promise<void> {
   const res = await authFetch("/sign-out", { method: "POST" });
   if (!res.ok) throw new AuthRequestError(localizedError(res));
+}
+
+/** Persist the interface language on the signed-in account (not project-scoped). */
+export async function saveLocalePreference(locale: SupportedLocale): Promise<void> {
+  const response = await fetch("/api/me/preferences", {
+    method: "PATCH",
+    headers: {
+      "Content-Type": "application/json",
+      Accept: "application/json",
+      "Accept-Language": locale,
+    },
+    body: JSON.stringify({ locale }),
+  });
+  if (!response.ok) throw new AuthRequestError(i18n.t("errors.unknown"));
 }

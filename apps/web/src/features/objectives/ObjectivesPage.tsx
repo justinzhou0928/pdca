@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useSearchParams } from "react-router-dom";
+import { useTranslation } from "react-i18next";
 import type { ObjectiveSummary } from "@pdca/shared";
 import { objectivesApi } from "../../api/client";
 import { invalidateProjectViews } from "../../lib/cache";
@@ -14,10 +15,10 @@ import { ObjectiveDialog } from "./ObjectiveDialog";
 type Lens = "all" | "active" | "caution" | "closed";
 
 const LENSES: Array<{ value: Lens; label: string }> = [
-  { value: "all", label: "全部" },
-  { value: "active", label: "进行中" },
-  { value: "caution", label: "需要关注" },
-  { value: "closed", label: "已关闭" },
+  { value: "all", label: "objectives.lens.all" },
+  { value: "active", label: "objectives.lens.active" },
+  { value: "caution", label: "objectives.lens.caution" },
+  { value: "closed", label: "objectives.lens.closed" },
 ];
 
 function matchesLens(objective: ObjectiveSummary, lens: Lens): boolean {
@@ -30,6 +31,7 @@ function matchesLens(objective: ObjectiveSummary, lens: Lens): boolean {
 }
 
 export function ObjectivesPage() {
+  const { t } = useTranslation();
   const { currentProject, can } = useProject();
   const queryClient = useQueryClient();
   const toast = useToast();
@@ -72,7 +74,7 @@ export function ObjectivesPage() {
   if (query.isError) {
     return (
       <ErrorPanel
-        message={`目标加载失败：${query.error.message}`}
+        message={t("objectives.page.loadFailed", { message: query.error.message })}
         onRetry={() => void query.refetch()}
       />
     );
@@ -82,13 +84,13 @@ export function ObjectivesPage() {
     <div className="page">
       <PageHero
         icon="target"
-        eyebrow="目标 · Objectives"
-        title="我们要达成什么"
-        subtitle="先对齐结果，再把工作拆成任务；用检查决定下一步，而不是把进度留给猜测。"
+        eyebrow={t("objectives.hero.eyebrow")}
+        title={t("objectives.hero.title")}
+        subtitle={t("objectives.page.subtitle")}
         actions={
           can("objective:create") ? (
             <button className="btn btn--primary" type="button" onClick={() => setCreating(true)}>
-              <Icon name="plus" /> 新建目标
+              <Icon name="plus" /> {t("objectives.page.create")}
             </button>
           ) : undefined
         }
@@ -102,7 +104,7 @@ export function ObjectivesPage() {
             type="button"
             onClick={() => setLens(option.value)}
           >
-            {option.label} <b>{counts[option.value]}</b>
+            {t(option.label)} <b>{counts[option.value]}</b>
           </button>
         ))}
         {q && (
@@ -115,11 +117,11 @@ export function ObjectivesPage() {
               setSearchParams(next);
             }}
           >
-            搜索：{q}
+            {t("objectives.page.filter.search", { query: q })}
           </button>
         )}
         <span className="filter-note">
-          <Icon name="bell" /> {waiting} 个目标等待检查
+          <Icon name="bell" /> {t("objectives.page.waiting", { count: waiting })}
         </span>
       </div>
 
@@ -131,10 +133,14 @@ export function ObjectivesPage() {
         </div>
       ) : (
         <div className="card empty-panel">
-          <strong>{all.length === 0 ? "还没有目标" : "没有符合条件的目标"}</strong>
+          <strong>
+            {all.length === 0
+              ? t("objectives.page.empty.title")
+              : t("objectives.page.emptyFiltered.title")}
+          </strong>
           {all.length === 0
-            ? "先定义一个要达成的结果。它将成为任务、检查和复盘的中心。"
-            : "换一个筛选条件，或者清除搜索再试。"}
+            ? t("objectives.page.empty.body")
+            : t("objectives.page.emptyFiltered.body")}
         </div>
       )}
 
@@ -144,7 +150,7 @@ export function ObjectivesPage() {
           onSaved={() => {
             setCreating(false);
             if (currentProject) void invalidateProjectViews(queryClient, currentProject.id);
-            toast.showToast("目标已创建");
+            toast.showToast(t("objectives.page.created"));
           }}
         />
       )}

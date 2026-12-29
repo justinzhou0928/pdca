@@ -12,8 +12,15 @@ export async function getSessionUser(pool: PgPool, headers: Headers): Promise<Se
     email: string;
     name: string;
     role?: string | null;
+    locale?: string | null;
   };
-  return { id: user.id, email: user.email, name: user.name, role: user.role ?? null };
+  return {
+    id: user.id,
+    email: user.email,
+    name: user.name,
+    role: user.role ?? null,
+    locale: user.locale ?? null,
+  };
 }
 
 export interface ResolvedSession {

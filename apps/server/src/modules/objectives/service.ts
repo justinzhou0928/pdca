@@ -1,4 +1,4 @@
-import { and, desc, eq, ilike, inArray, notInArray, or } from "drizzle-orm";
+import { and, desc, eq, ilike, inArray, notInArray, or, sql } from "drizzle-orm";
 import {
   DAY_MS,
   objectiveProgress,
@@ -17,6 +17,7 @@ import { badRequest, invalidTransition, notFound } from "../../infra/errors.js";
 import { objectives } from "./schema.js";
 import {
   latestChecksFor,
+  latestFollowUpsFor,
   metricOf,
   toObjective,
   workCountsByObjective,
@@ -24,6 +25,7 @@ import {
   type ObjectiveRow,
 } from "./dto.js";
 import { writeActivity } from "../timeline/write.js";
+import { recurringTaskSeries } from "../calendar/schema.js";
 
 export interface ListObjectivesQuery {
   q?: string;
@@ -79,7 +81,9 @@ function toSummary(
   row: ObjectiveRow,
   actors: Map<string, Actor>,
   latestCheck: ObjectiveSummary["latestCheck"],
+  latestFollowUp: ObjectiveSummary["latestFollowUp"],
   workCounts: ObjectiveSummary["workCounts"],
+  activeSeriesCount: number,
 ): ObjectiveSummary {
   const metric = metricOf(row);
   return {
@@ -87,9 +91,47 @@ function toSummary(
     owner: actorOf(actors, row.ownerId),
     reviewer: actorOf(actors, row.reviewerId),
     latestCheck,
+    latestFollowUp,
     workCounts,
+    activeSeriesCount,
     progress: objectiveProgress(metric, workCounts),
   };
+}
+
+async function activeSeriesCountsByObjective(
+  db: PgDb,
+  projectId: string,
+  objectiveIds: number[],
+): Promise<Map<number, number>> {
+  const result = new Map<number, number>();
+  if (objectiveIds.length === 0) return result;
+  const rows = await db
+    .select({
+      objectiveId: recurringTaskSeries.objectiveId,
+      count: sql<number>`count(*)::int`,
+    })
+    .from(recurringTaskSeries)
+    .where(
+      and(
+        eq(recurringTaskSeries.projectId, projectId),
+        eq(recurringTaskSeries.active, true),
+        inArray(recurringTaskSeries.objectiveId, objectiveIds),
+      ),
+    )
+    .groupBy(recurringTaskSeries.objectiveId);
+  for (const row of rows) {
+    if (row.objectiveId !== null) result.set(row.objectiveId, Number(row.count));
+  }
+  return result;
+}
+
+async function activeSeriesCountFor(
+  db: PgDb,
+  projectId: string,
+  objectiveId: number,
+): Promise<number> {
+  const counts = await activeSeriesCountsByObjective(db, projectId, [objectiveId]);
+  return counts.get(objectiveId) ?? 0;
 }
 
 function actorIdsOf(rows: ObjectiveRow[]): Array<string | null> {
@@ -134,9 +176,25 @@ export async function listObjectives(
   // do not parallelize statements over the same pg connection.
   const actors = await loadActors(db, actorIdsOf(rows));
   const checks = await latestChecksFor(db, projectId, ids);
+  const followUps = await latestFollowUpsFor(
+    db,
+    projectId,
+    ids.flatMap((id) => {
+      const check = checks.get(id);
+      return check ? [check] : [];
+    }),
+  );
   const counts = await workCountsByObjective(db, projectId, ids);
+  const seriesCounts = await activeSeriesCountsByObjective(db, projectId, ids);
   return rows.map((row) =>
-    toSummary(row, actors, checks.get(row.id) ?? null, counts.get(row.id) ?? { done: 0, total: 0 }),
+    toSummary(
+      row,
+      actors,
+      checks.get(row.id) ?? null,
+      followUps.get(checks.get(row.id)?.id ?? -1) ?? null,
+      counts.get(row.id) ?? { done: 0, total: 0 },
+      seriesCounts.get(row.id) ?? 0,
+    ),
   );
 }
 
@@ -156,8 +214,20 @@ export async function getObjective(
 
   const actors = await loadActors(db, actorIdsOf([row]));
   const checks = await latestChecksFor(db, projectId, [row.id]);
+  const followUps = await latestFollowUpsFor(
+    db,
+    projectId,
+    [checks.get(row.id)].filter((check): check is NonNullable<typeof check> => Boolean(check)),
+  );
   const counts = await workCountsFor(db, projectId, row.id);
-  const summary = toSummary(row, actors, checks.get(row.id) ?? null, counts);
+  const summary = toSummary(
+    row,
+    actors,
+    checks.get(row.id) ?? null,
+    followUps.get(checks.get(row.id)?.id ?? -1) ?? null,
+    counts,
+    await activeSeriesCountFor(db, projectId, row.id),
+  );
   return {
     ...summary,
     closedBy: actorOf(actors, row.closedBy),

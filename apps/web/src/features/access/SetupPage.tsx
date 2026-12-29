@@ -1,12 +1,15 @@
 import { useState, type FormEvent } from "react";
+import { useTranslation } from "react-i18next";
 import { completeSetup, testSetupDatabase, type SetupDatabaseInput } from "../../api/setup";
 import { Icon } from "../../lib/ui";
+import { LanguageSwitcher } from "../../components/LanguageSwitcher";
+import i18n from "../../i18n";
 
 type Engine = "pglite" | "postgresql";
 type Busy = "test" | "apply" | null;
 
 function describeError(error: unknown): string {
-  return error instanceof Error ? error.message : "操作失败，请重试";
+  return error instanceof Error ? error.message : i18n.t("errors.unknown");
 }
 
 /** Protected first-run installer: database choice, then explicit platform administrator creation. */
@@ -17,6 +20,7 @@ export function SetupPage({
   stage: "database" | "admin";
   onConfigured: () => void;
 }) {
+  const { t } = useTranslation();
   const [engine, setEngine] = useState<Engine>("pglite");
   const [url, setUrl] = useState("");
   const [token, setToken] = useState("");
@@ -39,9 +43,9 @@ export function SetupPage({
   }
 
   function validateAdmin(): string | null {
-    if (!token.trim()) return "请输入服务端启动日志中的安装令牌";
-    if (!adminEmail.trim()) return "请输入管理员邮箱";
-    if (adminPassword.length < 10) return "管理员密码至少 10 个字符";
+    if (!token.trim()) return t("setup.tokenRequired");
+    if (!adminEmail.trim()) return t("setup.adminEmailRequired");
+    if (adminPassword.length < 10) return t("setup.adminPasswordMin");
     return null;
   }
 
@@ -49,11 +53,11 @@ export function SetupPage({
     setError(null);
     setNotice(null);
     if (!token.trim()) {
-      setError("请输入服务端启动日志中的安装令牌");
+      setError(t("setup.tokenRequired"));
       return;
     }
     if (engine === "postgresql" && !url.trim()) {
-      setError("请输入 PostgreSQL 连接串");
+      setError(t("setup.postgresUrlRequired"));
       return;
     }
     setBusy("test");
@@ -71,7 +75,7 @@ export function SetupPage({
     setError(null);
     setNotice(null);
     if (stage === "database" && engine === "postgresql" && !url.trim()) {
-      setError("请输入 PostgreSQL 连接串");
+      setError(t("setup.postgresUrlRequired"));
       return;
     }
     const adminError = validateAdmin();
@@ -92,7 +96,7 @@ export function SetupPage({
         },
         token.trim(),
       );
-      setNotice("初始化完成，正在进入登录页…");
+      setNotice(t("setup.doneNotice"));
       onConfigured();
     } catch (cause) {
       setError(describeError(cause));
@@ -108,23 +112,18 @@ export function SetupPage({
             <Icon name="target" />
           </span>
           <div className="setup-head__copy">
-            <div className="eyebrow">首次运行 · SETUP</div>
-            <h1>
-              {stage === "database"
-                ? "选择数据库并创建平台管理员"
-                : "创建平台管理员，开始使用 PDCA 工作台"}
-            </h1>
-            <p>
-              安装接口受一次性启动令牌保护。数据库与管理员仅在首次初始化时设置，完成后通过浏览器登录。
-            </p>
+            <div className="eyebrow">{t("setup.eyebrow")}</div>
+            <h1>{stage === "database" ? t("setup.titleDatabase") : t("setup.titleAdmin")}</h1>
+            <p>{t("setup.subtitle")}</p>
           </div>
+          <LanguageSwitcher className="setup-language" />
         </header>
 
         <div className="setup-body">
           <form className="setup-form" onSubmit={(event) => void handleApply(event)} noValidate>
             <div className="setup-postgres">
               <label className="form-label" htmlFor="setup-token">
-                安装令牌
+                {t("setup.token")}
               </label>
               <input
                 id="setup-token"
@@ -133,21 +132,23 @@ export function SetupPage({
                 type="password"
                 value={token}
                 onChange={(event) => setToken(event.target.value)}
-                placeholder="服务端启动日志中的一次性令牌"
+                placeholder={t("setup.tokenPlaceholder")}
                 autoComplete="off"
                 spellCheck={false}
                 disabled={busy !== null}
               />
-              <p className="form-hint">
-                查看服务端启动日志中的“本次安装令牌”，或部署管理员设置的 PDCA_SETUP_TOKEN。
-              </p>
+              <p className="form-hint">{t("setup.tokenHint")}</p>
             </div>
 
             {stage === "database" && (
               <>
                 <fieldset className="setup-fieldset" disabled={busy !== null}>
-                  <legend className="setup-legend">选择数据库</legend>
-                  <div className="setup-options" role="radiogroup" aria-label="数据库类型">
+                  <legend className="setup-legend">{t("setup.databaseLegend")}</legend>
+                  <div
+                    className="setup-options"
+                    role="radiogroup"
+                    aria-label={t("setup.databaseLegend")}
+                  >
                     <label className={`setup-option${engine === "pglite" ? " is-selected" : ""}`}>
                       <input
                         type="radio"
@@ -161,12 +162,10 @@ export function SetupPage({
                       </span>
                       <span className="setup-option__copy">
                         <strong>
-                          内置数据库 <em>PGlite</em>
-                          <span className="setup-option__badge">默认</span>
+                          {t("setup.pgliteTitle")} <em>PGlite</em>
+                          <span className="setup-option__badge">{t("setup.pgliteBadge")}</span>
                         </strong>
-                        <small>
-                          零配置，数据保存在服务器本地目录。适合单人或小团队，不需要额外安装数据库。
-                        </small>
+                        <small>{t("setup.pgliteDescription")}</small>
                       </span>
                       <span className="setup-option__tick" aria-hidden="true">
                         <Icon name="check" />
@@ -188,14 +187,12 @@ export function SetupPage({
                       </span>
                       <span className="setup-option__copy">
                         <strong>
-                          外部 <em>PostgreSQL</em>
+                          {t("setup.postgresTitle")}
                           <span className="setup-option__badge setup-option__badge--soft">
-                            团队
+                            {t("setup.postgresBadge")}
                           </span>
                         </strong>
-                        <small>
-                          使用已有的 PostgreSQL 数据库，适合需要更高并发或多实例的团队部署。
-                        </small>
+                        <small>{t("setup.postgresDescription")}</small>
                       </span>
                       <span className="setup-option__tick" aria-hidden="true">
                         <Icon name="check" />
@@ -207,7 +204,7 @@ export function SetupPage({
                 {engine === "postgresql" && (
                   <div className="setup-postgres">
                     <label className="form-label" htmlFor="setup-postgres-url">
-                      PostgreSQL 连接串
+                      {t("setup.postgresUrl")}
                     </label>
                     <input
                       id="setup-postgres-url"
@@ -216,26 +213,22 @@ export function SetupPage({
                       type="text"
                       value={url}
                       onChange={(event) => setUrl(event.target.value)}
-                      placeholder="postgresql://pdca:密码@127.0.0.1:5432/pdca"
+                      placeholder={t("setup.postgresUrlPlaceholder")}
                       autoComplete="off"
                       spellCheck={false}
                       disabled={busy !== null}
                     />
-                    <p className="form-hint">
-                      格式：<code>postgresql://用户名:密码@主机:端口/数据库名</code>
-                      。请先创建数据库，账号需要建表权限； 保存时会自动执行迁移。使用 Docker Compose
-                      时，主机填写数据库服务名（例如 <code>db</code>）。
-                    </p>
+                    <p className="form-hint">{t("setup.postgresUrlHint")}</p>
                   </div>
                 )}
               </>
             )}
 
             <fieldset className="setup-fieldset" disabled={busy !== null}>
-              <legend className="setup-legend">平台管理员</legend>
+              <legend className="setup-legend">{t("setup.adminLegend")}</legend>
               <div className="setup-postgres">
                 <label className="form-label" htmlFor="setup-admin-name">
-                  显示名称
+                  {t("setup.adminName")}
                 </label>
                 <input
                   id="setup-admin-name"
@@ -243,14 +236,14 @@ export function SetupPage({
                   type="text"
                   value={adminName}
                   onChange={(event) => setAdminName(event.target.value)}
-                  placeholder="平台管理员"
+                  placeholder={t("setup.adminNamePlaceholder")}
                   autoComplete="name"
                   disabled={busy !== null}
                 />
               </div>
               <div className="setup-postgres">
                 <label className="form-label" htmlFor="setup-admin-email">
-                  管理员邮箱
+                  {t("setup.adminEmail")}
                 </label>
                 <input
                   id="setup-admin-email"
@@ -258,14 +251,14 @@ export function SetupPage({
                   type="email"
                   value={adminEmail}
                   onChange={(event) => setAdminEmail(event.target.value)}
-                  placeholder="admin@example.com"
+                  placeholder={t("setup.adminEmailPlaceholder")}
                   autoComplete="username"
                   disabled={busy !== null}
                 />
               </div>
               <div className="setup-postgres">
                 <label className="form-label" htmlFor="setup-admin-password">
-                  管理员密码
+                  {t("setup.adminPassword")}
                 </label>
                 <input
                   id="setup-admin-password"
@@ -273,7 +266,7 @@ export function SetupPage({
                   type="password"
                   value={adminPassword}
                   onChange={(event) => setAdminPassword(event.target.value)}
-                  placeholder="至少 10 个字符"
+                  placeholder={t("setup.adminPasswordPlaceholder")}
                   autoComplete="new-password"
                   disabled={busy !== null}
                 />
@@ -301,24 +294,22 @@ export function SetupPage({
                   disabled={busy !== null}
                   onClick={() => void handleTest()}
                 >
-                  {busy === "test" ? "正在测试…" : "测试连接"}
+                  {busy === "test" ? t("setup.testing") : t("setup.testConnection")}
                 </button>
               )}
               <button className="btn btn--primary" type="submit" disabled={busy !== null}>
                 {busy === "apply"
-                  ? "正在初始化…"
+                  ? t("setup.initializing")
                   : stage === "database"
-                    ? "保存并创建管理员"
-                    : "创建管理员并继续"}
+                    ? t("setup.saveAndCreate")
+                    : t("setup.createAndContinue")}
               </button>
             </div>
           </form>
 
           <div className="setup-note">
             <Icon name="check-circle" />
-            <span>
-              安装完成后不会再把首个注册用户自动设为管理员。管理员账号只在此处创建，后续成员使用邀请链接加入。
-            </span>
+            <span>{t("setup.footnote")}</span>
           </div>
         </div>
       </div>

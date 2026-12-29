@@ -10,6 +10,7 @@ import { readServerConfig } from "./infra/config.js";
 import { logger } from "./infra/logger.js";
 import { httpRequestDurationSeconds, httpRequestsTotal, renderMetrics } from "./infra/metrics.js";
 import { authMethods, getAuth } from "./modules/identity/auth.js";
+import { identityRoutes } from "./modules/identity/preferences.js";
 import type { PgPool } from "./infra/db.js";
 import { errorHandler, runIn, zodHook, type AppEnv, type SessionUser } from "./infra/http.js";
 import { AppError, unauthorized } from "./infra/errors.js";
@@ -19,6 +20,7 @@ import { acceptInvite, getProject } from "./modules/access/service.js";
 import { acceptInviteSchema } from "./modules/access/schemas.js";
 import { objectiveRoutes } from "./modules/objectives/routes.js";
 import { workRoutes } from "./modules/work/routes.js";
+import { recurringSeriesRoutes } from "./modules/work/series-routes.js";
 import { insightsRoutes } from "./modules/insights/routes.js";
 import { exportAll } from "./modules/insights/export-service.js";
 import { platformRoutes } from "./modules/platform/routes.js";
@@ -31,6 +33,7 @@ import {
   desktopSessionRoutes,
   isDesktopRuntime,
 } from "./modules/identity/desktop-session.js";
+import path from "node:path";
 import type { RuntimeStatus } from "@pdca/shared";
 
 export interface AppDeps {
@@ -220,9 +223,17 @@ export function createApp(deps: AppDeps): Hono<AppEnv> {
   // Public capability discovery for the login page. Booleans only; no provider secrets.
   api.get("/auth-methods", (c) => c.json(authMethods));
   // Tells the SPA that first-run database setup is already complete.
-  api.get("/setup/status", (c) =>
-    c.json({ setupRequired: false, desktop: isDesktopRuntime() } satisfies RuntimeStatus),
-  );
+  api.get("/setup/status", (c) => {
+    const desktop = isDesktopRuntime();
+    const pgliteDir = process.env.PDCA_DATA_DIR?.trim();
+    const dataDir = desktop && pgliteDir ? path.dirname(path.resolve(pgliteDir)) : undefined;
+    return c.json({
+      setupRequired: false,
+      desktop,
+      defaultLocale: config.defaultLocale,
+      ...(dataDir ? { dataDir, logDir: path.join(dataDir, "logs") } : {}),
+    } satisfies RuntimeStatus);
+  });
 
   api.use("*", async (c, next) => {
     const user = await getSession(c.req.raw.headers);
@@ -230,6 +241,8 @@ export function createApp(deps: AppDeps): Hono<AppEnv> {
     c.set("user", user);
     await next();
   });
+
+  api.route("/", identityRoutes(deps.pool));
 
   // Routes registered before the project middleware are not project-scoped:
   // project selection/membership and platform admin operate across projects.
@@ -256,6 +269,7 @@ export function createApp(deps: AppDeps): Hono<AppEnv> {
 
   api.route("/objectives", objectiveRoutes());
   api.route("/work-items", workRoutes());
+  api.route("/recurring-series", recurringSeriesRoutes());
   api.route("/dashboard", insightsRoutes());
   api.route("/calendar", calendarRoutes());
   api.route("/reminders", reminderRoutes());

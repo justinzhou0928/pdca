@@ -1,9 +1,11 @@
 import { Link } from "react-router-dom";
+import { useTranslation } from "react-i18next";
 import type { ObjectiveSummary } from "@pdca/shared";
 import { OBJECTIVE_STATUS, formatDate } from "../../lib/format";
 import { Avatar, Icon, ProgressBar, StatusPill } from "../../lib/ui";
 
 export function ObjectiveCard({ objective }: { objective: ObjectiveSummary }) {
+  const { t } = useTranslation();
   const meta = OBJECTIVE_STATUS[objective.status];
   const fillTone =
     objective.status === "caution" || objective.status === "off_track"
@@ -13,19 +15,23 @@ export function ObjectiveCard({ objective }: { objective: ObjectiveSummary }) {
         : "";
   const closed = objective.status === "achieved" || objective.status === "cancelled";
   const metric = objective.metric;
+  const unit = metric?.unit ? ` ${metric.unit}` : "";
 
   return (
     <Link
       className={`card objective-card${closed ? " is-done" : ""}`}
       to={`/objectives/${objective.id}`}
-      aria-label={`打开目标：${objective.title}`}
+      aria-label={t("objectives.card.openAria", { title: objective.title })}
     >
       <div className="objective-card__top">
         <div className="objective-card__meta">
           <StatusPill status={objective.status} />
         </div>
         <span className="plain-tag">
-          <Icon name="calendar" /> {closed ? "已关闭" : `每 ${objective.checkinCadenceDays} 天检查`}
+          <Icon name="calendar" />{" "}
+          {closed
+            ? t("objectives.card.closed")
+            : t("objectives.card.checkEvery", { days: objective.checkinCadenceDays })}
         </span>
       </div>
       <h2>{objective.title}</h2>
@@ -35,41 +41,45 @@ export function ObjectiveCard({ objective }: { objective: ObjectiveSummary }) {
         {metric ? (
           <>
             <div className="metric-box__label">
-              <span>关键结果</span>
+              <span>{t("objectives.side.keyResult")}</span>
               <strong>{metric.name}</strong>
             </div>
             <div className="metric-values">
               <strong>
                 {metric.current}
-                {metric.unit ? ` ${metric.unit}` : ""}
+                {unit}
               </strong>
               <span className="arrow">→</span>
               <span className="target">
-                目标 {metric.target}
-                {metric.unit ? ` ${metric.unit}` : ""}
+                {t("objectives.card.goalValue", { value: `${metric.target}${unit}` })}
               </span>
             </div>
             <div className="metric-bar">
               <ProgressBar value={objective.progress.percent} tone={fillTone} />
-              <span>已完成 {objective.progress.percent}%</span>
+              <span>
+                {t("objectives.card.attainment", { percent: objective.progress.percent })}
+              </span>
             </div>
           </>
         ) : (
           <>
             <div className="metric-box__label">
-              <span>任务进度</span>
-              <strong>没有设置关键指标</strong>
+              <span>{t("objectives.card.taskProgress")}</span>
+              <strong>{t("objectives.card.noMetric")}</strong>
             </div>
             <div className="metric-values">
               <strong>{objective.progress.percent}%</strong>
               <span className="arrow">·</span>
               <span className="target">
-                {objective.workCounts.done} / {objective.workCounts.total} 项任务已完成
+                {t("objectives.card.tasksCompleted", {
+                  done: objective.workCounts.done,
+                  total: objective.workCounts.total,
+                })}
               </span>
             </div>
             <div className="metric-bar">
               <ProgressBar value={objective.progress.percent} tone={fillTone} />
-              <span>{closed ? meta.label : "按任务完成数"}</span>
+              <span>{closed ? meta.label : t("objectives.card.byTaskCount")}</span>
             </div>
           </>
         )}
@@ -78,14 +88,21 @@ export function ObjectiveCard({ objective }: { objective: ObjectiveSummary }) {
       <div className="objective-card__footer">
         <span className="owner">
           <Avatar actor={objective.owner} />
-          <span>{objective.owner?.name ?? "未分配"}</span>
+          <span>{objective.owner?.name ?? t("common.unassigned")}</span>
         </span>
         <div className="fact-list">
           <span>
-            <Icon name="tasks" /> {objective.workCounts.done} / {objective.workCounts.total} 任务
+            <Icon name="tasks" />{" "}
+            {t("objectives.card.taskCount", {
+              done: objective.workCounts.done,
+              total: objective.workCounts.total,
+            })}
           </span>
           <span>
-            <Icon name="clock" /> {closed ? "已关闭" : `截止 ${formatDate(objective.dueAt)}`}
+            <Icon name="clock" />{" "}
+            {closed
+              ? t("objectives.card.closed")
+              : t("objectives.card.due", { date: formatDate(objective.dueAt) })}
           </span>
         </div>
       </div>

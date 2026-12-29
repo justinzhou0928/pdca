@@ -1,4 +1,5 @@
 import { useEffect, useState, type FormEvent } from "react";
+import { useTranslation } from "react-i18next";
 import {
   getAuthMethods,
   signInEmail,
@@ -8,10 +9,12 @@ import {
 } from "../../api/auth";
 import { useAuth } from "../../lib/auth";
 import { Icon } from "../../lib/ui";
+import { LanguageSwitcher } from "../../components/LanguageSwitcher";
 
 type Mode = "signin" | "signup";
 
 export function LoginPage() {
+  const { t } = useTranslation();
   const { refresh } = useAuth();
   const [mode, setMode] = useState<Mode>("signin");
   const [name, setName] = useState("");
@@ -48,16 +51,16 @@ export function LoginPage() {
     event.preventDefault();
     setError(null);
     if (!email.trim() || !password) {
-      setError("请填写邮箱和密码");
+      setError(t("login.required"));
       return;
     }
     if (mode === "signup") {
       if (!name.trim()) {
-        setError("请填写显示名称");
+        setError(t("login.nameRequired"));
         return;
       }
       if (password.length < 10) {
-        setError("密码至少需要 10 个字符");
+        setError(t("login.passwordMin"));
         return;
       }
     }
@@ -74,7 +77,7 @@ export function LoginPage() {
       }
       await refresh({ force: true });
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "登录失败，请检查网络后重试");
+      setError(cause instanceof Error ? cause.message : t("login.failed"));
     } finally {
       setBusy(false);
     }
@@ -87,7 +90,7 @@ export function LoginPage() {
       const message = await startGithubLogin();
       if (message) setError(message);
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "GitHub 登录失败，请稍后重试");
+      setError(cause instanceof Error ? cause.message : t("auth.githubFailed"));
     } finally {
       setBusy(false);
     }
@@ -102,59 +105,56 @@ export function LoginPage() {
               <Icon name="target" />
             </span>
             <div>
-              <strong>PDCA</strong>
-              <small>项目工作台</small>
+              <strong>{t("app.name")}</strong>
+              <small>{t("app.tagline")}</small>
             </div>
           </div>
           <div className="login-showcase__body">
             <div className="login-showcase__eyebrow">PLAN · DO · CHECK · ACT</div>
             <h2>
-              让每一个目标，
+              {t("login.showcase.title1")}
               <br />
-              都有清晰的下一步。
+              {t("login.showcase.title2")}
             </h2>
-            <p>先对齐结果，把工作拆成任务，用检查推动下一步。一个安静、专注的 PDCA 工作台。</p>
+            <p>{t("login.showcase.body")}</p>
             <ul className="login-showcase__list">
               <li>
                 <span className="login-showcase__tick">
                   <Icon name="check" />
                 </span>
-                目标、任务、检查与复盘，闭环在同一个地方
+                {t("login.showcase.point1")}
               </li>
               <li>
                 <span className="login-showcase__tick">
                   <Icon name="check" />
                 </span>
-                日历、定期任务与提醒，让节奏看得见
+                {t("login.showcase.point2")}
               </li>
               <li>
                 <span className="login-showcase__tick">
                   <Icon name="check" />
                 </span>
-                自托管，项目与数据始终由你掌控
+                {t("login.showcase.point3")}
               </li>
             </ul>
           </div>
-          <div className="login-showcase__foot">专注结果，让每一步都有依据。</div>
+          <div className="login-showcase__foot">{t("login.showcase.foot")}</div>
         </aside>
 
         <div className="login-card">
+          <LanguageSwitcher className="login-language" />
           <div className="login-welcome">
             <div className="login-welcome__badge">
               <span className="brand-mark">
                 <Icon name="target" />
               </span>
-              <span className="eyebrow">PDCA 工作台</span>
+              <span className="eyebrow">{t("login.badge")}</span>
             </div>
-            <h1>{mode === "signin" ? "欢迎回来" : "创建你的账号"}</h1>
-            <p>
-              {mode === "signin"
-                ? "登录后继续推进今天最重要的事。"
-                : "只需一分钟，开始你的第一个 PDCA 循环。"}
-            </p>
+            <h1>{mode === "signin" ? t("login.welcomeBack") : t("login.createAccount")}</h1>
+            <p>{mode === "signin" ? t("login.subtitleSignIn") : t("login.subtitleSignUp")}</p>
           </div>
 
-          <div className="login-tabs" role="tablist" aria-label="登录或注册">
+          <div className="login-tabs" role="tablist" aria-label={t("login.tabsAria")}>
             <button
               type="button"
               role="tab"
@@ -162,7 +162,7 @@ export function LoginPage() {
               className={`login-tab${mode === "signin" ? " is-active" : ""}`}
               onClick={() => switchMode("signin")}
             >
-              登录
+              {t("login.signIn")}
             </button>
             {methods.registration && (
               <button
@@ -172,7 +172,7 @@ export function LoginPage() {
                 className={`login-tab${mode === "signup" ? " is-active" : ""}`}
                 onClick={() => switchMode("signup")}
               >
-                创建账号
+                {t("login.signUp")}
               </button>
             )}
           </div>
@@ -187,33 +187,33 @@ export function LoginPage() {
             <form className="login-form" onSubmit={(event) => void submit(event)}>
               {mode === "signup" && (
                 <label className="form-field">
-                  <span className="form-label">显示名称</span>
+                  <span className="form-label">{t("login.name")}</span>
                   <input
                     className="form-input"
                     name="name"
                     autoComplete="name"
                     maxLength={80}
-                    placeholder="团队里如何称呼你"
+                    placeholder={t("login.namePlaceholder")}
                     value={name}
                     onChange={(event) => setName(event.target.value)}
                   />
                 </label>
               )}
               <label className="form-field">
-                <span className="form-label">邮箱</span>
+                <span className="form-label">{t("login.email")}</span>
                 <input
                   className="form-input"
                   name="email"
                   type="email"
                   autoComplete="email"
                   required
-                  placeholder="you@example.com"
+                  placeholder={t("login.emailPlaceholder")}
                   value={email}
                   onChange={(event) => setEmail(event.target.value)}
                 />
               </label>
               <label className="form-field">
-                <span className="form-label">密码</span>
+                <span className="form-label">{t("login.password")}</span>
                 <input
                   className="form-input"
                   name="password"
@@ -222,13 +222,21 @@ export function LoginPage() {
                   required
                   minLength={mode === "signup" ? 10 : undefined}
                   maxLength={128}
-                  placeholder={mode === "signup" ? "至少 10 个字符" : "输入密码"}
+                  placeholder={
+                    mode === "signup"
+                      ? t("login.passwordPlaceholderSignUp")
+                      : t("login.passwordPlaceholderSignIn")
+                  }
                   value={password}
                   onChange={(event) => setPassword(event.target.value)}
                 />
               </label>
               <button className="btn btn--primary login-submit" type="submit" disabled={busy}>
-                {busy ? "请稍候…" : mode === "signin" ? "登录" : "注册并进入工作台"}
+                {busy
+                  ? t("login.busy")
+                  : mode === "signin"
+                    ? t("login.signIn")
+                    : t("login.signUpSubmit")}
               </button>
             </form>
           )}
@@ -236,7 +244,7 @@ export function LoginPage() {
           {methods.github && (
             <>
               <div className="login-divider">
-                <span>或</span>
+                <span>{t("login.or")}</span>
               </div>
               <button
                 className="btn login-github"
@@ -244,15 +252,13 @@ export function LoginPage() {
                 disabled={busy}
                 onClick={() => void loginWithGithub()}
               >
-                <Icon name="github" /> 使用 GitHub 登录
+                <Icon name="github" /> {t("login.github")}
               </button>
             </>
           )}
 
           <p className="login-note">
-            {mode === "signin"
-              ? "首次登录后会自动创建一个私有项目。当前未启用邮件找回密码，请妥善保存密码。"
-              : "平台管理员由安装流程创建；新用户注册后可通过邀请加入项目。注册即表示你同意只访问自己有权访问的数据。"}
+            {mode === "signin" ? t("login.noteSignIn") : t("login.noteSignUp")}
           </p>
         </div>
       </div>

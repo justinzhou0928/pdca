@@ -10,6 +10,7 @@ export interface SessionUser {
   email: string;
   name: string;
   role: string | null;
+  locale?: string | null;
 }
 
 export interface AppEnv {

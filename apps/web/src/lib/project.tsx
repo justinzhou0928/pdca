@@ -102,6 +102,6 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
 
 export function useProject(): ProjectContextValue {
   const value = useContext(ProjectContext);
-  if (!value) throw new Error("useProject 必须在 ProjectProvider 内使用");
+  if (!value) throw new Error("useProject must be used inside ProjectProvider");
   return value;
 }

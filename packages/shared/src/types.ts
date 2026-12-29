@@ -84,7 +84,11 @@ export interface ObjectiveSummary extends Objective {
   owner: Actor | null;
   reviewer: Actor | null;
   latestCheck: CheckIn | null;
+  /** Task created from the latest check-in's next step, when one exists. */
+  latestFollowUp: WorkItem | null;
   workCounts: WorkCounts;
+  /** Active recurring series in this objective; closing the objective deactivates them. */
+  activeSeriesCount: number;
   progress: ObjectiveProgress;
 }
 
@@ -141,6 +145,32 @@ export interface WorkItemNode extends WorkItem {
   children: WorkItemNode[];
 }
 
+export interface RecurringSeriesDetail {
+  id: string;
+  objectiveId: number | null;
+  title: string;
+  description: string | null;
+  ownerId: string | null;
+  dueAt: number;
+  allDay: boolean;
+  reminderOffsetsMinutes: number[];
+  timezone: string;
+  active: boolean;
+}
+
+export interface UpdateRecurringSeriesInput {
+  title?: string;
+  description?: string | null;
+  ownerId?: string;
+  reminderOffsetsMinutes?: number[];
+}
+
+export interface RecurringSeriesMutation {
+  updatedCount?: number;
+  cancelledCount?: number;
+  active?: boolean;
+}
+
 export interface Comment {
   id: number;
   objectiveId: number;
@@ -179,6 +209,8 @@ export interface Activity {
   objectiveId: number | null;
   workItemId: number | null;
   actor: Actor | null;
+  /** Structured event data used by clients to render the event in the viewer's language. */
+  data: Record<string, unknown>;
   summary: string;
   detail: string | null;
   createdAt: number;
@@ -306,6 +338,12 @@ export interface RuntimeStatus {
   desktop: boolean;
   /** Present while the setup handler is mounted, before the normal application starts. */
   setupStage?: "database" | "admin";
+  /** Instance default when browser and stored preferences do not match a supported locale. */
+  defaultLocale?: "zh-CN" | "en";
+  /** Desktop-only absolute data directory, used by the local data & backup dialog. */
+  dataDir?: string;
+  /** Desktop-only log directory. */
+  logDir?: string;
 }
 
 /* ------------------------------ platform admin ------------------------------ */

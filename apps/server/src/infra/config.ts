@@ -16,6 +16,7 @@ export interface ServerConfig {
   trustedProxyCidrs: string[];
   metricsToken: string | null;
   allowRegistration: boolean;
+  defaultLocale: "zh-CN" | "en";
 }
 
 function fail(message: string): never {
@@ -153,6 +154,11 @@ export function readServerConfig(env: NodeJS.ProcessEnv = process.env): ServerCo
   }
   const allowRegistration = rawRegistration === "true";
 
+  const rawLocale = env.PDCA_DEFAULT_LOCALE?.trim() || "en";
+  if (rawLocale !== "en" && rawLocale !== "zh-CN") {
+    fail(`PDCA_DEFAULT_LOCALE 只能是 en 或 zh-CN：${rawLocale}`);
+  }
+
   return {
     insecureDev,
     authSecret,
@@ -165,6 +171,7 @@ export function readServerConfig(env: NodeJS.ProcessEnv = process.env): ServerCo
     trustedProxyCidrs,
     metricsToken,
     allowRegistration,
+    defaultLocale: rawLocale,
   };
 }
 

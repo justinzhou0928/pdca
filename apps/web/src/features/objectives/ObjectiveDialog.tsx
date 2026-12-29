@@ -1,10 +1,13 @@
 import { useState, type FormEvent } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { useTranslation } from "react-i18next";
 import {
   validateMetricDefinition,
   type MetricDirection,
   type ObjectiveSummary,
 } from "@pdca/shared";
-import { ApiError, objectivesApi } from "../../api/client";
+import { ApiError, objectivesApi, projectsApi } from "../../api/client";
+import { useAuth } from "../../lib/auth";
 import {
   DIRECTION_LABEL,
   dateInputValue,
@@ -22,6 +25,8 @@ interface ObjectiveDialogProps {
 }
 
 export function ObjectiveDialog({ objective, onClose, onSaved }: ObjectiveDialogProps) {
+  const { t } = useTranslation();
+  const { user } = useAuth();
   const { currentProject } = useProject();
   const projectId = currentProject?.id;
   const metric = objective?.metric ?? null;
@@ -40,22 +45,30 @@ export function ObjectiveDialog({ objective, onClose, onSaved }: ObjectiveDialog
   const [baseline, setBaseline] = useState(metric ? String(metric.baseline) : "");
   const [target, setTarget] = useState(metric ? String(metric.target) : "");
   const [current, setCurrent] = useState(metric ? String(metric.current) : "");
+  const [ownerId, setOwnerId] = useState(objective?.ownerId ?? user?.id ?? "");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const editing = Boolean(objective);
+  const detail = useQuery({
+    queryKey: ["project-detail", projectId],
+    queryFn: () => projectsApi.detail(projectId!),
+    enabled: Boolean(projectId),
+  });
+  const members = (detail.data?.members ?? []).filter((member) => member.userId !== null);
 
   async function submit(event: FormEvent): Promise<void> {
     event.preventDefault();
     setError(null);
-    if (!title.trim()) return setError("目标标题不能为空");
-    if (!successCriteria.trim()) return setError("成功标准不能为空");
+    if (!title.trim()) return setError(t("objectives.dialog.titleRequired"));
+    if (!successCriteria.trim()) return setError(t("objectives.dialog.criteriaRequired"));
+    if (!ownerId) return setError(t("objectives.dialog.ownerRequired"));
     const days = Number(cadenceDays);
     if (!Number.isInteger(days) || days < 1 || days > 365)
-      return setError("检查间隔必须是 1 到 365 天");
+      return setError(t("objectives.dialog.cadenceRange"));
 
     let metricInput = null;
     if (metricEnabled) {
-      if (!metricName.trim()) return setError("指标名称不能为空");
+      if (!metricName.trim()) return setError(t("objectives.dialog.metricNameRequired"));
       const parsed = parseMetricValues({ baseline, target, current });
       if (parsed.values === null) return setError(parsed.error);
       const definition = {
@@ -75,20 +88,21 @@ export function ObjectiveDialog({ objective, onClose, onSaved }: ObjectiveDialog
       title: title.trim(),
       description: description.trim() || null,
       successCriteria: successCriteria.trim(),
+      ownerId,
       dueAt: endOfDayFromDateInput(dueDate),
       nextCheckAt: morningFromDateInput(nextCheckDate),
       checkinCadenceDays: days,
       metric: metricInput,
     };
 
-    if (!projectId) return setError("请选择项目");
+    if (!projectId) return setError(t("objectives.checkin.error.projectRequired"));
     setBusy(true);
     try {
       if (objective) await objectivesApi.update(projectId, objective.id, payload);
       else await objectivesApi.create(projectId, payload);
       onSaved();
     } catch (cause) {
-      setError(cause instanceof ApiError ? cause.message : "保存失败，请重试");
+      setError(cause instanceof ApiError ? cause.message : t("objectives.dialog.saveFailed"));
     } finally {
       setBusy(false);
     }
@@ -96,16 +110,20 @@ export function ObjectiveDialog({ objective, onClose, onSaved }: ObjectiveDialog
 
   return (
     <Modal
-      title={editing ? "编辑目标" : "新建目标"}
-      subtitle={editing ? objective?.title : "定义一个要达成的结果，以及用来判断结果的证据。"}
+      title={editing ? t("objectives.dialog.editTitle") : t("objectives.dialog.newTitle")}
+      subtitle={editing ? objective?.title : t("objectives.dialog.newSubtitle")}
       onClose={onClose}
       footer={
         <>
           <button className="btn btn--ghost" type="button" onClick={onClose}>
-            取消
+            {t("common.cancel")}
           </button>
           <button className="btn btn--primary" type="submit" form="objective-form" disabled={busy}>
-            {busy ? "保存中…" : editing ? "保存更改" : "创建目标"}
+            {busy
+              ? t("common.saving")
+              : editing
+                ? t("common.saveChanges")
+                : t("objectives.dialog.create")}
           </button>
         </>
       }
@@ -113,34 +131,34 @@ export function ObjectiveDialog({ objective, onClose, onSaved }: ObjectiveDialog
       <form id="objective-form" onSubmit={(event) => void submit(event)}>
         {error && <div className="form-error">{error}</div>}
         <label className="form-field">
-          <span className="form-label">目标标题</span>
+          <span className="form-label">{t("objectives.dialog.fields.title")}</span>
           <input
             className="form-input"
             data-autofocus
             maxLength={200}
-            placeholder="要达成什么结果？"
+            placeholder={t("objectives.dialog.fields.titlePlaceholder")}
             value={title}
             onChange={(event) => setTitle(event.target.value)}
           />
         </label>
         <label className="form-field">
           <span className="form-label">
-            描述 <small>可选</small>
+            {t("objectives.dialog.fields.description")} <small>{t("common.optional")}</small>
           </span>
           <textarea
             className="form-textarea"
             rows={2}
-            placeholder="补充背景或范围"
+            placeholder={t("objectives.dialog.fields.descriptionPlaceholder")}
             value={description}
             onChange={(event) => setDescription(event.target.value)}
           />
         </label>
         <label className="form-field">
-          <span className="form-label">成功标准</span>
+          <span className="form-label">{t("objectives.dialog.fields.criteria")}</span>
           <textarea
             className="form-textarea"
             rows={3}
-            placeholder="怎样算达成？检查时会对照这段标准。"
+            placeholder={t("objectives.dialog.fields.criteriaPlaceholder")}
             value={successCriteria}
             onChange={(event) => setSuccessCriteria(event.target.value)}
           />
@@ -149,7 +167,7 @@ export function ObjectiveDialog({ objective, onClose, onSaved }: ObjectiveDialog
         <div className="form-row">
           <label className="form-field">
             <span className="form-label">
-              截止日期 <small>可选</small>
+              {t("objectives.dialog.fields.dueDate")} <small>{t("common.optional")}</small>
             </span>
             <input
               className="form-input"
@@ -160,7 +178,7 @@ export function ObjectiveDialog({ objective, onClose, onSaved }: ObjectiveDialog
           </label>
           <label className="form-field">
             <span className="form-label">
-              下次检查 <small>可选</small>
+              {t("objectives.dialog.fields.nextCheck")} <small>{t("common.optional")}</small>
             </span>
             <input
               className="form-input"
@@ -171,7 +189,7 @@ export function ObjectiveDialog({ objective, onClose, onSaved }: ObjectiveDialog
           </label>
         </div>
         <label className="form-field" style={{ maxWidth: 180 }}>
-          <span className="form-label">检查间隔（天）</span>
+          <span className="form-label">{t("objectives.dialog.fields.cadence")}</span>
           <input
             className="form-input"
             type="number"
@@ -182,6 +200,25 @@ export function ObjectiveDialog({ objective, onClose, onSaved }: ObjectiveDialog
           />
         </label>
 
+        <label className="form-field">
+          <span className="form-label">{t("objectives.dialog.fields.owner")}</span>
+          <select
+            className="form-select"
+            required
+            value={ownerId}
+            onChange={(event) => setOwnerId(event.target.value)}
+          >
+            {members.map((member) => (
+              <option key={member.id} value={member.userId ?? ""}>
+                {member.email}
+              </option>
+            ))}
+            {ownerId && !members.some((member) => member.userId === ownerId) && (
+              <option value={ownerId}>{ownerId === user?.id ? user?.email : ownerId}</option>
+            )}
+          </select>
+        </label>
+
         <div className="form-section">
           <label className="form-check">
             <input
@@ -190,37 +227,37 @@ export function ObjectiveDialog({ objective, onClose, onSaved }: ObjectiveDialog
               onChange={(event) => setMetricEnabled(event.target.checked)}
             />
             <span>
-              <strong>添加关键指标</strong>
+              <strong>{t("objectives.dialog.fields.addMetric")}</strong>
               <br />
-              <small>可选。用数字看进展，检查时记录当前值。</small>
+              <small>{t("objectives.dialog.fields.addMetricHint")}</small>
             </span>
           </label>
           {metricEnabled && (
             <div className="metric-fields">
               <div className="form-row">
                 <label className="form-field">
-                  <span className="form-label">指标名称</span>
+                  <span className="form-label">{t("objectives.dialog.fields.metricName")}</span>
                   <input
                     className="form-input"
-                    placeholder="例如：平均交付周期"
+                    placeholder={t("objectives.dialog.fields.metricNamePlaceholder")}
                     value={metricName}
                     onChange={(event) => setMetricName(event.target.value)}
                   />
                 </label>
                 <label className="form-field">
                   <span className="form-label">
-                    单位 <small>可选</small>
+                    {t("objectives.dialog.fields.metricUnit")} <small>{t("common.optional")}</small>
                   </span>
                   <input
                     className="form-input"
-                    placeholder="天 / 分 / %"
+                    placeholder={t("objectives.dialog.fields.metricUnitPlaceholder")}
                     value={metricUnit}
                     onChange={(event) => setMetricUnit(event.target.value)}
                   />
                 </label>
               </div>
               <label className="form-field">
-                <span className="form-label">方向</span>
+                <span className="form-label">{t("objectives.dialog.fields.metricDirection")}</span>
                 <select
                   className="form-select"
                   value={metricDirection}
@@ -235,7 +272,7 @@ export function ObjectiveDialog({ objective, onClose, onSaved }: ObjectiveDialog
               </label>
               <div className="form-grid-3">
                 <label className="form-field">
-                  <span className="form-label">基线</span>
+                  <span className="form-label">{t("objectives.dialog.fields.baseline")}</span>
                   <input
                     className="form-input"
                     type="number"
@@ -245,7 +282,7 @@ export function ObjectiveDialog({ objective, onClose, onSaved }: ObjectiveDialog
                   />
                 </label>
                 <label className="form-field">
-                  <span className="form-label">当前</span>
+                  <span className="form-label">{t("objectives.dialog.fields.current")}</span>
                   <input
                     className="form-input"
                     type="number"
@@ -255,7 +292,7 @@ export function ObjectiveDialog({ objective, onClose, onSaved }: ObjectiveDialog
                   />
                 </label>
                 <label className="form-field">
-                  <span className="form-label">目标</span>
+                  <span className="form-label">{t("objectives.dialog.fields.target")}</span>
                   <input
                     className="form-input"
                     type="number"

@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import { reminderOffsetLabel } from "../../lib/format";
 import { Icon } from "../../lib/ui";
 
@@ -13,6 +14,7 @@ export function ReminderSection({
   disabled: boolean;
   onChange: (next: number[]) => void;
 }) {
+  const { t } = useTranslation();
   const options = [...new Set([...REMINDER_PRESETS, ...offsets])].sort((a, b) => a - b);
 
   function toggle(offset: number): void {
@@ -26,10 +28,10 @@ export function ReminderSection({
   return (
     <div className="form-section">
       <div className="form-section__title">
-        <strong>提醒</strong>
-        <span className="muted">可选 · 仅界面内</span>
+        <strong>{t("work.reminder.title")}</strong>
+        <span className="muted">{t("work.reminder.hint")}</span>
       </div>
-      <fieldset className="reminder-chips" aria-label="提醒提前量">
+      <fieldset className="reminder-chips" aria-label={t("work.reminder.aria")}>
         {options.map((offset) => {
           const active = offsets.includes(offset);
           return (
@@ -49,9 +51,7 @@ export function ReminderSection({
       </fieldset>
       <div className="cal-note">
         <Icon name="bell" />
-        {disabled
-          ? "先设置截止日期，才能添加提醒。"
-          : "提醒到期时显示在今日页的「当天安排」和右上角铃铛中；不会发送邮件、短信或系统推送。"}
+        {disabled ? t("work.reminder.disabled") : t("work.reminder.enabled")}
       </div>
     </div>
   );

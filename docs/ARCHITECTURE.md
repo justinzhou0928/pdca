@@ -8,6 +8,8 @@
 - 一个项目内可以有多个 **Objective**，每个目标是一个完整的 PDCA 循环。
 - 不引入 Workspace / 公司 / 部门等额外层级；跨项目的汇总由平台管理员入口或项目切换完成。
 - 成功标准以必填文字为主，可选结构化指标（名称、单位、方向、基线、目标、当前值）。
+- 界面的一等语言是 `zh-CN` 与 `en`。语言偏好存于账号，未登录时跟随浏览器本地偏好并以实例默认语言回退；语言、用户内容与业务时区相互独立。
+- 任务提醒在界面内由全局提醒中心承载；Windows 桌面版通过 Tauri 官方通知插件发送本地系统通知。系统不依赖邮件服务器。
 
 ## 2. 领域模型
 
@@ -29,9 +31,10 @@ Project
 ### Objective
 
 - 字段：`title / description / success_criteria / owner_id / reviewer_id / due_at / next_check_at / checkin_cadence_days`。
+- 当前界面允许设置负责人；审核人字段保留在数据模型中，但在真实评审流程实现前不展示，`reviewer_id` 不驱动任何审批状态。
 - 状态：`on_track | caution | off_track | achieved | cancelled`；关闭后可以重开，重开会记录 Activity。
 - 可选指标：`metric_name / metric_unit / metric_direction / metric_baseline / metric_target / metric_current`。
-- 进度由指标计算；没有指标时按已完成任务数除以未取消任务数计算。
+- 进度由指标计算并显示为“目标达成度”；没有指标时按已完成任务数除以未取消任务数计算，并明确标记为任务进度。
 - 关闭状态（`achieved / cancelled`）与 `closed_at` 由数据库 CHECK 约束保持一致。
 
 ### WorkItem
@@ -41,12 +44,14 @@ Project
 - 父子项必须在同一 project、同一 objective（或同为独立任务）；父项与子项状态各自独立。
 - 所有层级都是普通 WorkItem，没有单独的 node / plan 类型。
 - `origin_check_in_id` 记录任务是否来自某次检查的“下一步”。
+- 目标摘要同时返回最新检查对应的后续任务；下一次写检查时会展示上一轮决策、下一步和后续任务状态，用于验证改进是否有效。
 - 带 `recurrence_series_id` 的任务是定期系列的实例；同一系列按 `occurrence_at` 防止重复生成。
 
 ### Calendar、RecurringTaskSeries 与 Reminder
 
 - `RecurringTaskSeries` 保存 RRULE、时区、起始时间、全天/定时与提醒设置；读取日历时按需生成实例，重复实例本身仍是普通 WorkItem。
-- `Reminder` 按任务、用户和提前量保存提醒时间与 `pending / read` 状态；支持标记已读与稍后提醒。提醒仅在界面内展示，不发送邮件或系统推送。
+- 定期实例编辑分为“仅此次”和“此次及未来”。未来编辑只更新系列与未来未完成实例的标题、描述、负责人和提醒；时间安排与重复规则保持不变。停止系列会取消所有未完成实例并停止后续生成，按 objective → series 顺序加锁。
+- `Reminder` 按任务、用户和提前量保存提醒时间与 `pending / read` 状态；支持标记已读与稍后提醒。提醒只管理自身状态，不改变任务状态；界面内由全局提醒中心展示；Windows 桌面版可发送系统通知。
 
 ### CheckIn
 
@@ -149,12 +154,13 @@ GET  /api/livez                      进程存活
 GET  /api/readyz                     数据库就绪
 GET  /api/health                     就绪 + 数据库信息；桌面启动带 challenge 时返回 HMAC 证明
 GET  /metrics                        请求/延迟/运行时指标（回环或 Bearer 令牌）
-GET  /api/setup/status               运行模式：setupRequired / desktop / setupStage
+GET  /api/setup/status               运行模式：setupRequired / desktop / setupStage / defaultLocale；仅桌面返回 dataDir / logDir
 POST /api/setup/test                 安装令牌保护：测试数据库连接
 POST /api/setup/apply                安装令牌保护：保存选择并创建管理员
 GET  /api/auth-methods
 *    /api/auth/*                     Better Auth
 POST /api/desktop/session            仅桌面版启用；token 在 x-desktop-bootstrap-token 头中
+PATCH /api/me/preferences            已登录账号的语言偏好（不属于项目作用域）
 
 # 项目与邀请（需要登录；先于项目中间件）
 GET    /api/projects
@@ -186,6 +192,9 @@ GET    /api/work-items/:id
 PATCH  /api/work-items/:id
 POST   /api/work-items/reorder
 POST   /api/work-items/:id/worklogs
+GET    /api/recurring-series/:id
+PATCH  /api/recurring-series/:id      更新未来未完成实例的标题、描述、负责人和提醒
+POST   /api/recurring-series/:id/stop 停止系列并取消其未完成实例
 
 # 仪表盘与导出（需要项目上下文）
 GET    /api/dashboard/today
@@ -213,9 +222,9 @@ POST /api/admin/projects/:id/transfer-request  选择目标 userId 并生成一�
 
 ## 7. 前端结构
 
-- **登录/注册**：Better Auth 邮箱密码（至少 10 个字符）；GitHub OAuth 仅在服务端配置了客户端时显示。
-- **主框架**：左侧导航（今日、目标、任务、周检查；管理员额外显示平台管理）；左上角项目切换器；底栏显示当前用户，Web 版同时显示「退出」。
-- **运行模式**：启动时从服务端 `/api/setup/status` 读取 `setupRequired` 与 `desktop`，通过运行模式上下文提供给界面，不解析 WebView 的 User-Agent。离线桌面版自动登录本机账号，因此底栏不显示「退出」。
+- **登录/注册**：Better Auth 邮箱密码（至少 10 个字符）；GitHub OAuth 仅在服务端配置了客户端时显示。暂无邮箱验证与找回密码。
+- **主框架**：左侧导航（今日、目标、任务、周检查；管理员额外显示平台管理）；左上角项目切换器；顶栏保持搜索 + 提醒铃铛；左下角账户菜单显示当前用户并提供界面语言选项，Web 版同时在菜单中提供「退出登录」。桌面版与 Web 共用同一套页面和顶栏，不显示原生菜单栏。
+- **运行模式**：启动时从服务端 `/api/setup/status` 读取 `setupRequired`、`desktop`、默认语言，以及仅桌面返回的 `dataDir` / `logDir`，通过运行模式上下文提供给界面，不解析 WebView 的 User-Agent。离线桌面版自动登录本机账号，因此账户菜单不显示「退出登录」，改为提供「本地数据与备份…」（数据目录、日志目录、备份说明、关于）与「退出应用」；桌面应用的退出也可通过托盘右键「退出」完成。
 - **项目切换器**：切换项目、新建项目、项目设置。项目设置入口只在下拉菜单中，不在侧边栏重复出现。
 - **项目设置弹窗**：基本信息（所有者可改）、成员列表与邀请链接、数据导出（导出当前项目 JSON）。非所有者只读，不能修改设置或管理成员。
 - **页面**：
@@ -229,6 +238,9 @@ POST /api/admin/projects/:id/transfer-request  选择目标 userId 并生成一�
   - 接受邀请：`/join?token=...` 登录后自动接受并切换到加入的项目。
 - **项目状态**：当前项目 ID 只由 ProjectProvider 状态持有并持久化到 `localStorage` 的 `pdca.project.id`；每次项目作用域请求显式把项目 ID 传给 API 客户端生成 `X-Project-Id`，不再写入模块级可变全局或在 render 期间产生副作用。切换项目时只清理项目作用域缓存并离开旧项目详情路由。
 - **运行语义**：`GET /api/calendar` 只读；周期任务由有界后台调度器向前滚动物化（最多回补 30 天、未来 90 天），关闭目标会取消未完成任务、删除提醒并停用重复系列。检查提交带 `clientRequestId`，网络重试重放同一结果。关闭目标产生的后续任务为独立任务（`objectiveId = null`）。
+- **国际化**：界面文案来自 `apps/web/src/i18n/locales/{en,zh-CN}`；状态和活动使用稳定代码 + 结构化数据在界面本地化。日期/数字使用 `Intl`，FullCalendar 随语言切换 locale；切换语言不改变内容或业务时区。关闭目标前会展示将取消的任务和停用的系列数量并要求确认。
+- **提醒中心**：顶部铃铛打开模态提醒中心，按任务聚合所有当前用户的已到期提醒（不受任务日期限制），只支持打开任务（导引到任务详情）、稍后 10 分钟和知道了/标记已读；不提供“完成任务”。今日页顶部唯一的「新建任务」会带入选中日期；侧栏按选中日期显示当天安排，可打开任务、稍后或标记已读提醒，不再重复提供创建入口，也不直接完成任务；任务完成/重开只在任务页与任务详情中由具有 `work_item:update` 权限的用户执行。
+- **桌面通知**：桌面版使用 Tauri 通知插件，按 `(reminderId, remindAt)` 去重并轮询发送到期提醒；系统 Toast 仅展示标题与截止时间，不携带任务状态操作。应用需保持运行并获系统通知权限；安装版由快捷方式、便携版由当前用户 `HKCU\Software\Classes\AppUserModelId` 提供通知身份，均不需要管理员。功能边界见 [feature-boundaries.md](features/feature-boundaries.md)。
 - **桌面与可访问性**：移动端使用 Radix Dialog 抽屉导航；Modal/Drawer 使用 Radix 焦点管理、Escape 和返回焦点。所有权转移与邀请页面位于项目无关路由，不依赖当前项目。
 - **视觉资料**：原型在 [docs/design/prototype/index.html](design/prototype/index.html)，截图在 [docs/design/screenshots](design/screenshots/)；左栏导航、白色卡片、细边框、indigo 主色。
 
@@ -238,7 +250,7 @@ POST /api/admin/projects/:id/transfer-request  选择目标 userId 并生成一�
 - 不引入 Workspace / 公司 / 部门层级，不把改进项建成独立 Action 对象。
 - 不把系统 Activity 做成可编辑的日志；Comment 与 Worklog 保持各自的语义。
 - 不引入微服务、GraphQL 或额外的消息队列。
-- 当前不包含：邮箱验证、找回密码、邮件发送、实时通知、评论编辑/删除接口、任务删除接口。
+- 当前不包含：邮件通知、Web Push、短信、ICS 订阅、实时通知、找回密码、邮箱验证、评论编辑/删除接口、任务删除接口。
 
 ## 9. 开发与验证
 

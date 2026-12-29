@@ -21,7 +21,7 @@ async function register(page: Page, expectLogout = true): Promise<void> {
   await page.getByLabel("密码").fill("e2e-password-123");
   await page.getByRole("button", { name: "注册并进入工作台" }).click();
   if (expectLogout) {
-    await expect(page.getByRole("button", { name: "退出", exact: true })).toBeVisible();
+    await expect(page.locator(".profile-trigger")).toBeVisible();
   } else {
     await expect(page.locator(".nav")).toBeVisible();
   }
@@ -49,12 +49,40 @@ test("未登录访问首页显示本地登录/注册页", async ({ page }) => {
   await expect(page.locator(".nav")).toHaveCount(0);
 });
 
-test("桌面运行模式隐藏退出入口", async ({ page }) => {
+test("桌面运行模式在账户菜单提供本地数据入口并隐藏退出登录", async ({ page }) => {
   await page.route("**/api/setup/status", (route) =>
-    route.fulfill({ json: { setupRequired: false, desktop: true } }),
+    route.fulfill({
+      json: {
+        setupRequired: false,
+        desktop: true,
+        dataDir: "C:\\Users\\E2E\\AppData\\Roaming\\PDCA",
+        logDir: "C:\\Users\\E2E\\AppData\\Roaming\\PDCA\\logs",
+      },
+    }),
   );
   await register(page, false);
-  await expect(page.getByRole("button", { name: "退出", exact: true })).toHaveCount(0);
+  await page.locator(".profile-trigger").click();
+  await expect(page.getByRole("menuitem", { name: "退出登录", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("menuitemradio", { name: "简体中文", exact: true })).toBeVisible();
+  await page.getByRole("menuitem", { name: "本地数据与备份…", exact: true }).click();
+  await expect(page.getByRole("dialog", { name: "本地数据与备份" })).toBeVisible();
+  await expect(page.getByText("C:\\Users\\E2E\\AppData\\Roaming\\PDCA\\logs")).toBeVisible();
+  await expect(page.getByRole("heading", { name: "备份与恢复" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "关于 PDCA" })).toBeVisible();
+  await page
+    .getByRole("dialog", { name: "本地数据与备份" })
+    .locator(".modal-footer")
+    .getByRole("button", { name: "关闭", exact: true })
+    .click();
+  await expect(page.getByRole("dialog", { name: "本地数据与备份" })).toHaveCount(0);
+});
+
+test("网页运行模式保留退出登录且不显示桌面专属入口", async ({ page }) => {
+  await register(page);
+  await page.locator(".profile-trigger").click();
+  await expect(page.getByRole("menuitem", { name: "退出登录", exact: true })).toBeVisible();
+  await expect(page.getByRole("menuitem", { name: "本地数据与备份…", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("menuitem", { name: "退出应用", exact: true })).toHaveCount(0);
 });
 
 test("新建目标、拆任务、写检查并把下一步变成任务", async ({ page }) => {
@@ -82,6 +110,12 @@ test("新建目标、拆任务、写检查并把下一步变成任务", async ({
   await expect(page.locator(".toast").last()).toContainText("检查已提交");
   await expect(page.locator(".task-tree")).toContainText(nextStep);
 
+  await page.getByRole("button", { name: /写检查/ }).click();
+  await expect(page.locator(".drawer-context--previous")).toContainText("上一轮行动");
+  await expect(page.locator(".drawer-context--previous")).toContainText(nextStep);
+  await expect(page.locator(".drawer-context--previous")).toContainText("后续任务");
+  await page.getByRole("button", { name: "取消", exact: true }).click();
+
   await page.locator(".detail-tabs .detail-tab").nth(1).click();
   await expect(page.locator(".checkin-card").first()).toContainText(
     "完成第一轮访谈，得到 3 条关键发现。",
@@ -100,6 +134,8 @@ test("检查可以完成目标并要求复盘，之后可以重开", async ({ pa
   await page.getByRole("button", { name: "完成并复盘", exact: true }).click();
   await page.locator("#checkin-retrospective").fill("把有效做法记录成团队模板。");
   await page.getByRole("button", { name: /提交检查/ }).click();
+  await expect(page.getByRole("alertdialog")).toContainText("取消未完成任务并完成");
+  await page.getByRole("button", { name: "取消未完成任务并完成" }).click();
 
   await expect(page.locator(".detail-tags .status-pill").first()).toHaveText("已达成");
   await expect(page.getByRole("button", { name: "重开目标" })).toBeVisible();

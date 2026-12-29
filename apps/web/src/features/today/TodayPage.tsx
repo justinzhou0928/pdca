@@ -2,10 +2,12 @@ import { useMemo, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import dayjs from "dayjs";
+import { useTranslation } from "react-i18next";
 import type { CalendarEvent, CalendarScope, ObjectiveSummary, WorkItem } from "@pdca/shared";
 import { ApiError, calendarApi, objectivesApi, remindersApi, workItemsApi } from "../../api/client";
 import { useProject } from "../../lib/project";
 import { useToast } from "../../lib/toast";
+import { formatLongDate } from "../../lib/format";
 import { ErrorPanel, Icon } from "../../lib/ui";
 import { PageHero } from "../../components/PageHero";
 import { DayRail } from "../calendar/DayRail";
@@ -28,6 +30,7 @@ function isActiveObjective(objective: ObjectiveSummary): boolean {
 }
 
 export function TodayPage() {
+  const { t } = useTranslation();
   const { currentProject, can } = useProject();
   const projectId = currentProject?.id;
   const queryClient = useQueryClient();
@@ -39,7 +42,7 @@ export function TodayPage() {
   const [selectedDate, setSelectedDate] = useState(today);
   const [range, setRange] = useState<CalendarRange | null>(null);
   const [checking, setChecking] = useState<ObjectiveSummary | null>(null);
-  const [creating, setCreating] = useState(false);
+  const [creatingDate, setCreatingDate] = useState<string | null>(null);
   const [editing, setEditing] = useState<WorkItem | null>(null);
 
   const objectivesQuery = useQuery({
@@ -65,7 +68,7 @@ export function TodayPage() {
 
   const reminderMutation = useMutation({
     mutationFn: async (action: ReminderAction) => {
-      if (!projectId) throw new Error("请选择项目");
+      if (!projectId) throw new Error(t("objectives.checkin.error.projectRequired"));
       if (action.kind === "readAll") {
         await remindersApi.readAll(projectId);
         return;
@@ -82,14 +85,14 @@ export function TodayPage() {
       }
       const message =
         action.kind === "snooze"
-          ? "10 分钟后再提醒你"
+          ? t("today.toast.snoozed")
           : action.kind === "read"
-            ? "已标记为知道了"
-            : "到期提醒已全部标为已读";
+            ? t("today.toast.read")
+            : t("today.toast.readAll");
       toast.showToast(message);
     },
     onError: (error) =>
-      toast.showToast(error instanceof ApiError ? error.message : "处理提醒失败，请重试"),
+      toast.showToast(error instanceof ApiError ? error.message : t("today.toast.reminderFailed")),
   });
 
   function handleRange(next: CalendarRange): void {
@@ -129,7 +132,7 @@ export function TodayPage() {
       if (!projectId) return;
       setEditing(await workItemsApi.get(projectId, event.id));
     } catch (error) {
-      toast.showToast(error instanceof ApiError ? error.message : "任务加载失败，请重试");
+      toast.showToast(error instanceof ApiError ? error.message : t("today.taskLoadFailed"));
     }
   }
 
@@ -150,7 +153,7 @@ export function TodayPage() {
   if (calendarQuery.isError && !calendarData) {
     return (
       <ErrorPanel
-        message={`日历加载失败：${calendarQuery.error.message}`}
+        message={t("today.loadFailed", { message: calendarQuery.error.message })}
         onRetry={() => void calendarQuery.refetch()}
       />
     );
@@ -160,7 +163,6 @@ export function TodayPage() {
     ? dayjs(range.from + 7 * 86_400_000).format("YYYY-MM")
     : dayjs().format("YYYY-MM");
   const yearKey = range ? dayjs(range.from + 7 * 86_400_000).year() : dayjs().year();
-  const periodLabel = view === "week" ? "本周" : view === "year" ? "本年" : "本月";
   const periodCount =
     view === "week"
       ? events.length
@@ -176,25 +178,27 @@ export function TodayPage() {
       <PageHero
         icon="sun"
         variant="today"
-        eyebrow={`今日 · ${dayjs().format("M月D日 dddd")}`}
+        eyebrow={t("today.eyebrow", { date: formatLongDate(Date.now()) })}
         title={
           <>
-            今天，把<span className="page-hero__accent">重要的事</span>往前推一步
+            {t("today.titleBefore")}
+            <span className="page-hero__accent">{t("today.titleAccent")}</span>
+            {t("today.titleAfter")}
           </>
         }
         meta={
           <div className="today-summary">
             <span className="today-summary__chip">
               <i className="cal-dot cal-dot--checkin" />
-              待检查 <b>{checkinCount}</b>
+              {t("today.summary.dueChecks")} <b>{checkinCount}</b>
             </span>
             <span className="today-summary__chip">
               <i className="cal-dot cal-dot--overdue" />
-              已逾期 <b>{overdue.length}</b>
+              {t("today.summary.overdue")} <b>{overdue.length}</b>
             </span>
             <span className="today-summary__chip">
               <Icon name="bell" />
-              提醒 <b>{dueCount}</b>
+              {t("today.summary.reminders")} <b>{dueCount}</b>
             </span>
           </div>
         }
@@ -203,16 +207,16 @@ export function TodayPage() {
             <>
               {can("objective:create") && (
                 <Link className="btn" to="/objectives">
-                  <Icon name="target" /> 新建目标
+                  <Icon name="target" /> {t("today.actions.newObjective")}
                 </Link>
               )}
               {can("work_item:create") && (
                 <button
                   className="btn btn--primary"
                   type="button"
-                  onClick={() => setCreating(true)}
+                  onClick={() => setCreatingDate(selectedDate)}
                 >
-                  <Icon name="plus" /> 新建任务
+                  <Icon name="plus" /> {t("today.actions.newTask")}
                 </button>
               )}
             </>
@@ -232,7 +236,11 @@ export function TodayPage() {
           onEventClick={(event) => void openEvent(event)}
           onRangeChange={handleRange}
           rangeLabel={
-            view === "year" ? `共 ${periodCount} 项安排` : `${periodLabel} ${periodCount} 项安排`
+            view === "week"
+              ? t("today.calendar.rangeWeek", { count: periodCount })
+              : view === "year"
+                ? t("today.calendar.rangeYear", { count: periodCount })
+                : t("today.calendar.rangeMonth", { count: periodCount })
           }
           scopeCount={scopeCount}
           overdueCount={overdue.length}
@@ -256,8 +264,12 @@ export function TodayPage() {
         />
       </div>
 
-      {creating && can("work_item:create") && (
-        <WorkItemDialog objectiveId={null} onClose={() => setCreating(false)} />
+      {creatingDate !== null && can("work_item:create") && (
+        <WorkItemDialog
+          objectiveId={null}
+          initialDate={creatingDate}
+          onClose={() => setCreatingDate(null)}
+        />
       )}
       {editing && can("work_item:update") && (
         <WorkItemDialog

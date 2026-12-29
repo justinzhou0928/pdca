@@ -2,9 +2,9 @@
   <img src="desktop/assets/icon.png" alt="PDCA 工作台图标" width="96" />
   <h1>PDCA 工作台</h1>
   <p><strong>把每一个目标，拆成今天可以推进的一步。</strong></p>
-  <p>自托管、中文优先的 PDCA 目标与任务管理工具。<br />从成功标准到任务执行，从周期检查到复盘改进，在一个地方完成闭环。</p>
+  <p>自托管、跨语言的 PDCA 目标与任务管理工具，支持简体中文与 English。<br />从成功标准到任务执行，从周期检查到复盘改进，在一个地方完成闭环。</p>
   <p>
-    <img src="https://img.shields.io/badge/version-0.3.0-6D5DF6?style=flat-square" alt="version 0.3.0" />
+    <img src="https://img.shields.io/badge/version-0.3.1-6D5DF6?style=flat-square" alt="version 0.3.1" />
     <img src="https://img.shields.io/badge/Node.js-22%2B-3C873A?style=flat-square&logo=nodedotjs&logoColor=white" alt="Node.js 22+" />
     <img src="https://img.shields.io/badge/TypeScript-strict-3178C6?style=flat-square&logo=typescript&logoColor=white" alt="TypeScript strict" />
     <img src="https://img.shields.io/badge/Tauri-2-FFC131?style=flat-square&logo=tauri&logoColor=111111" alt="Tauri 2" />
@@ -38,10 +38,12 @@
 | **执行 Do** | 多级任务拆解、状态、负责人、截止时间；一屏月历与当天安排；RRULE 每天/每周/每月/每年定期任务。 |
 | **检查 Check** | 记录实际结果、障碍、下一步与决策；周检查；目标进度与指标追踪。 |
 | **处理 Act** | 完成并复盘、停止或重开目标；下一步直接生成任务；评论与系统 Activity 分离记录。 |
-| **提醒与协作** | 任务和定期实例可设置多个界面内提醒；一次性邀请链接；平台管理；项目数据导出 JSON。 |
+| **提醒与协作** | 任务和定期实例可设置多个提醒；全局提醒中心只负责通知与导引（打开任务、稍后 10 分钟、知道了），不直接完成任务；Windows 桌面版可发送系统通知；一次性邀请链接；平台管理；项目数据导出 JSON。 |
 | **三种运行方式** | 本地开发、Docker/Linux 自托管、Windows 离线桌面版，复用同一套业务核心。 |
 
-> 提醒目前只在界面内显示（顶部铃铛与今日页当天安排栏），不发送邮件、短信或系统推送。
+> 任务提醒显示在界面内（顶部铃铛打开提醒中心，今日页当天安排栏按选中日期展示）。提醒与通知只负责告知和导引，不修改任务状态；状态变更只在任务页与任务详情中进行。Windows 桌面版使用 Tauri 官方通知插件发送系统通知（应用运行时生效）。不依赖邮件服务器，也不发送短信或 Web 推送。功能边界与权限见 [功能边界、权限与设计目的](docs/features/feature-boundaries.md)。
+
+界面语言可在登录页、安装向导以及工作台左下角的账户菜单中切换为简体中文或 English。界面语言、用户书写的内容和业务时区相互独立；已登录用户的语言偏好保存在账号上。任务日历的年视图、周起始日、日期与数字格式随当前 locale 变化。
 
 ## 界面预览
 
@@ -71,6 +73,7 @@ npm run dev
 - 默认数据保存在 `data/pglite`，首次启动自动建表并迁移。
 - 不需要预先安装 PostgreSQL，也不需要 `.env`。
 - 需要自定义配置时，复制 [.env.example](.env.example) 为 `.env` 或 `.env.local`。
+- 首次打开后可在登录页右上角切换界面语言；已登录用户可在左下角账户菜单中切换。实例默认语言由 `PDCA_DEFAULT_LOCALE` 设置（`en` 或 `zh-CN`，默认 `en`）。
 - 安装令牌只用于首次初始化；初始化完成后安装向导与 `/api/setup/*` 写接口都会关闭。也可在启动前设置高熵的 `PDCA_SETUP_TOKEN`，此时日志不会打印令牌本身。
 
 ### Docker Compose 自托管（Linux）
@@ -96,7 +99,7 @@ docker compose logs -f pdca         # 全新实例首次启动时读取本次安
 - `PDCA-<版本>-setup.exe`：按当前用户安装，无需管理员权限。
 - `PDCA-<版本>-portable.zip`：解压后直接运行 `PDCA.exe`。
 
-桌面版安装包约 30–34 MiB、便携包约 49–54 MiB（体积取决于打包机的 Node 版本），业务服务端仍然是 TypeScript；Rust 只用于编译 Tauri 外壳，终端用户不需要安装 Rust 或 Node。数据默认位于 `%APPDATA%\PDCA`，与服务器版不自动同步。
+桌面版安装包约 30–34 MiB、便携包约 49–54 MiB（体积取决于打包机的 Node 版本），业务服务端仍然是 TypeScript；Rust 只用于编译 Tauri 外壳，终端用户不需要安装 Rust 或 Node。数据默认位于 `%APPDATA%\PDCA`，与服务器版不自动同步。桌面版与 Web 共用同一套页面和顶栏（搜索 + 提醒铃铛）；桌面专属的「本地数据与备份…」和「退出应用」位于左下角账户菜单，不另设原生菜单栏。
 
 开发者构建（需要 [rust-toolchain.toml](rust-toolchain.toml) 固定的 Rust 1.101.0、MSVC 生成工具与 Windows SDK）：
 
@@ -171,6 +174,7 @@ npm run smoke:runtime
 | `PDCA_TIMEZONE` / `TZ` | 业务时区，默认 `Asia/Shanghai`；定期任务优先保存创建者浏览器的 IANA 时区（缺省回退业务时区）并按该时区计算重复与 DST |
 | `PDCA_METRICS_TOKEN` | 可选远端抓取 `/metrics` 的 Bearer 令牌；未设置时仅允许规范化后的回环客户端访问 |
 | `PDCA_TRUSTED_PROXIES` | 受信代理 CIDR，默认 `127.0.0.1/32,::1/128`；Compose 默认放宽到 Docker 私网段，请按部署收窄 |
+| `PDCA_DEFAULT_LOCALE` | 实例默认界面语言，`en` 或 `zh-CN`，默认 `en`；浏览器或账号已有语言偏好时优先 |
 
 完整变量、首次安装向导（`PDCA_SETUP`）、GitHub OAuth、监控与反向代理配置见 [部署说明](docs/DEPLOY.md) 和 [.env.example](.env.example)。本轮审计和整改证据见 [整改登记表](docs/audit/REMEDIATION-REGISTER.md)。
 
@@ -224,11 +228,11 @@ docker-compose*.yml  Linux 自托管编排
 不会。桌面版是单机单用户工作区，数据只在本机；跨设备可使用项目 JSON 导出，或按桌面文档备份和恢复整个数据目录。多人协作请使用 Docker/Linux 服务器版。
 
 **提醒会发邮件或系统通知吗？**
-目前不会。提醒只显示在应用内的顶部铃铛与今日页当天安排栏。
+任务提醒显示在应用内：顶部铃铛打开全局提醒中心，今日页当天安排栏按选中日期展示。提醒中心只提供“打开任务”的导引以及“稍后 10 分钟”“知道了”等提醒状态操作，不能直接完成任务；完成任务请进入任务页或任务详情。Windows 桌面版还会请求系统通知权限并发送本地通知（应用运行时生效）。不依赖邮件服务器，不发送 Web 推送。
 
 ## 当前边界
 
 - 账号体系支持邮箱密码与可选 GitHub OAuth；暂无邮箱验证、找回密码、评论删除/任务删除接口。
 - 不支持数据库 RLS 或多套数据库角色，项目隔离由应用层负责。
-- 桌面版暂无自动更新、系统托盘、系统通知与云同步。
+- 桌面版暂无自动更新与云同步；关闭主窗口会隐藏到系统托盘继续运行，左键托盘图标恢复窗口，账户菜单「退出应用」或托盘右键菜单「退出」才真正退出；不会开机自启。Windows 11 默认把新托盘图标放进右下角 `^` 溢出区，可拖到任务栏固定显示。系统通知由应用运行时轮询发送，不保证退出应用后的离线定时通知。安装版为当前用户安装，不要求管理员；便携版解压即用，启动时在当前用户注册通知身份（HKCU），同样不要求管理员。
 - 详细边界与后续扩展约定见 [架构说明](docs/ARCHITECTURE.md) 和 [文档索引](docs/README.md)。

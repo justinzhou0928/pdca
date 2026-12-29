@@ -8,8 +8,16 @@ import {
   type ReactNode,
 } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { AuthRequestError, getSession, signOut, type AuthUser } from "../api/auth";
+import { isSupportedLocale, type SupportedLocale } from "@pdca/shared";
+import {
+  AuthRequestError,
+  getSession,
+  saveLocalePreference,
+  signOut,
+  type AuthUser,
+} from "../api/auth";
 import { advanceAuthEpoch, currentAuthEpoch } from "../api/client";
+import i18n, { changeAppLocale } from "../i18n";
 
 export type AuthStatus = "loading" | "authenticated" | "anonymous" | "error";
 
@@ -23,8 +31,10 @@ export interface AuthContextValue {
   user: AuthUser | null;
   error: string | null;
   refresh: (options?: RefreshOptions) => Promise<void>;
-  /** 成功退出返回 null；服务端失败时保留登录态并返回可展示的中文错误。 */
+  /** 成功退出返回 null；服务端失败时保留登录态并返回可展示的错误。 */
   signOutOf: () => Promise<string | null>;
+  /** Change interface language immediately and persist it to the account when signed in. */
+  changeLocale: (locale: SupportedLocale) => Promise<string | null>;
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null);
@@ -53,6 +63,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const previousId = userRef.current?.id ?? null;
     const nextId = next?.id ?? null;
     if (previousId !== nextId) advanceAuthEpoch();
+    if (next && isSupportedLocale(next.locale) && i18n.resolvedLanguage !== next.locale) {
+      void changeAppLocale(next.locale);
+    }
     userRef.current = next;
     setUser(next);
     const nextStatus: AuthStatus = next ? "authenticated" : "anonymous";
@@ -87,9 +100,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           userRef.current = null;
           setUser(null);
           setError(
-            cause instanceof AuthRequestError
-              ? cause.message
-              : "无法读取登录状态，请检查网络后重试",
+            cause instanceof AuthRequestError ? cause.message : i18n.t("auth.sessionNetwork"),
           );
           statusRef.current = "error";
           setStatus("error");
@@ -139,7 +150,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       // Aborting a 401 refresh must not leave the provider stuck in loading when sign-out
       // itself fails; restore the session state from the server.
       if (statusRef.current === "loading") void refresh({ force: true });
-      return cause instanceof Error ? cause.message : "退出登录失败，请稍后重试";
+      return cause instanceof Error ? cause.message : i18n.t("auth.signOutFailed");
     }
     // 退出成功后再切断退出期间可能新发起的会话恢复请求，避免旧响应覆盖匿名态。
     generationRef.current += 1;
@@ -154,8 +165,31 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return null;
   }, [cancelInFlightRefresh, queryClient, refresh]);
 
+  const changeLocale = useCallback(async (locale: SupportedLocale): Promise<string | null> => {
+    await changeAppLocale(locale);
+    if (!userRef.current) return null;
+    try {
+      await saveLocalePreference(locale);
+      const next = { ...userRef.current, locale };
+      userRef.current = next;
+      setUser(next);
+      return null;
+    } catch {
+      return i18n.t("errors.unknown");
+    }
+  }, []);
+
   return (
-    <AuthContext.Provider value={{ status, user, error, refresh, signOutOf }}>
+    <AuthContext.Provider
+      value={{
+        status,
+        user,
+        error,
+        refresh,
+        signOutOf,
+        changeLocale,
+      }}
+    >
       {children}
     </AuthContext.Provider>
   );
@@ -163,6 +197,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
 export function useAuth(): AuthContextValue {
   const ctx = useContext(AuthContext);
-  if (!ctx) throw new Error("useAuth 必须在 AuthProvider 内使用");
+  if (!ctx) throw new Error("useAuth must be used inside AuthProvider");
   return ctx;
+}
+
+/** For chrome rendered outside AuthProvider (for example the first-run setup screen). */
+export function useOptionalAuth(): AuthContextValue | null {
+  return useContext(AuthContext);
 }

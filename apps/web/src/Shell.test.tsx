@@ -14,6 +14,7 @@ vi.mock("./lib/auth", () => ({
     refresh: vi.fn(),
     signOutOf: vi.fn().mockResolvedValue(null),
   }),
+  useOptionalAuth: () => null,
 }));
 vi.mock("./lib/runtime", () => ({ useRuntime: () => ({ desktop: false }) }));
 vi.mock("./lib/project", () => ({

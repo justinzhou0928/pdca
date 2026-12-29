@@ -9,6 +9,7 @@ import type { DatabaseSelection } from "./database-config.js";
 import { isPostgresUrl } from "./database-config.js";
 import { mountWebAssets } from "./web-static.js";
 import type { RuntimeStatus } from "@pdca/shared";
+import { readServerConfig } from "./config.js";
 
 const selectionSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("pglite") }),
@@ -117,6 +118,7 @@ export function createSetupApp(deps: SetupAppDeps): Hono<AppEnv> {
       setupRequired: true,
       desktop: false,
       setupStage: deps.stage,
+      defaultLocale: readServerConfig().defaultLocale,
     } satisfies RuntimeStatus),
   );
 

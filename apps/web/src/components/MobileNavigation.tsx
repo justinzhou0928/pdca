@@ -1,22 +1,24 @@
 import * as Dialog from "@radix-ui/react-dialog";
 import { NavLink } from "react-router-dom";
+import { useTranslation } from "react-i18next";
 import { Drawer, Icon } from "../lib/ui";
 import { SidebarContent } from "./SidebarContent";
 
 const MOBILE_LINKS = [
-  { to: "/today", label: "今日", icon: "home" },
-  { to: "/objectives", label: "目标", icon: "target" },
-  { to: "/tasks", label: "任务", icon: "tasks" },
-  { to: "/weekly", label: "周检查", icon: "calendar" },
+  { to: "/today", labelKey: "shell.nav.today", icon: "home" },
+  { to: "/objectives", labelKey: "shell.nav.objectives", icon: "target" },
+  { to: "/tasks", labelKey: "shell.nav.tasks", icon: "tasks" },
+  { to: "/weekly", labelKey: "shell.nav.weekly", icon: "calendar" },
 ] as const;
 
 export function MobileMenuButton({ onOpen }: { onOpen: () => void }) {
+  const { t } = useTranslation();
   return (
     <button
       className="icon-button mobile-menu-button"
       type="button"
-      aria-label="打开导航菜单"
-      title="打开导航菜单"
+      aria-label={t("shell.mobile.open")}
+      title={t("shell.mobile.open")}
       onClick={onOpen}
     >
       <span className="mobile-menu-bars" aria-hidden="true">
@@ -41,6 +43,7 @@ export function MobileNavDrawer({
   onSettings: () => void;
   onSignOut: () => void;
 }) {
+  const { t } = useTranslation();
   if (!open) return null;
   return (
     <Drawer
@@ -50,13 +53,13 @@ export function MobileNavDrawer({
       overlayClassName="drawer-overlay mobile-nav-overlay"
     >
       <Dialog.Title id="mobile-nav-title" className="sr-only">
-        导航菜单
+        {t("shell.mobile.title")}
       </Dialog.Title>
       <button
         className="icon-button mobile-nav-close"
         type="button"
-        aria-label="关闭导航菜单"
-        title="关闭导航菜单"
+        aria-label={t("shell.mobile.close")}
+        title={t("shell.mobile.close")}
         onClick={onClose}
       >
         <Icon name="x" />
@@ -81,19 +84,25 @@ export function MobileNavDrawer({
 }
 
 export function MobileTabs({ onMore }: { onMore: () => void }) {
+  const { t } = useTranslation();
   const tabClass = ({ isActive }: { isActive: boolean }) =>
     `mobile-tab${isActive ? " is-active" : ""}`;
   return (
-    <nav className="mobile-tabs" aria-label="移动端主导航">
+    <nav className="mobile-tabs" aria-label={t("shell.mobile.nav")}>
       {MOBILE_LINKS.map((link) => (
         <NavLink key={link.to} to={link.to} className={tabClass}>
           <Icon name={link.icon} />
-          <span>{link.label}</span>
+          <span>{t(link.labelKey)}</span>
         </NavLink>
       ))}
-      <button className="mobile-tab" type="button" aria-label="打开更多导航" onClick={onMore}>
+      <button
+        className="mobile-tab"
+        type="button"
+        aria-label={t("shell.mobile.moreAria")}
+        onClick={onMore}
+      >
         <Icon name="more" />
-        <span>更多</span>
+        <span>{t("shell.mobile.more")}</span>
       </button>
     </nav>
   );

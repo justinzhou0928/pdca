@@ -8,8 +8,8 @@
 ## 1. 触发一次发布
 
 ```bash
-git tag v0.3.0
-git push origin v0.3.0
+git tag v0.3.1
+git push origin v0.3.1
 ```
 
 - 发布前必须先在 `main` 上通过 CI。tag 直接触发发布，因此不要把未通过 main CI 的提交打 tag。

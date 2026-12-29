@@ -149,6 +149,7 @@ describe("setup application security", () => {
       setupRequired: true,
       desktop: false,
       setupStage: "admin",
+      defaultLocale: "en",
     });
     const testConnection = await app.request("/api/setup/test", {
       method: "POST",

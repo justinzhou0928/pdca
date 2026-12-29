@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useTranslation } from "react-i18next";
 import type { WorkItem, WorkItemNode, WorkItemStatus } from "@pdca/shared";
 import { ApiError, workItemsApi } from "../../api/client";
 import { invalidateObjectiveViews } from "../../lib/cache";
@@ -24,6 +25,7 @@ export function TaskTree({
   canUpdate,
   isLoading = false,
 }: TaskTreeProps) {
+  const { t } = useTranslation();
   const queryClient = useQueryClient();
   const toast = useToast();
   const { currentProject } = useProject();
@@ -37,14 +39,14 @@ export function TaskTree({
 
   const updateStatus = useMutation({
     mutationFn: ({ item, status }: { item: WorkItem; status: WorkItemStatus }) => {
-      if (!projectId) throw new Error("请选择项目");
+      if (!projectId) throw new Error(t("objectives.checkin.error.projectRequired"));
       return workItemsApi.update(projectId, item.id, { status });
     },
     onSuccess: async () => {
       if (projectId) await invalidateObjectiveViews(queryClient, projectId, objectiveId);
     },
     onError: (error) => {
-      void toast.showToast(error instanceof ApiError ? error.message : "更新任务失败");
+      void toast.showToast(error instanceof ApiError ? error.message : t("work.tree.updateFailed"));
     },
   });
 
@@ -96,7 +98,9 @@ export function TaskTree({
         className={`task-check task-check--${visual}`}
         disabled={disabled}
         aria-label={
-          item.status === "done" ? `重新打开任务 ${item.title}` : `完成任务 ${item.title}`
+          item.status === "done"
+            ? t("work.tree.reopenTask", { title: item.title })
+            : t("work.tree.completeTask", { title: item.title })
         }
         onClick={() => toggleDone(item)}
       >
@@ -112,7 +116,7 @@ export function TaskTree({
       <div className="task-meta">
         <span className="task-owner">
           <Avatar actor={item.owner} size="sm" />
-          <span>{item.owner?.name ?? "未分配"}</span>
+          <span>{item.owner?.name ?? t("common.unassigned")}</span>
         </span>
         <span className={`task-due${item.status === "done" ? " is-done" : soon ? " is-soon" : ""}`}>
           {formatShortDate(item.dueAt)}
@@ -155,7 +159,7 @@ export function TaskTree({
             <button
               type="button"
               className={`task-caret${isCollapsed ? "" : " is-open"}`}
-              aria-label={isCollapsed ? "展开子任务" : "收起子任务"}
+              aria-label={isCollapsed ? t("work.tree.expand") : t("work.tree.collapse")}
               onClick={() => toggleCollapsed(item.id)}
             >
               <Icon name="chevron-right" />
@@ -191,7 +195,7 @@ export function TaskTree({
                   setDialog({ mode: "create", parentId: item.id, parentTitle: item.title })
                 }
               >
-                <Icon name="plus" /> 添加子任务
+                <Icon name="plus" /> {t("work.tree.addSubtask")}
               </button>
             )}
           </div>
@@ -205,9 +209,11 @@ export function TaskTree({
   return (
     <>
       <div className="task-tree">
-        {isLoading && nodes.length === 0 && <div className="task-loading-row">正在载入任务…</div>}
+        {isLoading && nodes.length === 0 && (
+          <div className="task-loading-row">{t("work.tree.loading")}</div>
+        )}
         {!isLoading && nodes.length === 0 && (
-          <div className="task-empty">还没有任务。先写下第一步要做什么。</div>
+          <div className="task-empty">{t("work.tree.empty")}</div>
         )}
         {nodes.map((node) => row(node, true, disabled))}
       </div>
@@ -217,7 +223,7 @@ export function TaskTree({
           className="task-add-row"
           onClick={() => setDialog({ mode: "create", parentId: null, parentTitle: null })}
         >
-          <Icon name="plus" /> 添加任务
+          <Icon name="plus" /> {t("work.tree.addTask")}
         </button>
       )}
       {dialog?.mode === "create" && canCreate && (

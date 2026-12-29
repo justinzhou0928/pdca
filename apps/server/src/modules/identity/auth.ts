@@ -86,6 +86,7 @@ function buildAuth(pool: PgPool) {
     user: {
       additionalFields: {
         role: { type: "string", required: false, input: false },
+        locale: { type: "string", required: false, input: false },
       },
     },
     databaseHooks: {

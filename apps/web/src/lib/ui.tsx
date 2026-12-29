@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef, type ReactNode } from "react";
 import * as Dialog from "@radix-ui/react-dialog";
 import type { Actor, CheckInStatus, ObjectiveStatus, WorkItemStatus } from "@pdca/shared";
+import { useTranslation } from "react-i18next";
 import { CHECK_STATUS, OBJECTIVE_STATUS, WORK_STATUS } from "./format";
 
 export function Icon({ name, className = "" }: { name: string; className?: string }) {
@@ -26,12 +27,13 @@ export function Avatar({
   actor: Actor | null | undefined;
   size?: "" | "sm";
 }) {
-  const name = actor?.name?.trim() || "未分配";
+  const { t } = useTranslation();
+  const name = actor?.name?.trim() || t("common.unassigned");
   const tone = toneFor(actor?.id ?? name);
   return (
     <span
       className={`avatar avatar--${tone}${size === "sm" ? " avatar--xs" : ""}`}
-      title={actor?.email ?? "未分配负责人"}
+      title={actor?.email ?? t("common.unassigned")}
     >
       {name.slice(0, 1)}
     </span>
@@ -57,10 +59,11 @@ export function WorkStatusSelect({
   onChange: (value: WorkItemStatus) => void;
   disabled?: boolean;
 }) {
+  const { t } = useTranslation();
   return (
     <select
       className={`task-status-select task-status-select--${value}`}
-      aria-label="任务状态"
+      aria-label={t("common.taskStatus")}
       value={value}
       disabled={disabled}
       onChange={(event) => onChange(event.target.value as WorkItemStatus)}
@@ -95,16 +98,18 @@ export function ProgressBar({
 }
 
 export function Loading() {
-  return <div className="page-loading">正在载入…</div>;
+  const { t } = useTranslation();
+  return <div className="page-loading">{t("common.loading")}</div>;
 }
 
 export function ErrorPanel({ message, onRetry }: { message: string; onRetry?: () => void }) {
+  const { t } = useTranslation();
   return (
     <div className="page-error">
       <span>{message}</span>
       {onRetry && (
         <button className="btn btn--small" type="button" onClick={onRetry}>
-          重试
+          {t("common.retry")}
         </button>
       )}
     </div>
@@ -157,6 +162,7 @@ export function Modal({
   wide?: boolean;
   small?: boolean;
 }) {
+  const { t } = useTranslation();
   const contentRef = useRef<HTMLDivElement>(null);
   const returnFocusRef = useReturnFocusTarget();
 
@@ -194,7 +200,7 @@ export function Modal({
                 )}
               </div>
               <Dialog.Close asChild>
-                <button className="modal-close" type="button" aria-label="关闭">
+                <button className="modal-close" type="button" aria-label={t("common.close")}>
                   <Icon name="x" />
                 </button>
               </Dialog.Close>

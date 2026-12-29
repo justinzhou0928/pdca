@@ -1,13 +1,20 @@
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useTranslation } from "react-i18next";
 import type { RecurrenceInput, WorkItem, WorkItemStatus } from "@pdca/shared";
-import { ApiError, objectivesApi, projectsApi, workItemsApi } from "../../api/client";
+import {
+  ApiError,
+  objectivesApi,
+  projectsApi,
+  recurringSeriesApi,
+  workItemsApi,
+} from "../../api/client";
 import { invalidateCalendarViews, invalidateObjectiveViews } from "../../lib/cache";
 import { dateInputValue, dueAtFromInputs, timeInputValue, WORK_STATUS } from "../../lib/format";
 import { useAuth } from "../../lib/auth";
 import { useProject } from "../../lib/project";
 import { useToast } from "../../lib/toast";
-import { Icon, Modal } from "../../lib/ui";
+import { Modal } from "../../lib/ui";
 import {
   initialRecurrenceDraft,
   recurrenceInputFromDraft,
@@ -15,6 +22,9 @@ import {
   type RecurrenceDraft,
 } from "./RecurrenceSection";
 import { ReminderSection } from "./ReminderSection";
+import { RecurringSeriesEditor, type SeriesEditScope } from "./RecurringSeriesScope";
+import { TaskScheduleFields } from "./TaskScheduleFields";
+import { TaskOwnerField } from "./TaskOwnerField";
 
 /**
  * Unified create/edit task dialog. Creating from Today/tasks can pick an objective,
@@ -25,6 +35,7 @@ export function WorkItemDialog({
   parentId = null,
   parentTitle,
   existing,
+  initialDate = "",
   onClose,
   onSaved,
 }: {
@@ -32,22 +43,27 @@ export function WorkItemDialog({
   parentId?: number | null;
   parentTitle?: string | null;
   existing?: WorkItem;
+  initialDate?: string;
   onClose: () => void;
   onSaved?: () => void;
 }) {
+  const { t } = useTranslation();
   const { user } = useAuth();
   const { currentProject } = useProject();
   const projectId = currentProject?.id;
   const queryClient = useQueryClient();
   const toast = useToast();
   const editing = Boolean(existing);
+  const recurring = Boolean(editing && existing?.recurrenceSeriesId);
+  const [scope, setScope] = useState<SeriesEditScope>("single");
+  const futureScope = recurring && scope === "future";
   const allowObjectiveSelect = objectiveId == null && !editing;
   const allowRecurrence = !editing && parentId == null;
   const [title, setTitle] = useState(existing?.title ?? "");
   const [description, setDescription] = useState(existing?.description ?? "");
   const [ownerId, setOwnerId] = useState(existing?.ownerId ?? user?.id ?? "");
   const [objectiveChoice, setObjectiveChoice] = useState("");
-  const [dueDate, setDueDate] = useState(dateInputValue(existing?.dueAt));
+  const [dueDate, setDueDate] = useState(dateInputValue(existing?.dueAt) || initialDate);
   const [allDay, setAllDay] = useState(existing?.allDay ?? true);
   const [dueTime, setDueTime] = useState(timeInputValue(existing?.dueAt) || "18:00");
   const [status, setStatus] = useState<WorkItemStatus>(existing?.status ?? "todo");
@@ -61,6 +77,12 @@ export function WorkItemDialog({
     queryFn: () => projectsApi.detail(currentProject!.id),
     enabled: Boolean(currentProject),
   });
+  const seriesQuery = useQuery({
+    queryKey: ["recurring-series", projectId, existing?.recurrenceSeriesId],
+    queryFn: () => recurringSeriesApi.get(projectId!, existing!.recurrenceSeriesId!),
+    enabled: Boolean(projectId && recurring),
+  });
+  const seriesLoading = futureScope && seriesQuery.isPending;
   const objectivesQuery = useQuery({
     queryKey: ["objectives", currentProject?.id],
     queryFn: () => objectivesApi.list(projectId!),
@@ -71,11 +93,65 @@ export function WorkItemDialog({
     ["on_track", "caution", "off_track"].includes(objective.status),
   );
 
+  useEffect(() => {
+    if (!existing || !recurring) return;
+    if (scope === "future" && seriesQuery.data) {
+      const series = seriesQuery.data;
+      setTitle(series.title);
+      setDescription(series.description ?? "");
+      setOwnerId(series.ownerId ?? "");
+      setReminders(series.reminderOffsetsMinutes);
+      setAllDay(series.allDay);
+      setDueDate(dateInputValue(series.dueAt));
+      setDueTime(timeInputValue(series.dueAt) || "18:00");
+    } else if (scope === "single") {
+      setTitle(existing.title);
+      setDescription(existing.description ?? "");
+      setOwnerId(existing.ownerId ?? "");
+      setReminders(existing.reminderOffsetsMinutes);
+      setAllDay(existing.allDay);
+      setDueDate(dateInputValue(existing.dueAt));
+      setDueTime(timeInputValue(existing.dueAt) || "18:00");
+    }
+  }, [scope, seriesQuery.data, existing, recurring]);
+
   async function submit(event: FormEvent): Promise<void> {
     event.preventDefault();
     setError(null);
-    if (!title.trim()) return setError("任务标题不能为空");
-    if (!allDay && !dueTime) return setError("请选择截止时间");
+    if (!title.trim()) return setError(t("work.dialog.titleRequired"));
+    if (futureScope) {
+      if (!existing?.recurrenceSeriesId) return;
+      if (!projectId) return setError(t("objectives.checkin.error.projectRequired"));
+      if (seriesQuery.isError) return setError(t("work.series.loadFailed"));
+      if (!seriesQuery.data) return setError(t("work.series.loading"));
+      if (!ownerId) return setError(t("work.series.ownerRequired"));
+      setBusy(true);
+      try {
+        await recurringSeriesApi.update(projectId, existing.recurrenceSeriesId, {
+          title: title.trim(),
+          description: description.trim() || null,
+          ownerId,
+          reminderOffsetsMinutes: reminders,
+        });
+        if (existing.objectiveId != null) {
+          await invalidateObjectiveViews(queryClient, projectId, existing.objectiveId);
+        } else {
+          await invalidateCalendarViews(queryClient, projectId);
+        }
+        await queryClient.invalidateQueries({
+          queryKey: ["recurring-series", projectId, existing.recurrenceSeriesId],
+        });
+        toast.showToast(t("work.series.updated"));
+        onSaved?.();
+        onClose();
+      } catch (cause) {
+        setError(cause instanceof ApiError ? cause.message : t("work.series.updateFailed"));
+      } finally {
+        setBusy(false);
+      }
+      return;
+    }
+    if (!allDay && !dueTime) return setError(t("work.dialog.timeRequired"));
     let recurrenceInput: RecurrenceInput | null = null;
     if (allowRecurrence) {
       const built = recurrenceInputFromDraft(recurrence, dueDate);
@@ -87,13 +163,13 @@ export function WorkItemDialog({
         };
       }
     }
-    if (recurrenceInput && !dueDate) return setError("重复任务需要先设置截止日期");
+    if (recurrenceInput && !dueDate) return setError(t("work.dialog.dueDateRequired"));
     const dueAt = dueAtFromInputs(dueDate, dueTime, allDay);
     const reminderOffsetsMinutes = dueDate ? reminders : [];
     const chosenObjectiveId = existing
       ? existing.objectiveId
       : (objectiveId ?? (objectiveChoice ? Number(objectiveChoice) : null));
-    if (!projectId) return setError("请选择项目");
+    if (!projectId) return setError(t("objectives.checkin.error.projectRequired"));
     setBusy(true);
     try {
       if (existing) {
@@ -106,7 +182,7 @@ export function WorkItemDialog({
           status,
           reminderOffsetsMinutes,
         });
-        toast.showToast("任务已更新");
+        toast.showToast(t("work.dialog.toast.updated"));
       } else if (objectiveId != null) {
         await objectivesApi.createWorkItem(projectId, objectiveId, {
           title: title.trim(),
@@ -119,7 +195,11 @@ export function WorkItemDialog({
           recurrence: recurrenceInput,
         });
         toast.showToast(
-          recurrenceInput ? "定期任务已创建" : parentTitle ? "子任务已添加" : "任务已添加",
+          recurrenceInput
+            ? t("work.dialog.toast.recurringCreated")
+            : parentTitle
+              ? t("work.dialog.toast.subtaskAdded")
+              : t("work.dialog.toast.taskAdded"),
         );
       } else {
         await workItemsApi.create(projectId, {
@@ -133,7 +213,11 @@ export function WorkItemDialog({
           reminderOffsetsMinutes,
           recurrence: recurrenceInput,
         });
-        toast.showToast(recurrenceInput ? "定期任务已创建" : "任务已创建");
+        toast.showToast(
+          recurrenceInput
+            ? t("work.dialog.toast.recurringCreated")
+            : t("work.dialog.toast.taskCreated"),
+        );
       }
       if (chosenObjectiveId != null) {
         await invalidateObjectiveViews(queryClient, projectId, chosenObjectiveId);
@@ -143,34 +227,64 @@ export function WorkItemDialog({
       onSaved?.();
       onClose();
     } catch (cause) {
-      setError(cause instanceof ApiError ? cause.message : "保存失败，请重试");
+      setError(cause instanceof ApiError ? cause.message : t("work.dialog.saveFailed"));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function stopSeries(): Promise<void> {
+    if (!projectId || !existing?.recurrenceSeriesId) return;
+    if (!window.confirm(t("work.series.stopConfirm"))) return;
+    setBusy(true);
+    setError(null);
+    try {
+      await recurringSeriesApi.stop(projectId, existing.recurrenceSeriesId);
+      if (existing.objectiveId != null) {
+        await invalidateObjectiveViews(queryClient, projectId, existing.objectiveId);
+      } else {
+        await invalidateCalendarViews(queryClient, projectId);
+      }
+      await queryClient.invalidateQueries({
+        queryKey: ["recurring-series", projectId, existing.recurrenceSeriesId],
+      });
+      toast.showToast(t("work.series.stopped"));
+      onSaved?.();
+      onClose();
+    } catch (cause) {
+      setError(cause instanceof ApiError ? cause.message : t("work.series.stopFailed"));
     } finally {
       setBusy(false);
     }
   }
 
   const modalTitle = editing
-    ? "编辑任务"
+    ? t("work.dialog.editTitle")
     : parentTitle
-      ? `在「${parentTitle}」下添加子任务`
-      : "新建任务";
+      ? t("work.dialog.addSubtaskTitle", { title: parentTitle })
+      : t("work.dialog.createTitle");
 
   return (
     <Modal
       title={modalTitle}
-      subtitle={
-        editing
-          ? "任务状态、负责人、截止时间和提醒都可以随时调整。"
-          : "一个入口完成普通任务、定期任务与提醒；提醒只在界面内显示。"
-      }
+      subtitle={editing ? t("work.dialog.editSubtitle") : t("work.dialog.createSubtitle")}
       onClose={onClose}
       footer={
         <>
           <button className="btn btn--ghost" type="button" onClick={onClose}>
-            取消
+            {t("common.cancel")}
           </button>
-          <button className="btn btn--primary" type="submit" form="work-item-form" disabled={busy}>
-            {busy ? "保存中…" : editing ? "保存更改" : "创建任务"}
+          <button
+            className="btn btn--primary"
+            type="submit"
+            form="work-item-form"
+            disabled={busy || (futureScope && seriesQuery.isPending)}
+          >
+            {busy
+              ? t("common.saving")
+              : editing
+                ? t("common.saveChanges")
+                : t("work.dialog.create")}
           </button>
         </>
       }
@@ -178,25 +292,27 @@ export function WorkItemDialog({
       <form id="work-item-form" onSubmit={(event) => void submit(event)}>
         {error && <div className="form-error">{error}</div>}
         <label className="form-field">
-          <span className="form-label">任务标题</span>
+          <span className="form-label">{t("work.dialog.fields.title")}</span>
           <input
             className="form-input"
             data-autofocus
             maxLength={200}
-            placeholder="具体要做什么？"
+            placeholder={t("work.dialog.fields.titlePlaceholder")}
             value={title}
+            disabled={seriesLoading}
             onChange={(event) => setTitle(event.target.value)}
           />
         </label>
         <label className="form-field">
           <span className="form-label">
-            描述 <small>可选</small>
+            {t("work.dialog.fields.description")} <small>{t("common.optional")}</small>
           </span>
           <textarea
             className="form-textarea"
             rows={2}
-            placeholder="补充范围、做法或交付物"
+            placeholder={t("work.dialog.fields.descriptionPlaceholder")}
             value={description}
+            disabled={seriesLoading}
             onChange={(event) => setDescription(event.target.value)}
           />
         </label>
@@ -204,13 +320,13 @@ export function WorkItemDialog({
         <div className="form-row">
           {allowObjectiveSelect && (
             <label className="form-field">
-              <span className="form-label">所属目标</span>
+              <span className="form-label">{t("work.dialog.fields.objective")}</span>
               <select
                 className="form-select"
                 value={objectiveChoice}
                 onChange={(event) => setObjectiveChoice(event.target.value)}
               >
-                <option value="">独立任务</option>
+                <option value="">{t("work.dialog.fields.standalone")}</option>
                 {objectiveOptions.map((objective) => (
                   <option key={objective.id} value={String(objective.id)}>
                     {objective.title}
@@ -219,30 +335,22 @@ export function WorkItemDialog({
               </select>
             </label>
           )}
-          <label className="form-field">
-            <span className="form-label">负责人</span>
-            <select
-              className="form-select"
-              value={ownerId}
-              onChange={(event) => setOwnerId(event.target.value)}
-            >
-              <option value="">未分配</option>
-              {members.map((member) => (
-                <option key={member.id} value={member.userId ?? ""}>
-                  {member.email}
-                </option>
-              ))}
-              {ownerId && !members.some((member) => member.userId === ownerId) && (
-                <option value={ownerId}>{ownerId === user?.id ? user?.email : ownerId}</option>
-              )}
-            </select>
-          </label>
+          <TaskOwnerField
+            ownerId={ownerId}
+            members={members}
+            userId={user?.id}
+            userEmail={user?.email}
+            allowUnassigned={!futureScope}
+            disabled={seriesLoading}
+            onChange={setOwnerId}
+          />
           {editing && !allowObjectiveSelect && (
             <label className="form-field">
-              <span className="form-label">状态</span>
+              <span className="form-label">{t("work.dialog.fields.status")}</span>
               <select
                 className="form-select"
                 value={status}
+                disabled={futureScope}
                 onChange={(event) => setStatus(event.target.value as WorkItemStatus)}
               >
                 {(Object.keys(WORK_STATUS) as WorkItemStatus[]).map((value) => (
@@ -255,72 +363,35 @@ export function WorkItemDialog({
           )}
         </div>
 
-        <div className="form-row">
-          <label className="form-field">
-            <span className="form-label">
-              截止日期 <small>可选</small>
-            </span>
-            <input
-              className="form-input"
-              type="date"
-              value={dueDate}
-              onChange={(event) => setDueDate(event.target.value)}
-            />
-          </label>
-          <div className="form-field">
-            <span className="form-label">截止时间</span>
-            <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-              <fieldset className="cal-seg cal-seg--small" aria-label="截止时间类型">
-                <button
-                  type="button"
-                  aria-pressed={allDay}
-                  className={allDay ? "is-active" : ""}
-                  onClick={() => setAllDay(true)}
-                >
-                  全天
-                </button>
-                <button
-                  type="button"
-                  aria-pressed={!allDay}
-                  className={!allDay ? "is-active" : ""}
-                  onClick={() => setAllDay(false)}
-                >
-                  具体时间
-                </button>
-              </fieldset>
-              {!allDay && (
-                <input
-                  className="form-input"
-                  style={{ width: 104 }}
-                  type="time"
-                  aria-label="截止时刻"
-                  value={dueTime}
-                  onChange={(event) => setDueTime(event.target.value)}
-                />
-              )}
-            </div>
-            <p className="form-hint">
-              {dueDate
-                ? allDay
-                  ? "全天任务在当天 23:59 截止"
-                  : "按具体时刻截止"
-                : "设置日期后生效"}
-            </p>
-          </div>
-        </div>
+        <TaskScheduleFields
+          dueDate={dueDate}
+          dueTime={dueTime}
+          allDay={allDay}
+          disabled={futureScope}
+          onDueDateChange={setDueDate}
+          onDueTimeChange={setDueTime}
+          onAllDayChange={setAllDay}
+        />
 
         {editing && existing?.recurrenceSeriesId && (
-          <div className="cal-repeat-note">
-            <Icon name="repeat" />
-            这是定期任务的一次实例。保存只修改当前这一次，其他日期的实例保持不变。
-          </div>
+          <RecurringSeriesEditor
+            scope={scope}
+            busy={busy}
+            error={seriesQuery.isError}
+            onScopeChange={setScope}
+            onStop={() => void stopSeries()}
+          />
         )}
 
         {allowRecurrence && (
           <RecurrenceSection draft={recurrence} dueDate={dueDate} onChange={setRecurrence} />
         )}
 
-        <ReminderSection offsets={reminders} disabled={!dueDate} onChange={setReminders} />
+        <ReminderSection
+          offsets={reminders}
+          disabled={!dueDate || seriesLoading}
+          onChange={setReminders}
+        />
       </form>
     </Modal>
   );

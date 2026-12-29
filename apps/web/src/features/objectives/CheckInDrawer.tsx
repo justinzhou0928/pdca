@@ -1,6 +1,7 @@
-import { useRef, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import * as Dialog from "@radix-ui/react-dialog";
 import { useQueryClient } from "@tanstack/react-query";
+import { useTranslation } from "react-i18next";
 import type {
   CheckInDecision,
   CheckInStatus,
@@ -9,24 +10,19 @@ import type {
 } from "@pdca/shared";
 import { ApiError, objectivesApi } from "../../api/client";
 import { invalidateObjectiveViews } from "../../lib/cache";
-import { CHECK_STATUS } from "../../lib/format";
+import { CHECK_STATUS, DECISION_LABEL, WORK_STATUS } from "../../lib/format";
 import { useProject } from "../../lib/project";
 import { useToast } from "../../lib/toast";
 import { Drawer, Icon } from "../../lib/ui";
+import { CloseObjectiveConfirm } from "./CloseObjectiveConfirm";
 
 const STATUS_OPTIONS: Array<{ value: CheckInStatus; desc: string; tone: string }> = [
-  { value: "on_track", desc: "按计划接近成功标准", tone: "green" },
-  { value: "caution", desc: "有风险，但还有调整空间", tone: "amber" },
-  { value: "off_track", desc: "需要改变计划或寻求支持", tone: "red" },
+  { value: "on_track", desc: "objectives.checkin.statusDesc.on_track", tone: "green" },
+  { value: "caution", desc: "objectives.checkin.statusDesc.caution", tone: "amber" },
+  { value: "off_track", desc: "objectives.checkin.statusDesc.off_track", tone: "red" },
 ];
 
 const DECISION_OPTIONS: CheckInDecision[] = ["continue", "adjust", "complete", "stop"];
-const DECISION_LABEL: Record<CheckInDecision, string> = {
-  continue: "继续推进",
-  adjust: "调整计划",
-  complete: "完成并复盘",
-  stop: "终止",
-};
 
 function initialStatus(status: ObjectiveSummary["status"]): CheckInStatus {
   return status === "caution" || status === "off_track" ? status : "on_track";
@@ -41,6 +37,7 @@ export function CheckInDrawer({
   onClose: () => void;
   onSubmitted?: () => void;
 }) {
+  const { t } = useTranslation();
   const queryClient = useQueryClient();
   const toast = useToast();
   const { currentProject } = useProject();
@@ -57,20 +54,49 @@ export function CheckInDrawer({
   const [createFollowUp, setCreateFollowUp] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [confirmOpen, setConfirmOpen] = useState(false);
   const requestId = useRef<string | null>(null);
-  const closing = decision === "complete" || decision === "stop";
+  const closingDecision = decision === "complete" || decision === "stop" ? decision : null;
+  const closing = closingDecision !== null;
+  const previous = objective.latestCheck;
+  const previousFollowUp = objective.latestFollowUp;
+
+  useEffect(() => {
+    if (!closingDecision) setConfirmOpen(false);
+  }, [closingDecision]);
 
   async function submit(event: FormEvent): Promise<void> {
     event.preventDefault();
     setError(null);
-    if (!result.trim()) return setError("请填写本次实际结果");
-    if (decision === "complete" && !retrospective.trim())
-      return setError("选择完成并复盘时必须填写复盘");
+    const invalid = validate();
+    if (invalid) return setError(invalid);
+    if (closing) {
+      setConfirmOpen(true);
+      return;
+    }
+    await sendCheckIn();
+  }
 
+  function validate(): string | null {
+    if (!result.trim()) return t("objectives.checkin.error.resultRequired");
+    if (decision === "complete" && !retrospective.trim()) {
+      return t("objectives.checkin.error.retrospectiveRequired");
+    }
     const parsedMetric = metricValue.trim() === "" ? null : Number(metricValue);
     if (objective.metric && (parsedMetric === null || !Number.isFinite(parsedMetric))) {
-      return setError("请填写本次指标值");
+      return t("objectives.checkin.error.metricRequired");
     }
+    return null;
+  }
+
+  async function sendCheckIn(): Promise<void> {
+    const invalid = validate();
+    if (invalid) {
+      setConfirmOpen(false);
+      setError(invalid);
+      return;
+    }
+    const parsedMetric = metricValue.trim() === "" ? null : Number(metricValue);
     if (!requestId.current) requestId.current = crypto.randomUUID();
     const input: CreateCheckInInput = {
       clientRequestId: requestId.current,
@@ -84,7 +110,7 @@ export function CheckInDrawer({
       createFollowUp: createFollowUp && nextStep.trim().length > 0,
     };
 
-    if (!projectId) return setError("请选择项目");
+    if (!projectId) return setError(t("objectives.checkin.error.projectRequired"));
     setBusy(true);
     try {
       await objectivesApi.submitCheckIn(projectId, objective.id, input);
@@ -92,15 +118,16 @@ export function CheckInDrawer({
       await invalidateObjectiveViews(queryClient, projectId, objective.id);
       toast.showToast(
         decision === "complete"
-          ? "目标已完成，检查与复盘已保存"
+          ? t("objectives.checkin.toast.completed")
           : decision === "stop"
-            ? "目标已终止"
-            : "检查已提交，下一轮检查已安排",
+            ? t("objectives.checkin.toast.stopped")
+            : t("objectives.checkin.toast.submitted"),
       );
       onSubmitted?.();
       onClose();
     } catch (cause) {
-      setError(cause instanceof ApiError ? cause.message : "提交失败，请重试");
+      setConfirmOpen(false);
+      setError(cause instanceof ApiError ? cause.message : t("objectives.checkin.error.failed"));
     } finally {
       setBusy(false);
     }
@@ -110,11 +137,16 @@ export function CheckInDrawer({
     <Drawer onClose={onClose} titleId="checkin-title">
       <header className="drawer__header">
         <div className="drawer__header-main">
-          <div className="drawer__eyebrow">检查 · CHECK</div>
-          <Dialog.Title id="checkin-title">写检查</Dialog.Title>
+          <div className="drawer__eyebrow">{t("objectives.checkin.eyebrow")}</div>
+          <Dialog.Title id="checkin-title">{t("objectives.checkin.title")}</Dialog.Title>
           <p>{objective.title}</p>
         </div>
-        <button className="drawer__close" type="button" aria-label="关闭" onClick={onClose}>
+        <button
+          className="drawer__close"
+          type="button"
+          aria-label={t("common.close")}
+          onClick={onClose}
+        >
           <Icon name="x" />
         </button>
       </header>
@@ -126,26 +158,60 @@ export function CheckInDrawer({
       >
         <div className="drawer__body">
           <div className="drawer-context">
-            <div className="eyebrow">本轮对照</div>
+            <div className="eyebrow">{t("objectives.checkin.contextTitle")}</div>
             <p>{objective.successCriteria}</p>
             <div className="drawer-context__stats">
               <span>
-                <Icon name="tasks" /> 任务 {objective.workCounts.done}/{objective.workCounts.total}
+                <Icon name="tasks" />{" "}
+                {t("objectives.checkin.tasksCount", {
+                  done: objective.workCounts.done,
+                  total: objective.workCounts.total,
+                })}
               </span>
               {objective.metric && (
                 <span>
-                  <Icon name="trend" /> {objective.metric.name} {objective.metric.current}
-                  {objective.metric.unit ? ` ${objective.metric.unit}` : ""} →{" "}
-                  {objective.metric.target}
-                  {objective.metric.unit ? ` ${objective.metric.unit}` : ""}
+                  <Icon name="trend" />{" "}
+                  {t("objectives.checkin.metricSummary", {
+                    name: objective.metric.name,
+                    current: objective.metric.current,
+                    target: objective.metric.target,
+                    unit: objective.metric.unit ? ` ${objective.metric.unit}` : "",
+                  })}
                 </span>
               )}
             </div>
           </div>
 
+          {previous && (
+            <div className="drawer-context drawer-context--previous">
+              <div className="eyebrow">{t("objectives.checkin.previous.title")}</div>
+              <p>
+                {previous.nextStep
+                  ? t("objectives.checkin.previous.nextStep", {
+                      decision: DECISION_LABEL[previous.decision],
+                      nextStep: previous.nextStep,
+                    })
+                  : t("objectives.checkin.previous.noNextStep", {
+                      decision: DECISION_LABEL[previous.decision],
+                    })}
+              </p>
+              {previousFollowUp && (
+                <div className="drawer-context__stats">
+                  <span>
+                    <Icon name="tasks" />{" "}
+                    {t("objectives.checkin.previous.followUp", {
+                      title: previousFollowUp.title,
+                      status: WORK_STATUS[previousFollowUp.status].label,
+                    })}
+                  </span>
+                </div>
+              )}
+            </div>
+          )}
+
           {error && <div className="form-error">{error}</div>}
 
-          <div className="field-label">当前状态</div>
+          <div className="field-label">{t("objectives.checkin.fields.currentStatus")}</div>
           <div className="status-options">
             {STATUS_OPTIONS.map((option) => (
               <button
@@ -156,20 +222,20 @@ export function CheckInDrawer({
                 onClick={() => setStatus(option.value)}
               >
                 <strong>{CHECK_STATUS[option.value].label}</strong>
-                <small>{option.desc}</small>
+                <small>{t(option.desc)}</small>
               </button>
             ))}
           </div>
 
           <label className="field-label" htmlFor="checkin-result">
-            本次实际结果 <span className="required">*</span>
+            {t("objectives.checkin.fields.actualResult")} <span className="required">*</span>
           </label>
           <textarea
             id="checkin-result"
             className="textarea"
             rows={4}
             data-autofocus
-            placeholder="写下实际发生了什么，以及你用来判断的依据。"
+            placeholder={t("objectives.checkin.fields.actualResultPlaceholder")}
             value={result}
             onChange={(event) => setResult(event.target.value)}
           />
@@ -177,7 +243,8 @@ export function CheckInDrawer({
           {objective.metric && (
             <>
               <label className="field-label" htmlFor="checkin-metric">
-                {objective.metric.name} 当前值 <span className="required">*</span>
+                {t("objectives.checkin.fields.metricCurrent", { name: objective.metric.name })}{" "}
+                <span className="required">*</span>
               </label>
               <div className="metric-value-row">
                 <div className="form-field">
@@ -191,33 +258,36 @@ export function CheckInDrawer({
                   />
                 </div>
                 <span className="metric-value-preview">
-                  目标 {objective.metric.target}
-                  {objective.metric.unit ? ` ${objective.metric.unit}` : ""}
+                  {t("objectives.checkin.fields.metricTarget", {
+                    value: `${objective.metric.target}${objective.metric.unit ? ` ${objective.metric.unit}` : ""}`,
+                  })}
                 </span>
               </div>
             </>
           )}
 
           <label className="field-label" htmlFor="checkin-blockers">
-            障碍 / 需要支持 <span className="optional">可选</span>
+            {t("objectives.checkin.fields.blockers")}{" "}
+            <span className="optional">{t("common.optional")}</span>
           </label>
           <textarea
             id="checkin-blockers"
             className="textarea textarea--short"
             rows={2}
-            placeholder="有什么卡住了，或者需要谁帮忙？"
+            placeholder={t("objectives.checkin.fields.blockersPlaceholder")}
             value={blockers}
             onChange={(event) => setBlockers(event.target.value)}
           />
 
           <label className="field-label" htmlFor="checkin-next">
-            下一步 <span className="optional">可选</span>
+            {t("objectives.checkin.fields.nextStep")}{" "}
+            <span className="optional">{t("common.optional")}</span>
           </label>
           <textarea
             id="checkin-next"
             className="textarea textarea--short"
             rows={2}
-            placeholder="接下来准备做什么？"
+            placeholder={t("objectives.checkin.fields.nextStepPlaceholder")}
             value={nextStep}
             onChange={(event) => setNextStep(event.target.value)}
           />
@@ -227,11 +297,15 @@ export function CheckInDrawer({
               checked={createFollowUp}
               onChange={(event) => setCreateFollowUp(event.target.checked)}
             />
-            <span>把“下一步”直接创建为任务</span>
-            <span>{closing ? "创建为独立后续任务" : "归入本目标"}</span>
+            <span>{t("objectives.checkin.fields.followUp")}</span>
+            <span>
+              {closing
+                ? t("objectives.checkin.fields.followUpClosing")
+                : t("objectives.checkin.fields.followUpOpen")}
+            </span>
           </label>
 
-          <div className="field-label">本次检查后</div>
+          <div className="field-label">{t("objectives.checkin.fields.afterCheck")}</div>
           <div className="decision-options">
             {DECISION_OPTIONS.map((value) => (
               <button
@@ -248,14 +322,16 @@ export function CheckInDrawer({
           {closing && (
             <div className="retro-field">
               <label className="field-label" htmlFor="checkin-retrospective">
-                {decision === "complete" ? "复盘" : "复盘 / 终止说明"}{" "}
+                {decision === "complete"
+                  ? t("objectives.checkin.fields.retrospective")
+                  : t("objectives.checkin.fields.stopRetrospective")}{" "}
                 {decision === "complete" && <span className="required">*</span>}
               </label>
               <textarea
                 id="checkin-retrospective"
                 className="textarea textarea--short"
                 rows={3}
-                placeholder="发生了什么、学到了什么、之后怎么做？"
+                placeholder={t("objectives.checkin.fields.retrospectivePlaceholder")}
                 value={retrospective}
                 onChange={(event) => setRetrospective(event.target.value)}
               />
@@ -264,17 +340,28 @@ export function CheckInDrawer({
         </div>
 
         <footer className="drawer__footer">
-          <span className="drawer__footer-note">提交后更新目标状态，并自动写入动态。</span>
+          <span className="drawer__footer-note">{t("objectives.checkin.footerNote")}</span>
           <div className="drawer__footer-actions">
             <button className="btn btn--ghost" type="button" onClick={onClose}>
-              取消
+              {t("common.cancel")}
             </button>
             <button className="btn btn--primary" type="submit" disabled={busy}>
-              <Icon name="send" /> {busy ? "提交中…" : "提交检查"}
+              <Icon name="send" />{" "}
+              {busy ? t("objectives.checkin.submitting") : t("objectives.checkin.submit")}
             </button>
           </div>
         </footer>
       </form>
+      {closingDecision && (
+        <CloseObjectiveConfirm
+          objective={objective}
+          decision={closingDecision}
+          busy={busy}
+          open={confirmOpen}
+          onOpenChange={setConfirmOpen}
+          onConfirm={() => void sendCheckIn()}
+        />
+      )}
     </Drawer>
   );
 }

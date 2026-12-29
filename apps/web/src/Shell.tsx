@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { Navigate, Route, Routes, useLocation, useNavigate } from "react-router-dom";
+import { useTranslation } from "react-i18next";
 import { useAuth } from "./lib/auth";
 import { useProject } from "./lib/project";
 import { isProjectIndependentRoute } from "./lib/project-route";
@@ -7,6 +8,7 @@ import { useToast } from "./lib/toast";
 import { ErrorPanel, Icon } from "./lib/ui";
 import { CreateProjectDialog, ProjectSettingsDialog } from "./components/ProjectDialog";
 import { ReminderBell } from "./components/ReminderBell";
+import { DesktopReminderNotifier } from "./components/DesktopReminderNotifier";
 import { SidebarContent } from "./components/SidebarContent";
 import { MobileMenuButton, MobileNavDrawer, MobileTabs } from "./components/MobileNavigation";
 import { JoinPage } from "./features/access/JoinPage";
@@ -21,6 +23,7 @@ import { AdminPage } from "./features/admin/AdminPage";
 type ProjectDialogState = { kind: "new" } | { kind: "settings" } | null;
 
 export function Shell() {
+  const { t } = useTranslation();
   const { user, signOutOf } = useAuth();
   const project = useProject();
   const location = useLocation();
@@ -66,12 +69,13 @@ export function Shell() {
   }
 
   const independentRoute = isProjectIndependentRoute(location.pathname);
-  if (project.isLoading && !independentRoute) return <div className="boot">正在载入项目…</div>;
+  if (project.isLoading && !independentRoute)
+    return <div className="boot">{t("shell.loadingProjects")}</div>;
   if (project.error && !independentRoute) {
     return (
       <div className="boot">
         <ErrorPanel
-          message={`项目加载失败：${project.error}`}
+          message={t("shell.projectsLoadFailed", { message: project.error })}
           onRetry={() => void project.refreshProjects()}
         />
       </div>
@@ -80,27 +84,27 @@ export function Shell() {
 
   const current = project.currentProject;
   const breadcrumbCurrent = location.pathname.startsWith("/objectives")
-    ? "目标"
+    ? t("shell.breadcrumb.objectives")
     : location.pathname.startsWith("/tasks")
-      ? "任务"
+      ? t("shell.breadcrumb.tasks")
       : location.pathname.startsWith("/weekly")
-        ? "周检查"
+        ? t("shell.breadcrumb.weekly")
         : location.pathname.startsWith("/join")
-          ? "接受邀请"
+          ? t("shell.breadcrumb.join")
           : location.pathname.startsWith("/admin")
-            ? "平台管理"
-            : "今日";
+            ? t("shell.breadcrumb.admin")
+            : t("shell.breadcrumb.today");
 
   function projectPage(page: ReactNode): ReactNode {
     if (current) return page;
     return (
       <div className="page">
         <div className="card empty-panel">
-          <strong>还没有项目</strong>
-          项目是协作和权限的边界。先创建一个项目，再开始第一个 PDCA 循环。
+          <strong>{t("shell.noProjects.title")}</strong>
+          {t("shell.noProjects.body")}
           <div style={{ marginTop: 14 }}>
             <button className="btn btn--primary" type="button" onClick={openNewProject}>
-              <Icon name="plus" /> 新建项目
+              <Icon name="plus" /> {t("shell.noProjects.create")}
             </button>
           </div>
         </div>
@@ -110,6 +114,7 @@ export function Shell() {
 
   return (
     <div className="app-shell">
+      <DesktopReminderNotifier />
       <aside className="sidebar">
         <SidebarContent
           onNewProject={openNewProject}
@@ -123,7 +128,7 @@ export function Shell() {
           <div className="topbar-left">
             <MobileMenuButton onOpen={() => setMobileNavOpen(true)} />
             <div className="breadcrumbs">
-              <span>工作台</span>
+              <span>{t("shell.breadcrumb.workspace")}</span>
               <span className="sep">/</span>
               <span className="current">{breadcrumbCurrent}</span>
             </div>
@@ -133,10 +138,10 @@ export function Shell() {
               <Icon name="search" />
               <input
                 ref={searchRef}
-                aria-label="搜索目标"
+                aria-label={t("shell.search.label")}
                 value={search}
                 onChange={(event) => setSearch(event.target.value)}
-                placeholder="搜索目标、任务、动态"
+                placeholder={t("shell.search.placeholder")}
               />
               <kbd>/</kbd>
             </form>

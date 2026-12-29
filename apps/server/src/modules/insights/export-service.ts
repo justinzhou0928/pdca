@@ -94,6 +94,7 @@ export async function exportAll(db: PgDb, detail: ProjectDetail): Promise<Export
       objectiveId: row.objectiveId,
       workItemId: row.workItemId,
       actor: actorOf(actors, row.actorId),
+      data,
       summary: activitySummary(row.kind as ActivityKind, data),
       detail: typeof data.detail === "string" ? data.detail : null,
       createdAt: row.createdAt.getTime(),

@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useTranslation } from "react-i18next";
 import type { AdminProject, OwnershipTransferInvitation } from "@pdca/shared";
 import { ApiError, adminApi } from "../../api/client";
 import { formatDateTime } from "../../lib/format";
@@ -27,6 +28,7 @@ export function AdminTransferDialog({
   project: AdminProject;
   onClose: () => void;
 }) {
+  const { t } = useTranslation();
   const toast = useToast();
   const queryClient = useQueryClient();
   const users = useQuery({
@@ -42,7 +44,7 @@ export function AdminTransferDialog({
   async function submit(event: FormEvent): Promise<void> {
     event.preventDefault();
     if (!userId) {
-      setError("请选择目标用户");
+      setError(t("admin.transfer.selectRequired"));
       return;
     }
     setBusy(true);
@@ -52,9 +54,9 @@ export function AdminTransferDialog({
       void queryClient.invalidateQueries({ queryKey: ["admin"] });
       setInvitation(result);
       setLink(buildTransferLink(result));
-      toast.showToast("确认链接已生成");
+      toast.showToast(t("admin.transfer.linkGenerated"));
     } catch (cause) {
-      setError(cause instanceof ApiError ? cause.message : "生成确认链接失败，请重试");
+      setError(cause instanceof ApiError ? cause.message : t("admin.transfer.generateFailed"));
     } finally {
       setBusy(false);
     }
@@ -64,27 +66,30 @@ export function AdminTransferDialog({
     if (!link) return;
     try {
       await navigator.clipboard.writeText(link);
-      toast.showToast("确认链接已复制");
+      toast.showToast(t("admin.transfer.linkCopied"));
     } catch {
-      window.prompt("复制确认链接", link);
+      window.prompt(t("admin.transfer.copyLink"), link);
     }
   }
 
   return (
     <Modal
-      title="转移项目所有权"
-      subtitle={`${project.name} · 当前所有者 ${project.ownerEmail}`}
+      title={t("admin.transfer.title")}
+      subtitle={t("admin.transfer.subtitle", {
+        project: project.name,
+        owner: project.ownerEmail,
+      })}
       onClose={onClose}
       small
       footer={
         invitation ? (
           <button className="btn btn--primary" type="button" onClick={onClose}>
-            关闭
+            {t("common.close")}
           </button>
         ) : (
           <>
             <button className="btn btn--ghost" type="button" onClick={onClose}>
-              取消
+              {t("common.cancel")}
             </button>
             <button
               className="btn btn--primary"
@@ -92,7 +97,7 @@ export function AdminTransferDialog({
               form="transfer-form"
               disabled={busy || !userId}
             >
-              {busy ? "生成中…" : "生成确认链接"}
+              {busy ? t("admin.transfer.generating") : t("admin.transfer.generate")}
             </button>
           </>
         )
@@ -101,49 +106,49 @@ export function AdminTransferDialog({
       {invitation && link ? (
         <div className="transfer-created">
           <div className="form-section__title">
-            <strong>一次性确认链接已生成</strong>
-            <span className="muted">24 小时内有效</span>
+            <strong>{t("admin.transfer.createdTitle")}</strong>
+            <span className="muted">{t("admin.transfer.validFor")}</span>
           </div>
           <p className="form-hint">
-            请将链接发送给目标账号 <strong>{invitation.targetEmail}</strong>。
-            对方需要登录该账号并在 {formatDateTime(invitation.expiresAt)} 前确认。
+            {t("admin.transfer.sendHint", {
+              email: invitation.targetEmail,
+              date: formatDateTime(invitation.expiresAt),
+            })}
           </p>
           <label className="form-field">
-            <span className="form-label">确认链接</span>
+            <span className="form-label">{t("admin.transfer.linkLabel")}</span>
             <div style={{ display: "flex", gap: 8 }}>
               <input
                 className="form-input"
                 readOnly
                 value={link}
-                aria-label="一次性确认链接"
+                aria-label={t("admin.transfer.linkAria")}
                 onFocus={(event) => event.target.select()}
               />
               <button className="btn btn--small" type="button" onClick={() => void copyLink()}>
-                复制
+                {t("admin.transfer.copy")}
               </button>
             </div>
           </label>
-          <p className="form-hint">
-            所有权不会立即变更。目标账号确认后，对方成为项目所有者，原所有者保留为可编辑成员。
-          </p>
+          <p className="form-hint">{t("admin.transfer.notImmediate")}</p>
         </div>
       ) : (
         <form id="transfer-form" onSubmit={(event) => void submit(event)}>
           {error && <div className="form-error">{error}</div>}
           {users.isError ? (
             <div className="form-error">
-              用户列表加载失败：{users.error.message}
+              {t("admin.transfer.usersLoadFailed", { message: users.error.message })}
               <button
                 className="btn btn--text btn--small"
                 type="button"
                 onClick={() => void users.refetch()}
               >
-                重试
+                {t("common.retry")}
               </button>
             </div>
           ) : (
             <label className="form-field">
-              <span className="form-label">目标用户</span>
+              <span className="form-label">{t("admin.transfer.targetUser")}</span>
               <select
                 className="form-select"
                 data-autofocus
@@ -152,7 +157,9 @@ export function AdminTransferDialog({
                 onChange={(event) => setUserId(event.target.value)}
               >
                 <option value="">
-                  {users.isPending ? "正在载入用户…" : "请选择已登录过的用户"}
+                  {users.isPending
+                    ? t("admin.transfer.loadingUsers")
+                    : t("admin.transfer.userPlaceholder")}
                 </option>
                 {users.data?.map((user) => (
                   <option key={user.id} value={user.id}>
@@ -162,10 +169,7 @@ export function AdminTransferDialog({
               </select>
             </label>
           )}
-          <p className="form-hint">
-            目标账号必须已经至少登录过一次。生成链接不会立即转让所有权，对方需登录目标账号并在 24
-            小时内确认；原所有者会保留为可编辑成员。
-          </p>
+          <p className="form-hint">{t("admin.transfer.hint")}</p>
         </form>
       )}
     </Modal>

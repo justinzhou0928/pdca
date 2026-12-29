@@ -1,6 +1,7 @@
-import { useMemo, useState } from "react";
-import { Link } from "react-router-dom";
+import { useEffect, useMemo, useState } from "react";
+import { Link, useSearchParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useTranslation } from "react-i18next";
 import type { WorkItem, WorkItemStatus } from "@pdca/shared";
 import { ApiError, objectivesApi, workItemsApi } from "../../api/client";
 import { invalidateCalendarViews, invalidateObjectiveViews } from "../../lib/cache";
@@ -14,14 +15,15 @@ import { WorkItemDialog } from "./WorkItemDialog";
 type Filter = "all" | WorkItemStatus;
 
 const FILTERS: Array<{ value: Filter; label: string }> = [
-  { value: "all", label: "全部" },
-  { value: "doing", label: "进行中" },
-  { value: "todo", label: "待开始" },
-  { value: "done", label: "已完成" },
-  { value: "cancelled", label: "已取消" },
+  { value: "all", label: "common.all" },
+  { value: "doing", label: "status.work.doing" },
+  { value: "todo", label: "status.work.todo" },
+  { value: "done", label: "status.work.done" },
+  { value: "cancelled", label: "status.work.cancelled" },
 ];
 
 export function WorkItemsPage() {
+  const { t } = useTranslation();
   const { currentProject, can } = useProject();
   const projectId = currentProject?.id;
   const canCreate = can("work_item:create");
@@ -32,6 +34,7 @@ export function WorkItemsPage() {
   const [keyword, setKeyword] = useState("");
   const [creating, setCreating] = useState(false);
   const [editing, setEditing] = useState<WorkItem | null>(null);
+  const [searchParams, setSearchParams] = useSearchParams();
 
   const itemsQuery = useQuery({
     queryKey: ["work-items", projectId],
@@ -44,9 +47,22 @@ export function WorkItemsPage() {
     enabled: Boolean(projectId),
   });
 
+  // Guides such as the reminder center link here with ?item=<id>. Editors see the task
+  // detail; viewers still land on the task list. The query parameter is consumed once.
+  const guidedItemId = Number(searchParams.get("item") ?? "");
+  useEffect(() => {
+    if (!canUpdate || !Number.isInteger(guidedItemId) || guidedItemId <= 0) return;
+    const target = itemsQuery.data?.find((item) => item.id === guidedItemId);
+    if (!target || editing?.id === guidedItemId) return;
+    setEditing(target);
+    const next = new URLSearchParams(searchParams);
+    next.delete("item");
+    setSearchParams(next, { replace: true });
+  }, [canUpdate, guidedItemId, itemsQuery.data, editing, searchParams, setSearchParams]);
+
   const updateStatus = useMutation({
     mutationFn: ({ id, status }: { id: number; status: WorkItemStatus }) => {
-      if (!projectId) throw new Error("请选择项目");
+      if (!projectId) throw new Error(t("objectives.checkin.error.projectRequired"));
       return workItemsApi.update(projectId, id, { status });
     },
     onSuccess: async (item) => {
@@ -58,7 +74,8 @@ export function WorkItemsPage() {
         }
       }
     },
-    onError: (error) => toast.showToast(error instanceof ApiError ? error.message : "更新状态失败"),
+    onError: (error) =>
+      toast.showToast(error instanceof ApiError ? error.message : t("work.updateFailed")),
   });
 
   const items = itemsQuery.data ?? [];
@@ -95,7 +112,7 @@ export function WorkItemsPage() {
   if (itemsQuery.isError) {
     return (
       <ErrorPanel
-        message={`任务加载失败：${itemsQuery.error.message}`}
+        message={t("work.page.loadFailed", { message: itemsQuery.error.message })}
         onRetry={() => void itemsQuery.refetch()}
       />
     );
@@ -105,13 +122,13 @@ export function WorkItemsPage() {
     <div className="page">
       <PageHero
         icon="tasks"
-        eyebrow="任务 · Work items"
-        title="所有行动项"
-        subtitle="任务可以在目标下拆成子任务，也可以独立存在。状态、负责人和截止日期都在这里。"
+        eyebrow={t("work.page.eyebrow")}
+        title={t("work.page.title")}
+        subtitle={t("work.page.subtitle")}
         actions={
           canCreate ? (
             <button className="btn btn--primary" type="button" onClick={() => setCreating(true)}>
-              <Icon name="plus" /> 新建任务
+              <Icon name="plus" /> {t("work.page.create")}
             </button>
           ) : undefined
         }
@@ -125,14 +142,14 @@ export function WorkItemsPage() {
             type="button"
             onClick={() => setFilter(item.value)}
           >
-            {item.label} <b>{counts[item.value]}</b>
+            {t(item.label)} <b>{counts[item.value]}</b>
           </button>
         ))}
         <input
           className="form-input"
           style={{ width: 190, height: 30, marginLeft: "auto", padding: "4px 9px" }}
-          placeholder="搜索任务…"
-          aria-label="搜索任务"
+          placeholder={t("work.filter.searchPlaceholder")}
+          aria-label={t("work.filter.searchAria")}
           value={keyword}
           onChange={(event) => setKeyword(event.target.value)}
         />
@@ -141,17 +158,18 @@ export function WorkItemsPage() {
       <section className="card table-card">
         {visible.length === 0 ? (
           <div className="empty-panel">
-            <strong>没有符合条件的任务</strong>换一个筛选条件，或者到目标详情里添加任务。
+            <strong>{t("work.empty.title")}</strong>
+            {t("work.empty.body")}
           </div>
         ) : (
           <table className="data-table">
             <thead>
               <tr>
-                <th>任务</th>
-                <th>所属目标</th>
-                <th>负责人</th>
-                <th>截止</th>
-                <th>状态</th>
+                <th>{t("work.table.task")}</th>
+                <th>{t("work.table.objective")}</th>
+                <th>{t("work.table.owner")}</th>
+                <th>{t("work.table.due")}</th>
+                <th>{t("work.table.status")}</th>
               </tr>
             </thead>
             <tbody>
@@ -164,7 +182,7 @@ export function WorkItemsPage() {
                         <button
                           type="button"
                           className="cell-main work-title-button"
-                          title="编辑任务"
+                          title={t("work.item.edit")}
                           onClick={() => setEditing(item)}
                         >
                           {item.parentId ? <span className="faint">└ </span> : null}
@@ -177,23 +195,27 @@ export function WorkItemsPage() {
                         </span>
                       )}
                       <span className="cell-sub">
-                        {item.originCheckInId ? "来自检查 · " : ""}
-                        {item.recurrenceSeriesId ? "定期 · " : ""}
-                        {item.reminderOffsetsMinutes.length > 0 ? "有提醒 · " : ""}
-                        {item.status === "cancelled" ? "已取消" : WORK_STATUS[item.status].label}
+                        {item.originCheckInId ? `${t("work.item.fromCheckIn")} · ` : ""}
+                        {item.recurrenceSeriesId ? `${t("work.item.recurring")} · ` : ""}
+                        {item.reminderOffsetsMinutes.length > 0
+                          ? `${t("work.item.hasReminders")} · `
+                          : ""}
+                        {item.status === "cancelled"
+                          ? t("status.work.cancelled")
+                          : WORK_STATUS[item.status].label}
                       </span>
                     </td>
                     <td>
                       {objective ? (
                         <Link to={`/objectives/${objective.id}`}>{objective.title}</Link>
                       ) : (
-                        <span className="faint">独立任务</span>
+                        <span className="faint">{t("work.item.standalone")}</span>
                       )}
                     </td>
                     <td>
                       <span className="cell-owner">
                         <Avatar actor={item.owner} size="sm" />
-                        {item.owner?.name ?? "未分配"}
+                        {item.owner?.name ?? t("common.unassigned")}
                       </span>
                     </td>
                     <td>{formatDate(item.dueAt)}</td>

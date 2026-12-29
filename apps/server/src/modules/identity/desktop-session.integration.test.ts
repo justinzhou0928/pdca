@@ -1,3 +1,4 @@
+import path from "node:path";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { createTestDatabase } from "../../test/database.js";
 
@@ -25,6 +26,21 @@ afterAll(async () => {
 });
 
 describe("desktop bootstrap HTTP flow", () => {
+  it("reports local data and log directories to the desktop shell", async () => {
+    const response = await app.request(
+      new Request("http://127.0.0.1:3000/api/setup/status", {
+        headers: { Accept: "application/json" },
+      }),
+    );
+    expect(response.status).toBe(200);
+    const dataDir = path.dirname(path.resolve(process.env.PDCA_DATA_DIR ?? ""));
+    await expect(response.json()).resolves.toMatchObject({
+      desktop: true,
+      dataDir,
+      logDir: path.join(dataDir, "logs"),
+    });
+  });
+
   beforeEach(async () => {
     // External PostgreSQL keeps one database across test files, so a previous suite may
     // already have created an administrator. This flow must start with no admin.

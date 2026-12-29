@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useTranslation } from "react-i18next";
 import type {
   Activity,
   ActivityKind,
@@ -8,6 +9,7 @@ import type {
   ObjectiveSummary,
 } from "@pdca/shared";
 import { ApiError, objectivesApi } from "../../api/client";
+import { activitySummaryText } from "../../lib/activity";
 import { invalidateObjectiveViews } from "../../lib/cache";
 import { formatDate, formatDateTime } from "../../lib/format";
 import { useProject } from "../../lib/project";
@@ -18,19 +20,22 @@ import { MetricSideCard } from "./ObjectiveSideCards";
 type Filter = "all" | "comment" | "worklog" | "checkin";
 
 const FILTERS: Array<{ value: Filter; label: string }> = [
-  { value: "all", label: "全部" },
-  { value: "comment", label: "评论" },
-  { value: "worklog", label: "工时" },
-  { value: "checkin", label: "检查" },
+  { value: "all", label: "objectives.activity.titleAll" },
+  { value: "comment", label: "objectives.activity.titleComment" },
+  { value: "worklog", label: "objectives.activity.titleWorklog" },
+  { value: "checkin", label: "objectives.activity.titleCheckin" },
 ];
 
 function activityMeta(kind: ActivityKind): { tone: string; icon: string; label: string } {
   if (kind.startsWith("check_in.") || kind === "objective.closed")
-    return { tone: "green", icon: "check-circle", label: "检查" };
-  if (kind === "worklog.created") return { tone: "amber", icon: "clock", label: "工时" };
-  if (kind === "comment.created") return { tone: "indigo", icon: "message", label: "评论" };
-  if (kind.startsWith("work_item.")) return { tone: "slate", icon: "tasks", label: "任务" };
-  return { tone: "indigo", icon: "target", label: "目标" };
+    return { tone: "green", icon: "check-circle", label: "objectives.activity.meta.check" };
+  if (kind === "worklog.created")
+    return { tone: "amber", icon: "clock", label: "objectives.activity.meta.worklog" };
+  if (kind === "comment.created")
+    return { tone: "indigo", icon: "message", label: "objectives.activity.meta.comment" };
+  if (kind.startsWith("work_item."))
+    return { tone: "slate", icon: "tasks", label: "objectives.activity.meta.task" };
+  return { tone: "indigo", icon: "target", label: "objectives.activity.meta.objective" };
 }
 
 type Entry =
@@ -46,6 +51,7 @@ function matchesFilter(entry: Entry, filter: Filter): boolean {
 }
 
 function ActivityRow({ activity }: { activity: Activity }) {
+  const { t } = useTranslation();
   const meta = activityMeta(activity.kind);
   return (
     <div className="activity-entry">
@@ -54,11 +60,11 @@ function ActivityRow({ activity }: { activity: Activity }) {
       </span>
       <div className="activity-entry__main">
         <div className="activity-entry__top">
-          <strong>{activity.actor?.name ?? "系统"}</strong>
-          <span className={`tag tone-${meta.tone}`}>{meta.label}</span>
+          <strong>{activity.actor?.name ?? t("objectives.activity.system")}</strong>
+          <span className={`tag tone-${meta.tone}`}>{t(meta.label)}</span>
           <span>{formatDateTime(activity.createdAt)}</span>
         </div>
-        <p>{activity.summary}</p>
+        <p>{activitySummaryText(activity)}</p>
         {activity.detail && <span className="activity-entry__sub">{activity.detail}</span>}
       </div>
     </div>
@@ -66,15 +72,18 @@ function ActivityRow({ activity }: { activity: Activity }) {
 }
 
 function CommentRow({ comment }: { comment: Comment }) {
+  const { t } = useTranslation();
   return (
     <div className="comment-entry">
       <Avatar actor={comment.author} size="sm" />
       <div className="comment-entry__body">
         <div className="comment-entry__top">
-          <strong>{comment.author?.name ?? "未知"}</strong>
-          <span className="tag">评论</span>
+          <strong>{comment.author?.name ?? t("common.unknown")}</strong>
+          <span className="tag">{t("objectives.activity.meta.comment")}</span>
           <span>{formatDateTime(comment.createdAt)}</span>
-          {comment.updatedAt !== comment.createdAt && <span>· 已编辑</span>}
+          {comment.updatedAt !== comment.createdAt && (
+            <span>{t("objectives.activity.edited")}</span>
+          )}
         </div>
         <p>{comment.body}</p>
       </div>
@@ -93,6 +102,7 @@ export function ObjectiveActivityTab({
   isLoading: boolean;
   canComment: boolean;
 }) {
+  const { t } = useTranslation();
   const queryClient = useQueryClient();
   const toast = useToast();
   const { currentProject } = useProject();
@@ -103,7 +113,7 @@ export function ObjectiveActivityTab({
 
   const addComment = useMutation({
     mutationFn: (commentBody: string) => {
-      if (!projectId) throw new Error("请选择项目");
+      if (!projectId) throw new Error(t("objectives.checkin.error.projectRequired"));
       return objectivesApi.addComment(projectId, objective.id, commentBody);
     },
     onSuccess: async (_comment, submittedBody) => {
@@ -111,15 +121,17 @@ export function ObjectiveActivityTab({
       setBody((current) => (current === submittedBody ? "" : current));
       setError(null);
       if (projectId) await invalidateObjectiveViews(queryClient, projectId, objective.id);
-      toast.showToast("评论已发表");
+      toast.showToast(t("objectives.activity.posted"));
     },
     onError: (cause) => {
-      setError(cause instanceof ApiError ? cause.message : "发表评论失败");
+      setError(cause instanceof ApiError ? cause.message : t("objectives.activity.mutationFailed"));
     },
   });
 
-  if (isLoading) return <div className="card empty-panel">正在载入动态…</div>;
-  if (!data) return <div className="card empty-panel">还没有动态。</div>;
+  if (isLoading) {
+    return <div className="card empty-panel">{t("objectives.activity.loading")}</div>;
+  }
+  if (!data) return <div className="card empty-panel">{t("objectives.activity.noData")}</div>;
 
   const entries: Entry[] = [
     ...data.comments.map(
@@ -145,7 +157,7 @@ export function ObjectiveActivityTab({
   function submit(event: FormEvent): void {
     event.preventDefault();
     if (!body.trim()) {
-      setError("评论不能为空");
+      setError(t("objectives.activity.commentRequired"));
       return;
     }
     addComment.mutate(body);
@@ -163,16 +175,16 @@ export function ObjectiveActivityTab({
                 className={`filter-chip${filter === item.value ? " is-active" : ""}`}
                 onClick={() => setFilter(item.value)}
               >
-                {item.label}
+                {t(item.label)}
               </button>
             ))}
             <span className="filter-note">
-              <Icon name="activity" /> 系统事件自动生成
+              <Icon name="activity" /> {t("objectives.activity.systemEvents")}
             </span>
           </div>
           <div className="activity-list">
             {entries.length === 0 ? (
-              <div className="empty-hint">这里还没有这一类动态。</div>
+              <div className="empty-hint">{t("objectives.activity.emptyFilter")}</div>
             ) : (
               entries.map((entry) =>
                 entry.type === "comment" ? (
@@ -189,19 +201,22 @@ export function ObjectiveActivityTab({
               <textarea
                 className="textarea"
                 rows={2}
-                aria-label="发表评论"
-                placeholder="写一条进展、问题或讨论。系统事件会自动记录在 Timeline 里。"
+                aria-label={t("objectives.activity.send")}
+                placeholder={t("objectives.activity.placeholder")}
                 value={body}
                 onChange={(event) => setBody(event.target.value)}
               />
               <div className="comment-composer__foot">
-                <span>评论是人的叙述；任务状态变化会自动进入动态。</span>
+                <span>{t("objectives.activity.note")}</span>
                 <button
                   className="btn btn--primary btn--small"
                   type="submit"
                   disabled={addComment.isPending || !body.trim()}
                 >
-                  <Icon name="send" /> {addComment.isPending ? "发送中…" : "发表评论"}
+                  <Icon name="send" />{" "}
+                  {addComment.isPending
+                    ? t("objectives.activity.sending")
+                    : t("objectives.activity.send")}
                 </button>
               </div>
             </form>
@@ -212,19 +227,19 @@ export function ObjectiveActivityTab({
         <MetricSideCard objective={objective} />
         <section className="card side-card">
           <div className="side-card__head">
-            <h3>目标上下文</h3>
+            <h3>{t("objectives.activity.context.title")}</h3>
           </div>
           <div className="context-list">
             <div className="context-row">
-              <span>所属项目</span>
+              <span>{t("objectives.activity.context.project")}</span>
               <strong>{currentProject?.name ?? "—"}</strong>
             </div>
             <div className="context-row">
-              <span>创建时间</span>
+              <span>{t("objectives.activity.context.created")}</span>
               <strong>{formatDate(objective.createdAt)}</strong>
             </div>
             <div className="context-row">
-              <span>截止时间</span>
+              <span>{t("objectives.activity.context.due")}</span>
               <strong>{formatDate(objective.dueAt)}</strong>
             </div>
           </div>
@@ -232,15 +247,8 @@ export function ObjectiveActivityTab({
             <div className="context-person">
               <Avatar actor={objective.owner} size="sm" />
               <span>
-                {objective.owner?.name ?? "未分配"}
-                <small>负责人</small>
-              </span>
-            </div>
-            <div className="context-person">
-              <Avatar actor={objective.reviewer} size="sm" />
-              <span>
-                {objective.reviewer?.name ?? "未设置"}
-                <small>审核人</small>
+                {objective.owner?.name ?? t("common.unassigned")}
+                <small>{t("objectives.detail.owner")}</small>
               </span>
             </div>
           </div>

@@ -24,6 +24,7 @@ services:
       EXTRA_TRUSTED_ORIGINS: ${EXTRA_TRUSTED_ORIGINS:-}
       TZ: ${TZ:-Asia/Shanghai}
       PDCA_TIMEZONE: ${PDCA_TIMEZONE:-Asia/Shanghai}
+      PDCA_DEFAULT_LOCALE: ${PDCA_DEFAULT_LOCALE:-en}
       PDCA_DATA_DIR: /data/pglite
       PDCA_SETUP: ${PDCA_SETUP:-auto}
       PDCA_SETUP_TOKEN: ${PDCA_SETUP_TOKEN:-}

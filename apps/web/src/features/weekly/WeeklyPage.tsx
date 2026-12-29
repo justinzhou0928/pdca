@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import dayjs from "dayjs";
+import { useTranslation } from "react-i18next";
 import type { ObjectiveSummary } from "@pdca/shared";
 import { dashboardApi } from "../../api/client";
 import { formatDate, formatDateTime, formatShortDate } from "../../lib/format";
@@ -12,6 +13,7 @@ import { CheckInDrawer } from "../objectives/CheckInDrawer";
 import { isoWeekBounds, shiftIsoWeek } from "./week-range";
 
 export function WeeklyPage() {
+  const { t } = useTranslation();
   const { currentProject, can } = useProject();
   const projectId = currentProject?.id;
   const [week, setWeek] = useState<string | undefined>(undefined);
@@ -33,7 +35,7 @@ export function WeeklyPage() {
   if (query.isError) {
     return (
       <ErrorPanel
-        message={`周检查加载失败：${query.error.message}`}
+        message={t("weekly.loadFailed", { message: query.error.message })}
         onRetry={() => void query.refetch()}
       />
     );
@@ -56,9 +58,12 @@ export function WeeklyPage() {
     <div className="page">
       <PageHero
         icon="calendar"
-        eyebrow="周检查 · Weekly Check-in"
-        title="看看哪里需要你决定下一步"
-        subtitle={`${periodStart.format("MM月DD日")} — ${periodEnd.format("MM月DD日")} · 不统计“做了多少”，先对照结果，然后决定继续、调整还是收口。`}
+        eyebrow={t("weekly.eyebrow")}
+        title={t("weekly.title")}
+        subtitle={t("weekly.subtitle", {
+          start: formatDate(periodStart.valueOf()),
+          end: formatDate(periodEnd.valueOf()),
+        })}
         actions={
           <>
             <button
@@ -67,7 +72,7 @@ export function WeeklyPage() {
               disabled={!previousWeek}
               onClick={() => previousWeek && setWeek(previousWeek)}
             >
-              <Icon name="calendar" /> 上一周
+              <Icon name="calendar" /> {t("weekly.actions.previous")}
             </button>
             <button
               className="btn"
@@ -75,7 +80,7 @@ export function WeeklyPage() {
               disabled={!week}
               onClick={() => setWeek(undefined)}
             >
-              本周
+              {t("weekly.actions.current")}
             </button>
             <button
               className="btn"
@@ -83,7 +88,7 @@ export function WeeklyPage() {
               disabled={!canGoNext}
               onClick={() => nextWeek && setWeek(nextWeek)}
             >
-              下一周 <Icon name="arrow-right" />
+              {t("weekly.actions.next")} <Icon name="arrow-right" />
             </button>
           </>
         }
@@ -95,10 +100,10 @@ export function WeeklyPage() {
             <Icon name="clock" />
           </span>
           <div className="stat-card__copy">
-            <span>等你检查</span>
+            <span>{t("weekly.stats.pending")}</span>
             <strong>
               {data.counts.pendingChecks}
-              <small>个目标</small>
+              <small>{t("weekly.stats.pendingUnit")}</small>
             </strong>
           </div>
         </div>
@@ -107,10 +112,10 @@ export function WeeklyPage() {
             <Icon name="check-circle" />
           </span>
           <div className="stat-card__copy">
-            <span>本周已完成检查</span>
+            <span>{t("weekly.stats.completed")}</span>
             <strong>
               {data.counts.completedChecks}
-              <small>次</small>
+              <small>{t("weekly.stats.completedUnit")}</small>
             </strong>
           </div>
         </div>
@@ -119,10 +124,10 @@ export function WeeklyPage() {
             <Icon name="plus" />
           </span>
           <div className="stat-card__copy">
-            <span>检查产生的后续任务</span>
+            <span>{t("weekly.stats.followUps")}</span>
             <strong>
               {data.counts.followUps}
-              <small>项</small>
+              <small>{t("weekly.stats.followUpsUnit")}</small>
             </strong>
           </div>
         </div>
@@ -132,16 +137,17 @@ export function WeeklyPage() {
         <section className="card review-card weekly-pending">
           <div className="card-heading">
             <div>
-              <h2>等你检查</h2>
-              <p>到期或有风险的目标，优先处理。</p>
+              <h2>{t("weekly.pending.title")}</h2>
+              <p>{t("weekly.pending.description")}</p>
             </div>
             <span className={`status-pill tone-${waitingCount > 0 ? "amber" : "green"}`}>
-              {waitingCount} 个待处理
+              {t("weekly.pending.badge", { count: waitingCount })}
             </span>
           </div>
           {waitingCount === 0 ? (
             <div className="empty-panel">
-              <strong>这一周没有待检查的目标</strong>没有决定要做的检查，也是一种好状态。
+              <strong>{t("weekly.pending.emptyTitle")}</strong>
+              {t("weekly.pending.emptyBody")}
             </div>
           ) : (
             <div className="review-list">
@@ -164,8 +170,10 @@ export function WeeklyPage() {
                       />
                       <span>
                         {objective.latestCheck
-                          ? `上次检查 ${formatDateTime(objective.latestCheck.createdAt)}`
-                          : "还没有检查"}
+                          ? t("weekly.pending.lastCheck", {
+                              date: formatDateTime(objective.latestCheck.createdAt),
+                            })
+                          : t("weekly.pending.noCheck")}
                       </span>
                     </div>
                   </div>
@@ -179,7 +187,7 @@ export function WeeklyPage() {
                         type="button"
                         onClick={() => setChecking(objective)}
                       >
-                        写检查
+                        {t("weekly.pending.checkIn")}
                       </button>
                     )}
                   </div>
@@ -192,13 +200,14 @@ export function WeeklyPage() {
         <section className="card review-card weekly-completed">
           <div className="card-heading">
             <div>
-              <h2>本周检查记录</h2>
-              <p>实际结果和下一步，都会留在目标里。</p>
+              <h2>{t("weekly.completed.title")}</h2>
+              <p>{t("weekly.completed.description")}</p>
             </div>
           </div>
           {data.completedCheckIns.length === 0 ? (
             <div className="empty-panel">
-              <strong>这一周还没有检查记录</strong>检查提交后会出现在这里。
+              <strong>{t("weekly.completed.emptyTitle")}</strong>
+              {t("weekly.completed.emptyBody")}
             </div>
           ) : (
             <div className="review-note-card" style={{ paddingTop: 0 }}>
@@ -210,7 +219,8 @@ export function WeeklyPage() {
                       <strong>{objective.title}</strong>
                     </Link>
                     <span>
-                      · {formatDateTime(checkIn.createdAt)} · {checkIn.createdBy?.name ?? "未知"}
+                      · {formatDateTime(checkIn.createdAt)} ·{" "}
+                      {checkIn.createdBy?.name ?? t("common.unknown")}
                     </span>
                   </div>
                   <p>{checkIn.result}</p>
@@ -229,17 +239,15 @@ export function WeeklyPage() {
         <aside className="side-stack weekly-aside">
           <section className="card follow-card">
             <div className="side-card__head">
-              <h3>检查之后</h3>
+              <h3>{t("weekly.followUps.title")}</h3>
               <span className="faint" style={{ fontSize: 10 }}>
-                后续任务
+                {t("weekly.followUps.label")}
               </span>
             </div>
-            <p className="side-card__line">
-              下一步不用再维护一份“改进项”列表，它已经是一项可以推进的任务。
-            </p>
+            <p className="side-card__line">{t("weekly.followUps.intro")}</p>
             {data.followUps.length === 0 ? (
               <p className="side-card__line" style={{ marginTop: 10 }}>
-                本周检查没有产生后续任务。
+                {t("weekly.followUps.empty")}
               </p>
             ) : (
               <div style={{ marginTop: 9 }}>
@@ -257,7 +265,10 @@ export function WeeklyPage() {
                       <small>
                         <Avatar actor={task.owner} size="sm" />
                         <span>
-                          {task.owner?.name ?? "未分配"} · 截止 {formatShortDate(task.dueAt)}
+                          {t("weekly.followUps.meta", {
+                            owner: task.owner?.name ?? t("common.unassigned"),
+                            date: formatShortDate(task.dueAt),
+                          })}
                         </span>
                       </small>
                     </div>
@@ -267,10 +278,8 @@ export function WeeklyPage() {
             )}
           </section>
           <section className="card tip-card">
-            <h3>检查不是汇报</h3>
-            <p>
-              写下实际结果，对照成功标准。然后做一个明确的决定——继续、调整、完成，或者终止。没有决定，检查就只是一段文字。
-            </p>
+            <h3>{t("weekly.tip.title")}</h3>
+            <p>{t("weekly.tip.body")}</p>
           </section>
         </aside>
       </div>

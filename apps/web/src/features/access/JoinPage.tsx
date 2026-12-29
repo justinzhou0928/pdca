@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
+import { useTranslation } from "react-i18next";
 import type { ProjectDetail } from "@pdca/shared";
 import { ApiError, projectsApi } from "../../api/client";
 import { useProject } from "../../lib/project";
@@ -8,6 +9,7 @@ import { Loading } from "../../lib/ui";
 
 /** Accepts a one-time project invite for the signed-in user, then opens that project. */
 export function JoinPage() {
+  const { t } = useTranslation();
   const [searchParams] = useSearchParams();
   const token = searchParams.get("token")?.trim() ?? "";
   const navigate = useNavigate();
@@ -24,7 +26,7 @@ export function JoinPage() {
 
   const start = useCallback(async () => {
     if (!token) {
-      setError("邀请链接不完整");
+      setError(t("join.incomplete"));
       return;
     }
     const requestId = requestRef.current + 1;
@@ -46,14 +48,14 @@ export function JoinPage() {
       await callbacks.current.refreshProjects();
       if (requestRef.current !== requestId) return;
       callbacks.current.selectProject(project.project.id);
-      callbacks.current.toast.showToast(`已加入项目：${project.project.name}`);
+      callbacks.current.toast.showToast(t("join.joined", { name: project.project.name }));
       callbacks.current.navigate("/today", { replace: true });
     } catch (cause) {
       if (requestRef.current === requestId) {
-        setError(cause instanceof ApiError ? cause.message : "接受邀请失败，请重试");
+        setError(cause instanceof ApiError ? cause.message : t("join.failed"));
       }
     }
-  }, [token]);
+  }, [t, token]);
 
   useEffect(() => {
     void start();
@@ -67,15 +69,15 @@ export function JoinPage() {
   return (
     <div className="page">
       <div className="card empty-panel">
-        <strong>无法接受邀请</strong>
+        <strong>{t("join.title")}</strong>
         <p>{error}</p>
-        <p className="form-hint">请确认链接完整且未过期，或让项目所有者重新生成邀请链接。</p>
+        <p className="form-hint">{t("join.hint")}</p>
         <div style={{ marginTop: 14, display: "flex", gap: 8 }}>
           <button className="btn" type="button" onClick={() => void start()}>
-            重试
+            {t("common.retry")}
           </button>
           <Link className="btn btn--primary" to="/today">
-            返回工作台
+            {t("join.back")}
           </Link>
         </div>
       </div>

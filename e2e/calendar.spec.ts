@@ -30,6 +30,15 @@ async function todayInput(page: Page): Promise<string> {
   });
 }
 
+async function futureInput(page: Page, days: number): Promise<string> {
+  return page.evaluate((offset) => {
+    const date = new Date();
+    date.setDate(date.getDate() + offset);
+    const pad = (value: number) => String(value).padStart(2, "0");
+    return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+  }, days);
+}
+
 async function createReminderTask(page: Page, title: string, time: string): Promise<void> {
   await page.getByRole("button", { name: "新建任务", exact: true }).click();
   const modal = page.locator(".modal-card");
@@ -137,6 +146,111 @@ test("今日页一屏日历：统一新建弹窗创建定期任务并处理界�
   expect(calendar).toBeGreaterThan(200);
   expect(rail).toBeGreaterThan(200);
   await expect(page.locator(".pdcal-day.is-selected")).toHaveCount(1);
+});
+
+test("提醒中心只提供导引与提醒处理，不直接完成任务", async ({ page }) => {
+  await register(page);
+  const title = `E2E 未来日期提醒 ${Date.now()}`;
+  await page.getByRole("button", { name: "新建任务", exact: true }).click();
+  const modal = page.locator(".modal-card");
+  await modal.getByLabel("任务标题").fill(title);
+  await modal.getByLabel("截止日期").fill(await futureInput(page, 1));
+  await modal.getByRole("button", { name: "提前 3 天", exact: true }).click();
+  await modal.getByRole("button", { name: "创建任务", exact: true }).click();
+  await expect(modal).toHaveCount(0);
+
+  // The task is due tomorrow, so it is absent from today's rail, but its reminder is due now.
+  await expect(page.locator(".cal-rail")).not.toContainText(title);
+  await expect(page.locator(".reminder-bell")).toHaveAttribute("aria-label", "界面内提醒 1 条");
+  await page.locator(".reminder-bell").click();
+  const center = page.getByRole("dialog", { name: "提醒" });
+  await expect(center).toContainText(title);
+  await expect(center.getByRole("button", { name: "完成任务", exact: true })).toHaveCount(0);
+  await center.getByRole("button", { name: "知道了", exact: true }).click();
+  await expect(page.locator(".toast").last()).toContainText("已标为已读");
+  await expect(center).not.toContainText(title);
+  await center.getByRole("button", { name: "关闭", exact: true }).click();
+  await expect(page.locator(".reminder-bell")).toHaveAttribute("aria-label", "界面内提醒");
+
+  // Acknowledging a reminder only changes reminder state; the task is still todo.
+  await page.locator(".nav").getByRole("link", { name: "任务", exact: true }).click();
+  const taskRow = page.locator("tr", { hasText: title });
+  await expect(taskRow).toBeVisible();
+  await expect(taskRow.locator("select.task-status-select")).toHaveValue("todo");
+});
+
+test("提醒中心的打开会导引到具体任务详情", async ({ page }) => {
+  await register(page);
+  const title = `E2E 提醒导引 ${Date.now()}`;
+  await page.getByRole("button", { name: "新建任务", exact: true }).click();
+  const modal = page.locator(".modal-card");
+  await modal.getByLabel("任务标题").fill(title);
+  await modal.getByLabel("截止日期").fill(await futureInput(page, 1));
+  await modal.getByRole("button", { name: "提前 3 天", exact: true }).click();
+  await modal.getByRole("button", { name: "创建任务", exact: true }).click();
+  await expect(modal).toHaveCount(0);
+
+  await page.locator(".reminder-bell").click();
+  const center = page.getByRole("dialog", { name: "提醒" });
+  await center.getByRole("button", { name: "打开", exact: true }).click();
+  const detail = page.locator(".modal-card");
+  await expect(detail.getByLabel("任务标题")).toHaveValue(title);
+  await detail.getByRole("button", { name: "取消", exact: true }).click();
+});
+
+test("新建任务带入选中日期，今日安排只提供打开与提醒处理", async ({ page }) => {
+  await register(page);
+  const title = `E2E 快捷任务 ${Date.now()}`;
+  await expect(
+    page.locator(".cal-rail").getByRole("button", { name: "在此日新建任务", exact: true }),
+  ).toHaveCount(0);
+  await page.getByRole("button", { name: "新建任务", exact: true }).click();
+  const modal = page.locator(".modal-card");
+  await expect(modal.getByLabel("截止日期")).toHaveValue(await todayInput(page));
+  await modal.getByLabel("任务标题").fill(title);
+  await modal.getByRole("button", { name: "创建任务", exact: true }).click();
+  const item = page.locator(".cal-item", { hasText: title });
+  await expect(item).toBeVisible();
+  await expect(item.getByRole("button", { name: "完成", exact: true })).toHaveCount(0);
+  await item.getByRole("button", { name: title }).click();
+  const dialog = page.locator(".modal-card");
+  await expect(dialog.getByLabel("任务标题")).toHaveValue(title);
+  await dialog.getByRole("button", { name: "取消", exact: true }).click();
+  await expect(dialog).toHaveCount(0);
+});
+
+test("定期任务可以修改未来实例并停止整个系列", async ({ page }) => {
+  await register(page);
+  const title = `E2E 定期系列 ${Date.now()}`;
+  const renamed = `${title} 已更新`;
+  await page.getByRole("button", { name: "新建任务", exact: true }).click();
+  const modal = page.locator(".modal-card");
+  await modal.getByLabel("任务标题").fill(title);
+  await modal.getByLabel("截止日期").fill(await todayInput(page));
+  await modal.getByRole("button", { name: "每天", exact: true }).click();
+  await modal.getByRole("button", { name: "创建任务", exact: true }).click();
+  await expect(modal).toHaveCount(0);
+
+  await page.locator(".cal-item", { hasText: title }).getByRole("button", { name: title }).click();
+  const edit = page.locator(".modal-card");
+  await edit.getByRole("button", { name: "此次及未来", exact: true }).click();
+  await expect(edit.getByLabel("任务标题")).toHaveValue(title);
+  await expect(edit.getByLabel("截止日期")).toBeDisabled();
+  await edit.getByLabel("任务标题").fill(renamed);
+  await edit.getByRole("button", { name: "保存更改", exact: true }).click();
+  await expect(page.locator(".toast").last()).toContainText("未来实例已更新");
+  await expect(page.locator(".cal-item", { hasText: renamed })).toBeVisible();
+
+  await page
+    .locator(".cal-item", { hasText: renamed })
+    .getByRole("button", { name: renamed })
+    .click();
+  const stopModal = page.locator(".modal-card");
+  page.once("dialog", (dialog) => void dialog.accept());
+  await stopModal.getByRole("button", { name: "停止系列", exact: true }).click();
+  await expect(page.locator(".toast").last()).toContainText("定期系列已停止");
+  await expect(stopModal).toHaveCount(0);
+  await expect(page.locator(".cal-item", { hasText: renamed })).toHaveCount(0);
 });
 
 test.describe("UTC browser timezone", () => {

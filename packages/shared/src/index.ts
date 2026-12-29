@@ -30,10 +30,13 @@ export type {
   ProjectSummary,
   ProjectVisibility,
   ReorderWorkItemsInput,
+  RecurringSeriesDetail,
+  RecurringSeriesMutation,
   RuntimeStatus,
   TodayDashboard,
   UpdateObjectiveInput,
   UpdateWorkItemInput,
+  UpdateRecurringSeriesInput,
   WeeklyDashboard,
   WorkCounts,
   WorkItem,
@@ -79,3 +82,13 @@ export {
   WEEK_MS,
   isoWeekStart,
 } from "./time.js";
+
+export {
+  DEFAULT_LOCALE,
+  LOCALE_STORAGE_KEY,
+  SUPPORTED_LOCALES,
+  isSupportedLocale,
+  matchLocale,
+  normalizeLocale,
+  type SupportedLocale,
+} from "./i18n.js";
