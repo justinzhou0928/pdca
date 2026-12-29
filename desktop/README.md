@@ -18,8 +18,8 @@ npm run smoke:runtime
 
 产物位于 `desktop/release`：
 
-- `pdca-project_<版本>_x64-setup.exe`：按当前用户安装，无需管理员权限。
-- `pdca-project_<版本>_x64-portable.zip`：解压后直接运行 `pdca-project.exe`。
+- `PDCA-<版本>-setup.exe`：按当前用户安装，无需管理员权限。
+- `PDCA-<版本>-portable.zip`：解压后直接运行 `PDCA.exe`。
 
 构建需要 Node.js 22+、Rust stable 1.97+、MSVC 生成工具与 Windows SDK。完整说明（数据目录、
 自动登录、WebView2 前提、备份恢复、构建与已知限制）见

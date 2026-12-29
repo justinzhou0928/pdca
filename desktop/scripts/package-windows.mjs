@@ -22,7 +22,7 @@ const tauriConfig = JSON.parse(
 );
 const productName = tauriConfig.productName;
 const binaryName = tauriConfig.mainBinaryName ?? productName;
-const artifactPrefix = `${productName}_${version}_x64`;
+const artifactPrefix = `${productName}-${version}`;
 const targetDir = resolve(process.argv[2] ?? join(desktopDir, "src-tauri", "target"));
 const releaseDir = join(targetDir, "release");
 const bundleDir = join(releaseDir, "bundle", "nsis");

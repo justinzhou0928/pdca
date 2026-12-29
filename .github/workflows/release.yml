@@ -122,7 +122,7 @@ jobs:
         run: |
           $artifacts = Get-ChildItem -LiteralPath release -File |
             Where-Object {
-              $_.Name -match '^pdca-project_.*-(setup\.exe|portable\.zip)$' -or
+              $_.Name -match '^PDCA-.*-(setup\.exe|portable\.zip)$' -or
               $_.Name -eq 'pdca-windows-runtime.spdx.json'
             } |
             Sort-Object Name
@@ -150,8 +150,8 @@ jobs:
         with:
           name: pdca-windows-artifacts
           path: |
-            desktop/release/pdca-project_*-setup.exe
-            desktop/release/pdca-project_*-portable.zip
+            desktop/release/PDCA-*-setup.exe
+            desktop/release/PDCA-*-portable.zip
             desktop/release/pdca-windows-runtime.spdx.json
             desktop/release/SHA256SUMS.txt
           if-no-files-found: error
@@ -282,8 +282,8 @@ jobs:
         uses: softprops/action-gh-release@4b16ca36ffa01f3b44351ceb81325d21f48602d5
         with:
           files: |
-            release-assets/pdca-project_*-setup.exe
-            release-assets/pdca-project_*-portable.zip
+            release-assets/PDCA-*-setup.exe
+            release-assets/PDCA-*-portable.zip
             release-assets/pdca-windows-runtime.spdx.json
             release-assets/SHA256SUMS.txt
             release-assets/container-digest.txt

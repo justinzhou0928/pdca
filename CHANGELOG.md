@@ -6,7 +6,7 @@
 
 ### Changed
 
-- 桌面产物改为纯 ASCII 的稳定命名：Tauri 产品名与主程序为 `pdca-project`，安装包/便携包为 `pdca-project_<版本>_x64-setup.exe` 与 `pdca-project_<版本>_x64-portable.zip`，程序为 `pdca-project.exe`；发布工作流与文档同步更新。
+- 桌面产物统一为纯 ASCII 的短命名：Tauri 产品名与主程序为 `PDCA`，安装包/便携包为 `PDCA-<版本>-setup.exe` 与 `PDCA-<版本>-portable.zip`，程序为 `PDCA.exe`；发布工作流与文档同步更新。
 
 ## [0.3.0] - 2026-12-28
 
