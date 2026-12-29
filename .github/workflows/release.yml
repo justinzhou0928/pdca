@@ -74,6 +74,12 @@ jobs:
       - name: Install application dependencies
         run: npm ci
 
+      - name: Sync manifest versions to the release tag
+        shell: pwsh
+        run: |
+          $version = "${{ github.ref_name }}".Substring(1)
+          node scripts/set-version.mjs $version
+
       - name: Build shared, server and web
         run: npm run build
 
@@ -90,8 +96,6 @@ jobs:
         shell: pwsh
         run: |
           npm ci
-          $version = "${{ github.ref_name }}".Substring(1)
-          npm run set-version -- $version
           npm run build
 
       - name: Smoke-test the packaged desktop runtime

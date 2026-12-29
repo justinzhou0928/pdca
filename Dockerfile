@@ -13,6 +13,7 @@ RUN npm install -g npm@11.20.0 \
     && npm ci --no-audit --no-fund
 
 COPY tsconfig.base.json ./
+COPY scripts scripts
 COPY packages/shared packages/shared
 COPY apps/server apps/server
 COPY apps/web apps/web
