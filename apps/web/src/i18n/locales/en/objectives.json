@@ -43,6 +43,8 @@
   "objectives.detail.cadenceDays": "{days, plural, one {Every # day} other {Every # days}}",
   "objectives.detail.closed": "Closed",
   "objectives.detail.owner": "Owner",
+  "objectives.detail.nextCheckLabel": "Next check-in",
+  "objectives.detail.closedDate": "Closed date",
   "objectives.detail.tasks": "Tasks",
   "objectives.detail.checks": "Check-ins",
   "objectives.detail.activity": "Activity",

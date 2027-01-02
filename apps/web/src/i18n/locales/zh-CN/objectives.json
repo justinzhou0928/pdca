@@ -43,6 +43,8 @@
   "objectives.detail.cadenceDays": "每 {days} 天",
   "objectives.detail.closed": "已关闭",
   "objectives.detail.owner": "负责人",
+  "objectives.detail.nextCheckLabel": "下次检查",
+  "objectives.detail.closedDate": "关闭日期",
   "objectives.detail.tasks": "任务",
   "objectives.detail.checks": "检查",
   "objectives.detail.activity": "动态",

@@ -151,30 +151,24 @@ export function ObjectiveDetailPage() {
       </div>
 
       <section className="card objective-hero">
-        <div className="objective-hero__top">
-          <div className="objective-hero__inner">
+        <div className="objective-hero__head">
+          <div className="objective-hero__main">
             <span className="objective-hero__icon" aria-hidden="true">
               <Icon name="target" />
             </span>
             <div className="objective-hero__copy">
-              <div className="detail-tags">
-                <StatusPill status={objective.status} />
-                <span
-                  className={`priority-tag priority-tag--${objective.priority}`}
-                  title={OBJECTIVE_PRIORITY[objective.priority].label}
-                >
-                  {OBJECTIVE_PRIORITY[objective.priority].label}
-                </span>
-                <span className="plain-tag">
-                  <Icon name="calendar" />
-                  {closed
-                    ? t("objectives.detail.closedAt", { date: formatDate(objective.closedAt) })
-                    : t("objectives.detail.nextCheck", {
-                        date: formatDate(objective.nextCheckAt),
-                      })}
-                </span>
+              <div className="objective-hero__title-row">
+                <h1>{objective.title}</h1>
+                <div className="detail-tags">
+                  <StatusPill status={objective.status} />
+                  <span
+                    className={`priority-tag priority-tag--${objective.priority}`}
+                    title={OBJECTIVE_PRIORITY[objective.priority].label}
+                  >
+                    {OBJECTIVE_PRIORITY[objective.priority].label}
+                  </span>
+                </div>
               </div>
-              <h1>{objective.title}</h1>
               {objective.description ? (
                 <p className="objective-hero__desc">{objective.description}</p>
               ) : null}
@@ -209,9 +203,9 @@ export function ObjectiveDetailPage() {
             )}
           </div>
         </div>
-        <div className="objective-hero__body">
+        <div className="objective-hero__foot">
           <div className="criteria-main">
-            <div className="eyebrow">{t("objectives.detail.successCriteria")}</div>
+            <span className="eyebrow">{t("objectives.detail.successCriteria")}</span>
             <p className="criteria-text">{objective.successCriteria}</p>
           </div>
           <dl className="criteria-facts">
@@ -232,6 +226,18 @@ export function ObjectiveDetailPage() {
               <div className="criteria-fact">
                 <dt>{t("objectives.dialog.fields.dueDate")}</dt>
                 <dd>{formatDate(objective.dueAt)}</dd>
+              </div>
+            )}
+            {!closed && objective.nextCheckAt !== null && (
+              <div className="criteria-fact">
+                <dt>{t("objectives.detail.nextCheckLabel")}</dt>
+                <dd>{formatDate(objective.nextCheckAt)}</dd>
+              </div>
+            )}
+            {closed && objective.closedAt !== null && (
+              <div className="criteria-fact">
+                <dt>{t("objectives.detail.closedDate")}</dt>
+                <dd>{formatDate(objective.closedAt)}</dd>
               </div>
             )}
             {metric && (
