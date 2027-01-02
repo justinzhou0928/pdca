@@ -8,7 +8,6 @@ import { formatDate, OBJECTIVE_PRIORITY } from "../../lib/format";
 import { useProject } from "../../lib/project";
 import { useToast } from "../../lib/toast";
 import { Avatar, ErrorPanel, Icon, Loading, ProgressBar, StatusPill } from "../../lib/ui";
-import { PageHero } from "../../components/PageHero";
 import { TaskTree } from "../work/TaskTree";
 import { WorkBoard } from "../work/WorkBoard";
 import { defaultWorkView, type WorkView } from "../work/workBoard";
@@ -151,24 +150,37 @@ export function ObjectiveDetailPage() {
         <span>{currentProject?.name}</span>
       </div>
 
-      <PageHero
-        icon="target"
-        variant="detail"
-        beforeTitle={
-          <div className="detail-tags">
-            <StatusPill status={objective.status} />
-            <span className="plain-tag">
-              <Icon name="calendar" />
-              {closed
-                ? t("objectives.detail.closedAt", { date: formatDate(objective.closedAt) })
-                : t("objectives.detail.nextCheck", { date: formatDate(objective.nextCheckAt) })}
+      <section className="card objective-overview">
+        <div className="objective-overview__head">
+          <div className="objective-overview__main">
+            <span className="page-hero__icon" aria-hidden="true">
+              <Icon name="target" />
             </span>
+            <div className="objective-overview__copy">
+              <div className="detail-tags">
+                <StatusPill status={objective.status} />
+                <span
+                  className={`priority-tag priority-tag--${objective.priority}`}
+                  title={OBJECTIVE_PRIORITY[objective.priority].label}
+                >
+                  {OBJECTIVE_PRIORITY[objective.priority].label}
+                </span>
+                <span className="plain-tag">
+                  <Icon name="calendar" />
+                  {closed
+                    ? t("objectives.detail.closedAt", { date: formatDate(objective.closedAt) })
+                    : t("objectives.detail.nextCheck", {
+                        date: formatDate(objective.nextCheckAt),
+                      })}
+                </span>
+              </div>
+              <h1>{objective.title}</h1>
+              {objective.description ? (
+                <p className="objective-overview__desc">{objective.description}</p>
+              ) : null}
+            </div>
           </div>
-        }
-        title={objective.title}
-        subtitle={objective.description ?? undefined}
-        actions={
-          <>
+          <div className="heading-actions">
             {!closed && can("objective:update") && (
               <button className="btn btn--ghost" type="button" onClick={() => setEditOpen(true)}>
                 {t("objectives.detail.edit")}
@@ -195,56 +207,47 @@ export function ObjectiveDetailPage() {
                   : t("objectives.detail.reopen")}
               </button>
             )}
-          </>
-        }
-      />
-
-      <section className="card criteria-card">
-        <div className="criteria-main">
-          <div className="eyebrow">{t("objectives.detail.successCriteria")}</div>
-          <p className="criteria-text">{objective.successCriteria}</p>
+          </div>
         </div>
-        <dl className="criteria-props">
-          <div className="criteria-prop">
-            <dt>{t("objectives.dialog.fields.priority")}</dt>
-            <dd>
-              <span className={`priority-tag priority-tag--${objective.priority}`}>
-                {OBJECTIVE_PRIORITY[objective.priority].label}
-              </span>
-            </dd>
+        <div className="objective-overview__details">
+          <div className="criteria-main">
+            <div className="eyebrow">{t("objectives.detail.successCriteria")}</div>
+            <p className="criteria-text">{objective.successCriteria}</p>
           </div>
-          <div className="criteria-prop">
-            <dt>{t("objectives.detail.owner")}</dt>
-            <dd>
-              <span className="criteria-person">
-                <Avatar actor={objective.owner} size="sm" />
-                <span>{objective.owner?.name ?? t("common.unassigned")}</span>
-              </span>
-            </dd>
-          </div>
-          <div className="criteria-prop">
-            <dt>{t("objectives.detail.cadence")}</dt>
-            <dd>{t("objectives.detail.cadenceDays", { days: objective.checkinCadenceDays })}</dd>
-          </div>
-          {objective.dueAt !== null && (
+          <dl className="criteria-props">
             <div className="criteria-prop">
-              <dt>{t("objectives.dialog.fields.dueDate")}</dt>
-              <dd>{formatDate(objective.dueAt)}</dd>
+              <dt>{t("objectives.detail.owner")}</dt>
+              <dd>
+                <span className="criteria-person">
+                  <Avatar actor={objective.owner} size="sm" />
+                  <span>{objective.owner?.name ?? t("common.unassigned")}</span>
+                </span>
+              </dd>
             </div>
-          )}
-          {metric && (
-            <>
+            <div className="criteria-prop">
+              <dt>{t("objectives.detail.cadence")}</dt>
+              <dd>{t("objectives.detail.cadenceDays", { days: objective.checkinCadenceDays })}</dd>
+            </div>
+            {objective.dueAt !== null && (
               <div className="criteria-prop">
-                <dt>{t("objectives.detail.target")}</dt>
-                <dd>{`${metric.target}${metric.unit ? ` ${metric.unit}` : ""}`}</dd>
+                <dt>{t("objectives.dialog.fields.dueDate")}</dt>
+                <dd>{formatDate(objective.dueAt)}</dd>
               </div>
-              <div className="criteria-prop">
-                <dt>{t("objectives.detail.current")}</dt>
-                <dd>{`${metric.current}${metric.unit ? ` ${metric.unit}` : ""}`}</dd>
-              </div>
-            </>
-          )}
-        </dl>
+            )}
+            {metric && (
+              <>
+                <div className="criteria-prop">
+                  <dt>{t("objectives.detail.target")}</dt>
+                  <dd>{`${metric.target}${metric.unit ? ` ${metric.unit}` : ""}`}</dd>
+                </div>
+                <div className="criteria-prop">
+                  <dt>{t("objectives.detail.current")}</dt>
+                  <dd>{`${metric.current}${metric.unit ? ` ${metric.unit}` : ""}`}</dd>
+                </div>
+              </>
+            )}
+          </dl>
+        </div>
       </section>
 
       <div className="detail-tabs">

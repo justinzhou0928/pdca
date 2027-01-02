@@ -220,7 +220,6 @@ svg { display: block; }
 .detail-heading p { margin: 0; color: var(--muted); font-size: 12.5px; line-height: 1.65; max-width: 720px; }
 .detail-tags { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .detail-actions { display: flex; align-items: center; gap: 8px; padding-top: 19px; flex-shrink: 0; }
-.criteria-card { display: grid; grid-template-columns: minmax(0, 1fr) minmax(190px, 236px); gap: 26px; align-items: start; padding: 15px 19px; margin-bottom: 14px; }
 .criteria-main { min-width: 0; }
 .criteria-main .eyebrow { margin-bottom: 4px; }
 .criteria-text { margin: 0; max-width: 85ch; font-size: 12.5px; line-height: 1.65; color: var(--ink-soft); }
@@ -231,6 +230,14 @@ svg { display: block; }
 .criteria-person { display: flex; align-items: center; gap: 6px; min-width: 0; }
 .criteria-person .avatar { width: 20px; height: 20px; font-size: 9px; }
 .criteria-person span:last-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.objective-overview { padding: 14px 18px 15px; margin-bottom: 14px; }
+.objective-overview__head { display: flex; align-items: flex-start; justify-content: space-between; gap: 18px; }
+.objective-overview__main { display: flex; align-items: center; gap: 12px; min-width: 0; flex: 1; }
+.objective-overview__copy { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; min-width: 0; }
+.objective-overview .detail-tags { gap: 8px; }
+.objective-overview h1 { margin: 0; color: var(--ink); font-size: 20px; line-height: 1.28; letter-spacing: -.025em; font-weight: 740; }
+.objective-overview__desc { margin: 0; max-width: 85ch; color: var(--ink-soft); font-size: 12px; line-height: 1.55; }
+.objective-overview__details { display: grid; grid-template-columns: minmax(0, 1fr) minmax(190px, 236px); gap: 26px; align-items: start; margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--line-soft); }
 
 .detail-tabs { display: flex; align-items: center; gap: 24px; border-bottom: 1px solid var(--line); margin-bottom: 17px; }
 .detail-tab { position: relative; display: inline-flex; align-items: center; gap: 6px; padding: 9px 0 11px; border: 0; background: transparent; color: var(--muted); font-size: 12.5px; cursor: pointer; }
@@ -536,7 +543,8 @@ svg { display: block; }
   .page-hero { flex-direction: column; align-items: stretch; }
   .heading-actions { flex-wrap: wrap; }
   .objective-grid, .stat-row { grid-template-columns: 1fr; }
-  .criteria-card { grid-template-columns: 1fr; gap: 12px; }
+  .objective-overview__head { flex-direction: column; gap: 12px; }
+  .objective-overview__details { grid-template-columns: 1fr; gap: 12px; }
   .criteria-props { padding: 12px 0 0; border-left: 0; border-top: 1px solid var(--line-soft); }
   .side-stack { grid-template-columns: 1fr; }
   .task-owner { display: none; }
@@ -940,13 +948,11 @@ button:focus-visible, a:focus-visible, textarea:focus-visible, input:focus-visib
 .page-hero--today .page-hero__icon .icon { width: 17px; height: 17px; }
 .page-hero--today .page-hero__copy { gap: 3px; }
 .page-hero--today h1 { font-size: 21px; line-height: 1.2; }
-.page-hero--detail .page-hero__copy { gap: 4px; }
-.page-hero--detail .detail-tags { margin-bottom: 1px; }
 .page-hero--today::before { display: block; top: -170px; right: -50px; width: 360px; height: 360px; background: radial-gradient(closest-side, rgba(124, 108, 246, .17), rgba(124, 108, 246, 0) 70%); }
 .page-hero--today::after { display: block; opacity: .26; }
 .page-hero__kicker { display: none; }
 .page-hero--today .page-hero__kicker { display: flex; }
-.page-hero--detail .page-hero__copy, .page-hero--today .page-hero__copy { flex-direction: column; align-items: flex-start; }
+.page-hero--today .page-hero__copy { flex-direction: column; align-items: flex-start; }
 
 /* ---- surfaces and controls ---- */
 .card { border-color: rgba(225, 230, 243, .95); border-radius: 18px; box-shadow: var(--shadow); }
@@ -998,7 +1004,6 @@ button:focus-visible, a:focus-visible, textarea:focus-visible, input:focus-visib
 .detail-topline { margin-bottom: 10px; }
 .back-button { padding: 5px 10px 5px 7px; border: 1px solid transparent; border-radius: 9px; background: rgba(255, 255, 255, .42); font-weight: 600; transition: background .16s ease, border-color .16s ease, color .16s ease; }
 .back-button:hover { border-color: rgba(225, 230, 243, .9); background: #fff; color: var(--primary-ink); }
-.criteria-card { padding: 15px 19px; background: #fff; }
 .criteria-main .eyebrow { color: var(--primary-ink); }
 .detail-tabs { gap: 22px; margin-bottom: 12px; }
 .detail-tab { padding: 10px 0 12px; font-weight: 550; transition: color .16s ease; }
