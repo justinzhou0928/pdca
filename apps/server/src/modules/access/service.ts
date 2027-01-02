@@ -316,6 +316,29 @@ export async function acceptInvite(
   return getProject(pool, user, projectId);
 }
 
+/**
+ * Whether `email` has an unexpired, unconsumed invitation on a shared, live project.
+ * Lets self-registration stay closed while invited people can still create their account.
+ */
+export async function hasPendingInviteForEmail(pool: PgPool, email: string): Promise<boolean> {
+  const normalized = email.trim().toLowerCase();
+  if (!normalized) return false;
+  const result = await pool.query<{ invited: number }>(
+    `select 1 as invited
+       from app.project_members pm
+       join app.projects p on p.id = pm.project_id
+      where pm.user_id is null
+        and lower(pm.email) = $1
+        and pm.invite_token_hash is not null
+        and pm.invite_expires_at > now()
+        and p.visibility = 'shared'
+        and p.archived_at is null
+      limit 1`,
+    [normalized],
+  );
+  return result.rows.length > 0;
+}
+
 export async function removeMember(
   pool: PgPool,
   user: SessionUser,

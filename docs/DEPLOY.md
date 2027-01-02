@@ -213,7 +213,7 @@ npm run db:migrate:dist     # 构建产物：等价于 node apps/server/dist/db/
 | `PDCA_WEB_DIR` | 否 | 前端构建产物目录；默认自动定位 `apps/web/dist` |
 | `PDCA_SETUP` | 否 | `auto`（默认）/ `on` / `off`；Linux 生产实例首次启动的数据库安装向导开关 |
 | `PDCA_SETUP_TOKEN` | 否 | 安装令牌；未设置时首次启动随机生成并打印到日志，设置后日志只提示来源 |
-| `PDCA_ALLOW_REGISTRATION` | 否 | 默认 `true`；设为 `false` 后关闭公开自助注册，新成员只能由管理员邀请加入。桌面版始终关闭公开注册 |
+| `PDCA_ALLOW_REGISTRATION` | 否 | 默认 `true`；设为 `false` 后关闭公开自助注册，但被项目邀请的邮箱仍可通过邀请链接注册并加入（邀请一次性、7 天过期）。桌面版始终关闭公开注册 |
 | `PDCA_TIMEZONE` / `TZ` | 否 | 业务 IANA 时区；`PDCA_TIMEZONE` 优先，默认 `Asia/Shanghai`。定期任务优先把创建者浏览器的 IANA 时区保存在系列中（客户端未提供时回退业务时区），并按该时区计算重复与 DST |
 | `PDCA_DEFAULT_LOCALE` | 否 | 实例默认界面语言，仅支持 `en` 或 `zh-CN`，默认 `en`。语言、内容语言与业务时区相互独立；已登录用户的语言偏好优先 |
 | `PDCA_TRUSTED_PROXIES` | 否 | 受信代理 CIDR（默认仅回环）。仅对来自这些对端的 `X-Forwarded-For` 做最右可信跳解析，防止客户端伪造限流 IP |

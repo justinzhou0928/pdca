@@ -16,7 +16,7 @@ import { errorHandler, runIn, zodHook, type AppEnv, type SessionUser } from "./i
 import { AppError, unauthorized } from "./infra/errors.js";
 import { getSessionUser, resolveProject } from "./modules/access/session.js";
 import { accessRoutes } from "./modules/access/routes.js";
-import { acceptInvite, getProject } from "./modules/access/service.js";
+import { acceptInvite, getProject, hasPendingInviteForEmail } from "./modules/access/service.js";
 import { acceptInviteSchema } from "./modules/access/schemas.js";
 import { objectiveRoutes } from "./modules/objectives/routes.js";
 import { workRoutes } from "./modules/work/routes.js";
@@ -35,6 +35,16 @@ import {
 } from "./modules/identity/desktop-session.js";
 import path from "node:path";
 import type { RuntimeStatus } from "@pdca/shared";
+
+/** Read the sign-up email without consuming the original request body. */
+async function signUpRequestEmail(request: Request): Promise<string | null> {
+  try {
+    const payload = (await request.clone().json()) as { email?: unknown };
+    return typeof payload.email === "string" ? payload.email.trim().toLowerCase() || null : null;
+  } catch {
+    return null;
+  }
+}
 
 export interface AppDeps {
   pool: PgPool;
@@ -145,17 +155,26 @@ export function createApp(deps: AppDeps): Hono<AppEnv> {
   );
 
   // Better Auth owns identity. Its callback/session endpoints are not project-scoped.
-  app.on(["GET", "POST"], "/api/auth/*", (c) => {
+  app.on(["GET", "POST"], "/api/auth/*", async (c) => {
     if (isDesktopRuntime() && c.req.path.startsWith("/api/auth/sign-up")) {
       return c.json({ error: { code: "FORBIDDEN", message: "桌面版只允许本地账号登录" } }, 403);
     }
     if (!config.allowRegistration && c.req.path.startsWith("/api/auth/sign-up")) {
-      return c.json(
-        {
-          error: { code: "SIGN_UP_DISABLED", message: "当前实例已关闭自助注册，请联系管理员邀请" },
-        },
-        403,
-      );
+      const invitedEmail = await signUpRequestEmail(c.req.raw);
+      const invited = invitedEmail
+        ? await hasPendingInviteForEmail(deps.pool, invitedEmail)
+        : false;
+      if (!invited) {
+        return c.json(
+          {
+            error: {
+              code: "SIGN_UP_DISABLED",
+              message: "当前实例已关闭自助注册，请使用有效的项目邀请链接注册，或联系管理员",
+            },
+          },
+          403,
+        );
+      }
     }
     const headers = normalizeClientIpHeaders(c, config.trustedProxyCidrs);
     return getAuth(deps.pool).handler(new Request(c.req.raw, { headers }));

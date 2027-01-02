@@ -97,6 +97,47 @@ describe("access HTTP flows", () => {
     expect(patch.status).toBe(403);
   });
 
+  it("keeps public sign-up closed but lets an invited email register", async () => {
+    const owner = await seedUser("owner@example.test");
+    const ownerApp = appFor(owner);
+    const created = await ownerApp.request(
+      jsonRequest("/api/projects", "POST", { name: "邀请注册" }),
+    );
+    const project = (await created.json()) as { id: string };
+    const invited = await ownerApp.request(
+      jsonRequest(`/api/projects/${project.id}/members`, "POST", {
+        email: "newbie@example.test",
+        role: "editor",
+      }),
+    );
+    expect(invited.status).toBe(201);
+
+    process.env.PDCA_ALLOW_REGISTRATION = "false";
+    try {
+      const guest = createApp({ pool: db.pool, getSessionUser: async () => null });
+      const signUp = (email: string, name: string) =>
+        guest.request(
+          jsonRequest(
+            "/api/auth/sign-up/email",
+            "POST",
+            { name, email, password: `${name}-password-123` },
+            { origin: "http://127.0.0.1:3000" },
+          ),
+        );
+
+      const stranger = await signUp("stranger@example.test", "stranger");
+      expect(stranger.status).toBe(403);
+      expect(((await stranger.json()) as { error: { code: string } }).error.code).toBe(
+        "SIGN_UP_DISABLED",
+      );
+
+      const invitedSignUp = await signUp("newbie@example.test", "newbie");
+      expect(invitedSignUp.status).toBe(200);
+    } finally {
+      delete process.env.PDCA_ALLOW_REGISTRATION;
+    }
+  });
+
   it("rejects cross-site form writes and oversized request bodies", async () => {
     const owner = await seedUser("owner@example.test");
     const app = appFor(owner);

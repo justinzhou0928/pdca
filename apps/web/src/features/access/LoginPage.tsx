@@ -1,5 +1,6 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
+import { useLocation } from "react-router-dom";
 import {
   getAuthMethods,
   signInEmail,
@@ -16,7 +17,13 @@ type Mode = "signin" | "signup";
 export function LoginPage() {
   const { t } = useTranslation();
   const { refresh } = useAuth();
-  const [mode, setMode] = useState<Mode>("signin");
+  const location = useLocation();
+  // 项目邀请链接（/join?token=…）的访问者，即使实例关闭了自助注册也要能注册账号接受邀请。
+  const inviteToken =
+    location.pathname.startsWith("/join") && location.search
+      ? (new URLSearchParams(location.search).get("token")?.trim() ?? "")
+      : "";
+  const [mode, setMode] = useState<Mode>(inviteToken ? "signup" : "signin");
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -27,6 +34,7 @@ export function LoginPage() {
     github: false,
     registration: true,
   });
+  const canRegister = methods.registration || inviteToken.length > 0;
 
   useEffect(() => {
     let active = true;
@@ -44,8 +52,8 @@ export function LoginPage() {
   }
 
   useEffect(() => {
-    if (!methods.registration && mode === "signup") setMode("signin");
-  }, [methods.registration, mode]);
+    if (!canRegister && mode === "signup") setMode("signin");
+  }, [canRegister, mode]);
 
   async function submit(event: FormEvent): Promise<void> {
     event.preventDefault();
@@ -164,7 +172,7 @@ export function LoginPage() {
             >
               {t("login.signIn")}
             </button>
-            {methods.registration && (
+            {canRegister && (
               <button
                 type="button"
                 role="tab"
