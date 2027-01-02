@@ -116,7 +116,7 @@ export function TaskTree({
       <div className="task-meta">
         <span className="task-owner">
           <Avatar actor={item.owner} size="sm" />
-          <span>{item.owner?.name ?? t("common.unassigned")}</span>
+          <span className="task-owner-name">{item.owner?.name ?? t("common.unassigned")}</span>
         </span>
         <span className={`task-due${item.status === "done" ? " is-done" : soon ? " is-soon" : ""}`}>
           {formatShortDate(item.dueAt)}
