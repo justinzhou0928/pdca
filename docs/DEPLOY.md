@@ -75,14 +75,18 @@ WantedBy=multi-user.target
 仓库提供单进程镜像：同一个 Node 进程同时提供 API 与构建后的前端。
 
 ```bash
-# 1) 准备环境变量
+# 1) 准备环境变量：生成高熵密钥（模板占位符会让进程拒绝启动）
 cp deploy/docker.env.example .env
-# 编辑 .env：至少修改 BETTER_AUTH_SECRET；把 BETTER_AUTH_URL 改成你的访问地址
+sed -i "s|^BETTER_AUTH_SECRET=.*|BETTER_AUTH_SECRET=$(openssl rand -hex 32)|" .env
+# 有 HTTPS 域名时，把对外地址写进 BETTER_AUTH_URL：
+#   sed -i 's|^BETTER_AUTH_URL=.*|BETTER_AUTH_URL=https://pdca.example.com|' .env
+# 暂时只能 http://<内网IP> 访问（无 HTTPS）时，保留 BETTER_AUTH_URL 默认值并追加来源：
+#   echo 'EXTRA_TRUSTED_ORIGINS=http://<内网IP>' >> .env
 
 # 2) 构建并启动（默认使用内置 PGlite，数据保存在命名卷 pdca-data）
 docker compose up -d --build
 
-# 3) 查看状态与日志
+# 3) 查看状态与日志（全新实例的安装令牌打印在日志里）
 docker compose ps
 docker compose logs -f pdca
 ```
