@@ -166,6 +166,28 @@ export async function getCalendarEvents(
       reminders: [],
     });
   }
+  for (const objective of objectives) {
+    const at = objective.dueAt;
+    const active = ["on_track", "caution", "off_track"].includes(objective.status);
+    if (at == null || !active || at < query.from || at > query.to) continue;
+    events.push({
+      key: `objective-due:${objective.id}`,
+      kind: "objective_due",
+      id: objective.id,
+      title: `目标截止 · ${objective.title}`,
+      at,
+      allDay: true,
+      status: objective.status as ObjectiveStatus,
+      owner: objective.owner,
+      objectiveId: objective.id,
+      objectiveTitle: objective.title,
+      progress: objective.progress.percent,
+      overdue: at < now.getTime(),
+      recurrenceSeriesId: null,
+      occurrenceAt: null,
+      reminders: [],
+    });
+  }
   events.sort((a, b) => a.at - b.at || a.key.localeCompare(b.key));
 
   const overdueEvents: CalendarEvent[] = [];

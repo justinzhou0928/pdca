@@ -26,6 +26,7 @@
   "today.calendar.legend.task": "Tasks",
   "today.calendar.legend.recurring": "Recurring tasks",
   "today.calendar.legend.checkin": "Objective check-ins",
+  "today.calendar.legend.objectiveDue": "Objective deadlines",
   "today.calendar.legend.done": "Done",
   "today.calendar.legend.overdue": "Overdue",
   "today.calendar.hint": "Select a date to see the full day. Use “More” when a day is crowded.",

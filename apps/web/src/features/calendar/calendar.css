@@ -41,6 +41,7 @@
 .cal-dot--task { background: #6a9be8; }
 .cal-dot--recurring { background: #7a78e8; }
 .cal-dot--checkin { background: #e2a247; }
+.cal-dot--objective_due { background: #c76a9a; }
 .cal-dot--done { background: #4aa886; }
 .cal-dot--overdue { background: #d47065; }
 .cal-foot { flex-shrink: 0; display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 7px 18px; border-top: 1px solid var(--line-soft); background: #fcfcff; color: var(--faint); font-size: 10px; }
@@ -95,6 +96,8 @@
 .cal-chip--recurring .icon { color: #7a78e8; }
 .cal-chip--checkin { border-color: #ffe5bd; background: #fff7ea; }
 .cal-chip--checkin .title { color: #96600f; }
+.cal-chip--objective_due { border-color: #f6d4e3; background: #fdf2f8; }
+.cal-chip--objective_due .title { color: #9c4a75; }
 .cal-chip--done { border-color: #d9efe5; background: #f1faf6; }
 .cal-chip--done .title { color: #567b6d; }
 .cal-chip--overdue { border-color: #f5cdc9; background: #fdf0ee; }
@@ -102,6 +105,7 @@
 .cal-chip--task .cal-dot { background: #6a9be8; }
 .cal-chip--recurring .cal-dot { background: #7a78e8; }
 .cal-chip--checkin .cal-dot { background: #e2a247; }
+.cal-chip--objective_due .cal-dot { background: #c76a9a; }
 .cal-chip--done .cal-dot { background: #4aa886; }
 .cal-chip--overdue .cal-dot { background: #d47065; }
 
@@ -139,6 +143,7 @@
 .cal-year-bar--task { background: #6a9be8; }
 .cal-year-bar--recurring { background: #7a78e8; }
 .cal-year-bar--checkin { background: #e2a247; }
+.cal-year-bar--objective_due { background: #c76a9a; }
 .cal-year-bar--done { background: #4aa886; }
 .cal-year-bar--overdue { background: #d47065; }
 .pdcal-wrap--year .cal-more { font-size: 8px; line-height: 1.1; }
@@ -201,6 +206,7 @@
 .cal-item__mark { flex-shrink: 0; width: 3px; margin: 2px 0; border-radius: 2px; background: #6a9be8; }
 .cal-item--recurring .cal-item__mark { background: #7a78e8; }
 .cal-item--checkin .cal-item__mark { background: #e2a247; }
+.cal-item--objective_due .cal-item__mark { background: #c76a9a; }
 .cal-item--overdue .cal-item__mark { background: #d47065; }
 .cal-item--done .cal-item__mark { background: #4aa886; }
 .cal-item__body { flex: 1; min-width: 0; }

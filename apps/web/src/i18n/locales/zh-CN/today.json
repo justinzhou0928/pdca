@@ -26,6 +26,7 @@
   "today.calendar.legend.task": "任务",
   "today.calendar.legend.recurring": "定期任务",
   "today.calendar.legend.checkin": "目标检查",
+  "today.calendar.legend.objectiveDue": "目标截止",
   "today.calendar.legend.done": "已完成",
   "today.calendar.legend.overdue": "已逾期",
   "today.calendar.hint": "点击日期查看当天全部安排；较多时显示「更多」。",

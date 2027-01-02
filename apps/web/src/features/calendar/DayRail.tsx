@@ -37,7 +37,7 @@ interface DayRailProps {
 }
 
 function eventStatusLabel(event: CalendarEvent): string {
-  if (event.kind === "checkin") {
+  if (event.kind === "checkin" || event.kind === "objective_due") {
     return OBJECTIVE_STATUS[event.status as ObjectiveStatus]?.label ?? "";
   }
   return WORK_STATUS[event.status as WorkItemStatus]?.label ?? "";
@@ -166,7 +166,7 @@ export function DayRail({
             const metaParts = [
               eventStatusLabel(event),
               event.owner?.name ?? t("common.unassigned"),
-              event.kind === "checkin"
+              event.kind === "checkin" || event.kind === "objective_due"
                 ? event.progress != null
                   ? t("today.rail.progress", { percent: event.progress })
                   : null

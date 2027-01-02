@@ -113,6 +113,10 @@ export function TodayPage() {
   }
 
   async function openEvent(event: CalendarEvent): Promise<void> {
+    if (event.kind === "objective_due") {
+      navigate(`/objectives/${event.id}`);
+      return;
+    }
     if (event.kind === "checkin") {
       const objective = objectives.find((item) => item.id === event.id);
       if (!objective) {
@@ -170,7 +174,9 @@ export function TodayPage() {
         ? events.filter((event) => dayjs(event.at).year() === yearKey).length
         : events.filter((event) => dayjs(event.at).format("YYYY-MM") === monthKey).length;
   const checkinCount = events.filter((event) => event.kind === "checkin").length;
-  const scopeCount = events.filter((event) => event.kind !== "checkin").length;
+  const scopeCount = events.filter(
+    (event) => event.kind !== "checkin" && event.kind !== "objective_due",
+  ).length;
   const loading = calendarQuery.isFetching && Boolean(calendarData);
 
   return (

@@ -36,6 +36,7 @@ const LEGEND: Array<{ kind: CalendarEvent["kind"]; label: string }> = [
   { kind: "task", label: "today.calendar.legend.task" },
   { kind: "recurring", label: "today.calendar.legend.recurring" },
   { kind: "checkin", label: "today.calendar.legend.checkin" },
+  { kind: "objective_due", label: "today.calendar.legend.objectiveDue" },
   { kind: "done", label: "today.calendar.legend.done" },
   { kind: "overdue", label: "today.calendar.legend.overdue" },
 ];
