@@ -211,10 +211,6 @@ svg { display: block; }
 .objective-card.is-done h2 { color: var(--ink-soft); }
 
 /* ------------------------------ detail ------------------------------ */
-.detail-topline { display: flex; align-items: center; gap: 9px; margin-bottom: 14px; color: var(--faint); font-size: 11.5px; }
-.back-button { display: inline-flex; align-items: center; gap: 5px; padding: 0; border: 0; color: var(--muted); background: transparent; cursor: pointer; }
-.back-button:hover { color: var(--primary-ink); }
-.back-button .icon { width: 14px; height: 14px; }
 .detail-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 24px; margin-bottom: 17px; }
 .detail-heading h1 { margin: 9px 0 7px; font-size: 27px; line-height: 1.3; letter-spacing: -0.03em; font-weight: 720; }
 .detail-heading p { margin: 0; color: var(--muted); font-size: 12.5px; line-height: 1.65; max-width: 720px; }
@@ -986,9 +982,6 @@ button:focus-visible, a:focus-visible, textarea:focus-visible, input:focus-visib
 .objective-card.is-done { background: #fafbfe; }
 
 /* ---- objective detail ---- */
-.detail-topline { margin-bottom: 10px; }
-.back-button { padding: 5px 10px 5px 7px; border: 1px solid transparent; border-radius: 9px; background: rgba(255, 255, 255, .42); font-weight: 600; transition: background .16s ease, border-color .16s ease, color .16s ease; }
-.back-button:hover { border-color: rgba(225, 230, 243, .9); background: #fff; color: var(--primary-ink); }
 .criteria-main .eyebrow { color: var(--primary-ink); }
 .detail-tabs { gap: 22px; margin-bottom: 12px; }
 .detail-tab { padding: 10px 0 12px; font-weight: 550; transition: color .16s ease; }
@@ -1429,36 +1422,35 @@ button:focus-visible, a:focus-visible, textarea:focus-visible, input:focus-visib
 /* -------------------------------------------------------------------------- */
 /* 目标详情：品牌渐变头部 + 白色信息区                                            */
 /* -------------------------------------------------------------------------- */
-.objective-hero { position: relative; padding: 12px 18px 13px; overflow: hidden; border-radius: 18px; border: 1px solid #e3e8f6; background: linear-gradient(180deg, #fbfbff 0%, #ffffff 58%); box-shadow: 0 1px 2px rgba(20, 27, 52, .03), 0 14px 32px -26px rgba(35, 45, 130, .32); margin-bottom: 12px; }
-.objective-hero::before { content: ""; position: absolute; top: -170px; left: -80px; width: 420px; height: 420px; border-radius: 50%; background: radial-gradient(closest-side, rgba(79, 90, 232, .09), rgba(79, 90, 232, 0) 70%); pointer-events: none; }
-.objective-hero::after { content: ""; position: absolute; inset: 0 0 auto 0; height: 96px; background-image: radial-gradient(rgba(79, 90, 232, .16) 1px, transparent 1.2px); background-size: 16px 16px; opacity: .2; -webkit-mask-image: linear-gradient(100deg, transparent 35%, rgba(0, 0, 0, .55) 78%, rgba(0, 0, 0, .2) 100%); mask-image: linear-gradient(100deg, transparent 35%, rgba(0, 0, 0, .55) 78%, rgba(0, 0, 0, .2) 100%); pointer-events: none; }
-.objective-hero__head { position: relative; z-index: 1; display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; }
-.objective-hero__main { display: flex; align-items: center; gap: 12px; min-width: 0; flex: 1; }
-.objective-hero__icon { width: 34px; height: 34px; display: grid; place-items: center; flex-shrink: 0; border-radius: 11px; color: #fff; background: var(--brand-gradient); box-shadow: 0 6px 14px -8px rgba(79, 90, 232, .5), inset 0 1px 0 rgba(255, 255, 255, .35); }
-.objective-hero__icon .icon { width: 17px; height: 17px; stroke-width: 1.85; }
-.objective-hero__copy { display: flex; flex-direction: column; align-items: flex-start; gap: 3px; min-width: 0; }
-.objective-hero__title-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; min-width: 0; }
-.objective-hero h1 { margin: 0; color: var(--ink); font-size: 23px; line-height: 1.22; letter-spacing: -.028em; font-weight: 750; }
-.objective-hero .detail-tags { gap: 6px; }
-.objective-hero__desc { margin: 0; max-width: 78ch; color: var(--muted); font-size: 11.5px; line-height: 1.5; }
-.objective-hero .heading-actions { flex-wrap: wrap; }
-.objective-hero__foot { position: relative; z-index: 1; display: flex; align-items: flex-start; justify-content: space-between; gap: 8px 22px; flex-wrap: wrap; margin-top: 9px; padding-top: 9px; border-top: 1px solid #eef1f8; }
-.objective-hero .criteria-main { display: flex; align-items: baseline; gap: 8px; flex: 1 1 280px; min-width: 0; }
-.objective-hero .criteria-main .eyebrow { flex-shrink: 0; margin: 0; }
-.objective-hero .criteria-text { margin: 0; max-width: none; font-size: 11.5px; line-height: 1.55; color: var(--ink-soft); }
-.objective-hero .criteria-facts { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 14px; flex-shrink: 0; margin: 0; }
-.objective-hero .criteria-fact { display: flex; align-items: center; gap: 5px; min-width: 0; padding-left: 14px; border-left: 1px solid #e4e8f3; }
-.objective-hero .criteria-fact:first-child { border-left: 0; padding-left: 0; }
-.objective-hero .criteria-fact dt { color: var(--faint); font-size: 10px; white-space: nowrap; }
-.objective-hero .criteria-fact dd { margin: 0; display: flex; align-items: center; gap: 4px; color: var(--ink-soft); font-size: 11.5px; font-weight: 650; font-variant-numeric: tabular-nums; white-space: nowrap; }
-.objective-hero .criteria-fact dd .criteria-person .avatar { width: 16px; height: 16px; font-size: 7.5px; }
-.objective-hero .criteria-fact dd .criteria-person span:last-child { overflow: hidden; text-overflow: ellipsis; }
+
+/* ---- v6 目标详情：去掉独立页头，标题 + 两栏内容直接顶到顶部，属性归入右侧卡片 ---- */
+.detail-page .main-column { gap: 0; }
+.detail-head { display: flex; align-items: flex-start; gap: 12px; min-width: 0; }
+.detail-head__icon { width: 32px; height: 32px; display: grid; place-items: center; flex-shrink: 0; border-radius: 10px; color: #fff; background: var(--brand-gradient); box-shadow: 0 5px 12px -7px rgba(79, 90, 232, .5), inset 0 1px 0 rgba(255, 255, 255, .35); }
+.detail-head__icon .icon { width: 16px; height: 16px; stroke-width: 1.85; }
+.detail-head__copy { flex: 1; min-width: 0; padding-top: 1px; }
+.detail-head__title-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; min-width: 0; }
+.detail-head h1 { margin: 0; color: var(--ink); font-size: 22px; line-height: 1.25; letter-spacing: -.028em; font-weight: 750; }
+.detail-head .detail-tags { gap: 6px; }
+.detail-head__desc { margin: 3px 0 0; max-width: 82ch; color: var(--muted); font-size: 11.5px; line-height: 1.5; }
+.detail-head .heading-actions { margin-left: auto; padding: 2px 0 0; flex-wrap: wrap; }
+.detail-page .detail-tabs { margin: 10px 0 12px; }
+.objective-info { padding: 13px 16px 12px; }
+.objective-info__rows { margin: 7px 0 0; display: flex; flex-direction: column; }
+.objective-info__row { display: grid; grid-template-columns: 62px minmax(0, 1fr); column-gap: 8px; align-items: baseline; padding: 6px 0; border-bottom: 1px solid #f0f2f8; }
+.objective-info__row:first-child { padding-top: 2px; }
+.objective-info__row:last-child { border-bottom: 0; padding-bottom: 0; }
+.objective-info__row dt { color: var(--faint); font-size: 10px; letter-spacing: .01em; white-space: nowrap; }
+.objective-info__row dd { margin: 0; display: flex; align-items: center; gap: 5px; min-width: 0; color: var(--ink-soft); font-size: 11.5px; font-weight: 650; line-height: 1.5; font-variant-numeric: tabular-nums; }
+.objective-info__row dd .criteria-person .avatar { width: 16px; height: 16px; font-size: 7.5px; }
+.objective-info__row dd .criteria-person span:last-child { overflow: hidden; text-overflow: ellipsis; }
+.objective-info__row--text dt { padding-top: 1px; }
+.objective-info__row--text dd { color: var(--muted); font-weight: 500; line-height: 1.6; }
 @media (max-width: 980px) {
-  .objective-hero__foot { flex-direction: column; gap: 6px; }
+  .detail-grid .side-stack > .objective-info { grid-column: 1 / -1; }
 }
 @media (max-width: 720px) {
-  .objective-hero { padding: 11px 14px 12px; }
-  .objective-hero__head { flex-direction: column; gap: 10px; }
-  .objective-hero__main { align-items: flex-start; }
-  .objective-hero h1 { font-size: 20px; }
+  .detail-head { flex-wrap: wrap; }
+  .detail-head h1 { font-size: 20px; }
+  .detail-head .heading-actions { width: 100%; margin-left: 44px; }
 }

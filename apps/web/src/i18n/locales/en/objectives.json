@@ -155,6 +155,7 @@
   "objectives.checks.side.footLabel": "The next step can become a task",
   "objectives.checks.side.footValue": "No separate improvement list",
   "objectives.side.latestCheck": "Latest check-in",
+  "objectives.side.overview": "Overview",
   "objectives.side.noCheck": "No check-ins yet. On the check-in date, record what actually happened against the success criteria.",
   "objectives.side.closed": "Closed",
   "objectives.side.nextCheck": "Next check-in",

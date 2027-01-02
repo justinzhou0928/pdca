@@ -155,6 +155,7 @@
   "objectives.checks.side.footLabel": "下一步可以直接变成一个任务",
   "objectives.checks.side.footValue": "不再单独建“改进项”",
   "objectives.side.latestCheck": "最近检查",
+  "objectives.side.overview": "目标信息",
   "objectives.side.noCheck": "还没有检查。到检查日时，对照成功标准写下实际结果。",
   "objectives.side.closed": "已关闭",
   "objectives.side.nextCheck": "下一次检查",

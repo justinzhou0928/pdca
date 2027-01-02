@@ -153,3 +153,65 @@ export function RecentActivityCard({
     </section>
   );
 }
+
+export function ObjectiveInfoCard({ objective }: { objective: ObjectiveSummary }) {
+  const { t } = useTranslation();
+  const closed = objective.status === "achieved" || objective.status === "cancelled";
+  const metric = objective.metric;
+  return (
+    <section className="card side-card objective-info">
+      <div className="side-card__head">
+        <span className="eyebrow">{t("objectives.side.overview")}</span>
+      </div>
+      <dl className="objective-info__rows">
+        <div className="objective-info__row objective-info__row--text">
+          <dt>{t("objectives.detail.successCriteria")}</dt>
+          <dd>{objective.successCriteria}</dd>
+        </div>
+        <div className="objective-info__row">
+          <dt>{t("objectives.detail.owner")}</dt>
+          <dd>
+            <span className="criteria-person">
+              <Avatar actor={objective.owner} size="sm" />
+              <span>{objective.owner?.name ?? t("common.unassigned")}</span>
+            </span>
+          </dd>
+        </div>
+        <div className="objective-info__row">
+          <dt>{t("objectives.detail.cadence")}</dt>
+          <dd>{t("objectives.detail.cadenceDays", { days: objective.checkinCadenceDays })}</dd>
+        </div>
+        {objective.dueAt !== null && (
+          <div className="objective-info__row">
+            <dt>{t("objectives.dialog.fields.dueDate")}</dt>
+            <dd>{formatDate(objective.dueAt)}</dd>
+          </div>
+        )}
+        {!closed && objective.nextCheckAt !== null && (
+          <div className="objective-info__row">
+            <dt>{t("objectives.detail.nextCheckLabel")}</dt>
+            <dd>{formatDate(objective.nextCheckAt)}</dd>
+          </div>
+        )}
+        {closed && objective.closedAt !== null && (
+          <div className="objective-info__row">
+            <dt>{t("objectives.detail.closedDate")}</dt>
+            <dd>{formatDate(objective.closedAt)}</dd>
+          </div>
+        )}
+        {metric && (
+          <>
+            <div className="objective-info__row">
+              <dt>{t("objectives.detail.target")}</dt>
+              <dd>{`${metric.target}${metric.unit ? ` ${metric.unit}` : ""}`}</dd>
+            </div>
+            <div className="objective-info__row">
+              <dt>{t("objectives.detail.current")}</dt>
+              <dd>{`${metric.current}${metric.unit ? ` ${metric.unit}` : ""}`}</dd>
+            </div>
+          </>
+        )}
+      </dl>
+    </section>
+  );
+}
