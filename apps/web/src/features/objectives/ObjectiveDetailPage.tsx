@@ -10,6 +10,8 @@ import { useToast } from "../../lib/toast";
 import { Avatar, ErrorPanel, Icon, Loading, ProgressBar, StatusPill } from "../../lib/ui";
 import { PageHero } from "../../components/PageHero";
 import { TaskTree } from "../work/TaskTree";
+import { WorkBoard } from "../work/WorkBoard";
+import { defaultWorkView, type WorkView } from "../work/workBoard";
 import { ObjectiveDialog } from "./ObjectiveDialog";
 import { CheckInDrawer } from "./CheckInDrawer";
 import { ObjectiveActivityTab } from "./ObjectiveActivityTab";
@@ -20,6 +22,16 @@ type Tab = "tasks" | "checks" | "activity";
 
 function isTab(value: string | null): value is Tab {
   return value === "tasks" || value === "checks" || value === "activity";
+}
+
+/** 白板 / 稿纸的选择按目标记在本机；没记过就按任务数用默认值。 */
+function readWorkView(objectiveId: number): WorkView | null {
+  try {
+    const raw = window.localStorage.getItem(`pdca.work.view.${objectiveId}`);
+    return raw === "board" || raw === "list" ? raw : null;
+  } catch {
+    return null;
+  }
 }
 
 export function ObjectiveDetailPage() {
@@ -36,6 +48,9 @@ export function ObjectiveDetailPage() {
   const toast = useToast();
   const [checkInOpen, setCheckInOpen] = useState(false);
   const [editOpen, setEditOpen] = useState(false);
+  const [viewChoice, setViewChoice] = useState<{ objectiveId: number; view: WorkView } | null>(
+    null,
+  );
 
   const objectiveQuery = useQuery({
     queryKey: ["objective", objectiveId, projectId],
@@ -102,6 +117,18 @@ export function ObjectiveDetailPage() {
     ? activityQuery.data.comments.length + activityQuery.data.activities.length
     : 0;
   const metric = objective.metric;
+  const storedView =
+    viewChoice?.objectiveId === objectiveId ? viewChoice.view : readWorkView(objectiveId);
+  const view: WorkView = storedView ?? defaultWorkView(taskTotal);
+
+  function chooseView(next: WorkView): void {
+    setViewChoice({ objectiveId, view: next });
+    try {
+      window.localStorage.setItem(`pdca.work.view.${objectiveId}`, next);
+    } catch {
+      /* 无痕模式等写不了就只在本页生效 */
+    }
+  }
 
   function setTab(next: Tab): void {
     const nextParams = new URLSearchParams(searchParams);
@@ -248,20 +275,54 @@ export function ObjectiveDetailPage() {
                   <div className="eyebrow">{t("objectives.detail.workBreakdown")}</div>
                   <h2>{t("objectives.detail.tasksTitle")}</h2>
                 </div>
+                <div className="task-card__tools">
+                  <fieldset className="view-switch" aria-label={t("work.board.viewSwitch")}>
+                    <button
+                      type="button"
+                      className={view === "board" ? "is-active" : undefined}
+                      aria-pressed={view === "board"}
+                      onClick={() => chooseView("board")}
+                    >
+                      {t("work.board.viewBoard")}
+                    </button>
+                    <button
+                      type="button"
+                      className={view === "list" ? "is-active" : undefined}
+                      aria-pressed={view === "list"}
+                      onClick={() => chooseView("list")}
+                    >
+                      {t("work.board.viewList")}
+                    </button>
+                  </fieldset>
+                </div>
               </div>
-              <div className="task-overall">
-                <ProgressBar value={taskPercent} />
-                <span>
-                  {t("objectives.detail.taskProgress", { done: taskDone, total: taskTotal })}
-                </span>
-              </div>
-              <TaskTree
-                objectiveId={objective.id}
-                nodes={workTreeQuery.data ?? []}
-                canCreate={!closed && can("work_item:create")}
-                canUpdate={!closed && can("work_item:update")}
-                isLoading={workTreeQuery.isPending}
-              />
+              {view === "list" && (
+                <div className="task-overall">
+                  <ProgressBar value={taskPercent} />
+                  <span>
+                    {t("objectives.detail.taskProgress", { done: taskDone, total: taskTotal })}
+                  </span>
+                </div>
+              )}
+              {view === "board" ? (
+                <WorkBoard
+                  objectiveId={objective.id}
+                  objectiveTitle={objective.title}
+                  objectiveStatus={objective.status}
+                  nodes={workTreeQuery.data ?? []}
+                  canCreate={!closed && can("work_item:create")}
+                  canUpdate={!closed && can("work_item:update")}
+                  isLoading={workTreeQuery.isPending}
+                />
+              ) : (
+                <TaskTree
+                  objectiveId={objective.id}
+                  nodes={workTreeQuery.data ?? []}
+                  canCreate={!closed && can("work_item:create")}
+                  canUpdate={!closed && can("work_item:update")}
+                  isLoading={workTreeQuery.isPending}
+                />
+              )}
             </section>
           </div>
           <aside className="side-stack">

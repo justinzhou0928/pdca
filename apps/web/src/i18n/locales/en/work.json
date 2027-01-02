@@ -100,8 +100,7 @@
   "work.reminder.hint": "Optional · In-app; desktop can notify",
   "work.reminder.aria": "Reminder lead time",
   "work.reminder.disabled": "Set a due date before adding reminders.",
-  "work.reminder.enabled": "Reminders appear in the bell and Day plan when due. The desktop app can also send a system notification."
-  ,
+  "work.reminder.enabled": "Reminders appear in the bell and Day plan when due. The desktop app can also send a system notification.",
   "work.dialog.scopeLabel": "Apply changes to",
   "work.dialog.scopeSingle": "Only this occurrence",
   "work.dialog.scopeFuture": "This and future occurrences",
@@ -115,5 +114,19 @@
   "work.series.stop": "Stop series",
   "work.series.stopConfirm": "Stop this recurring series? All unfinished occurrences will be cancelled and no future occurrences will be generated.",
   "work.series.stopped": "Recurring series stopped",
-  "work.series.stopFailed": "Could not stop the series."
+  "work.series.stopFailed": "Could not stop the series.",
+  "work.board.viewSwitch": "Switch view",
+  "work.board.viewBoard": "Board",
+  "work.board.viewList": "List",
+  "work.board.hideDone": "Hide done",
+  "work.board.collapseAll": "Collapse all",
+  "work.board.expandAll": "Expand all",
+  "work.board.collapseStage": "Collapse stage {title}",
+  "work.board.expandStage": "Expand stage {title}",
+  "work.board.collapsedHint": "Collapsed · {count} open · click to expand",
+  "work.board.collapsedDone": "Collapsed · all complete · click to expand",
+  "work.board.more": "{count} more",
+  "work.board.doneGroup": "Done {count}",
+  "work.board.hideDoneGroup": "Hide done {count}",
+  "work.board.back": "Back to overview"
 }

@@ -1,13 +1,10 @@
 import { useState } from "react";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
-import type { WorkItem, WorkItemNode, WorkItemStatus } from "@pdca/shared";
-import { ApiError, workItemsApi } from "../../api/client";
-import { invalidateObjectiveViews } from "../../lib/cache";
+import type { WorkItem, WorkItemNode } from "@pdca/shared";
 import { formatShortDate, WORK_STATUS } from "../../lib/format";
-import { useProject } from "../../lib/project";
-import { useToast } from "../../lib/toast";
 import { Avatar, Icon, WorkStatusSelect } from "../../lib/ui";
+import { TaskCheck } from "./TaskCheck";
+import { useWorkStatus } from "./useWorkStatus";
 import { WorkItemDialog } from "./WorkItemDialog";
 
 interface TaskTreeProps {
@@ -26,29 +23,13 @@ export function TaskTree({
   isLoading = false,
 }: TaskTreeProps) {
   const { t } = useTranslation();
-  const queryClient = useQueryClient();
-  const toast = useToast();
-  const { currentProject } = useProject();
-  const projectId = currentProject?.id;
+  const statusCtl = useWorkStatus(objectiveId, canUpdate);
   const [collapsed, setCollapsed] = useState<Set<number>>(new Set());
   const [dialog, setDialog] = useState<
     | { mode: "create"; parentId: number | null; parentTitle: string | null }
     | { mode: "edit"; task: WorkItem }
     | null
   >(null);
-
-  const updateStatus = useMutation({
-    mutationFn: ({ item, status }: { item: WorkItem; status: WorkItemStatus }) => {
-      if (!projectId) throw new Error(t("objectives.checkin.error.projectRequired"));
-      return workItemsApi.update(projectId, item.id, { status });
-    },
-    onSuccess: async () => {
-      if (projectId) await invalidateObjectiveViews(queryClient, projectId, objectiveId);
-    },
-    onError: (error) => {
-      void toast.showToast(error instanceof ApiError ? error.message : t("work.tree.updateFailed"));
-    },
-  });
 
   function toggleCollapsed(id: number): void {
     setCollapsed((previous) => {
@@ -57,56 +38,6 @@ export function TaskTree({
       else next.add(id);
       return next;
     });
-  }
-
-  function changeStatus(item: WorkItem, status: WorkItemStatus): void {
-    if (status === item.status) return;
-    updateStatus.mutate({ item, status });
-  }
-
-  function toggleDone(item: WorkItem): void {
-    changeStatus(item, item.status === "done" ? "todo" : "done");
-  }
-
-  function statusCheck(item: WorkItem, disabled: boolean) {
-    const isDoing = item.status === "doing";
-    const isCancelled = item.status === "cancelled";
-    const visual = isDoing ? "doing" : item.status === "done" ? "done" : "todo";
-    const indicator = (
-      <>
-        {item.status === "done" && <Icon name="check" />}
-        {isDoing && (
-          <span style={{ width: 6, height: 6, borderRadius: "50%", background: "currentColor" }} />
-        )}
-        {isCancelled && <Icon name="minus" />}
-      </>
-    );
-    if (!canUpdate) {
-      return (
-        <span
-          className={`task-check task-check--${visual}`}
-          role="img"
-          aria-label={WORK_STATUS[item.status].label}
-        >
-          {indicator}
-        </span>
-      );
-    }
-    return (
-      <button
-        type="button"
-        className={`task-check task-check--${visual}`}
-        disabled={disabled}
-        aria-label={
-          item.status === "done"
-            ? t("work.tree.reopenTask", { title: item.title })
-            : t("work.tree.completeTask", { title: item.title })
-        }
-        onClick={() => toggleDone(item)}
-      >
-        {indicator}
-      </button>
-    );
   }
 
   function meta(item: WorkItemNode, root: boolean, disabled: boolean) {
@@ -129,7 +60,7 @@ export function TaskTree({
         {canUpdate ? (
           <WorkStatusSelect
             value={item.status}
-            onChange={(value) => changeStatus(item, value)}
+            onChange={(value) => statusCtl.changeStatus(item, value)}
             disabled={disabled}
           />
         ) : (
@@ -167,7 +98,12 @@ export function TaskTree({
           ) : (
             <span className="task-caret is-placeholder" />
           )}
-          {statusCheck(item, disabled)}
+          <TaskCheck
+            item={item}
+            canUpdate={canUpdate}
+            disabled={disabled}
+            onToggle={statusCtl.toggleDone}
+          />
           {canUpdate ? (
             <button
               type="button"
@@ -207,7 +143,7 @@ export function TaskTree({
     );
   }
 
-  const disabled = !canUpdate || updateStatus.isPending;
+  const disabled = statusCtl.disabled;
 
   return (
     <>

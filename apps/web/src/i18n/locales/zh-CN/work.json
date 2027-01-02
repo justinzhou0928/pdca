@@ -100,8 +100,7 @@
   "work.reminder.hint": "可选 · 界面内，桌面版可系统通知",
   "work.reminder.aria": "提醒提前量",
   "work.reminder.disabled": "先设置截止日期，才能添加提醒。",
-  "work.reminder.enabled": "提醒到期时显示在铃铛和今日页的「当天安排」中；桌面版可同时发送系统通知。"
-  ,
+  "work.reminder.enabled": "提醒到期时显示在铃铛和今日页的「当天安排」中；桌面版可同时发送系统通知。",
   "work.dialog.scopeLabel": "本次修改范围",
   "work.dialog.scopeSingle": "仅此次",
   "work.dialog.scopeFuture": "此次及未来",
@@ -115,5 +114,19 @@
   "work.series.stop": "停止系列",
   "work.series.stopConfirm": "停止这个定期系列？所有未完成实例将被取消，之后不再生成新的实例。",
   "work.series.stopped": "定期系列已停止",
-  "work.series.stopFailed": "停止系列失败，请重试"
+  "work.series.stopFailed": "停止系列失败，请重试",
+  "work.board.viewSwitch": "切换视图",
+  "work.board.viewBoard": "白板",
+  "work.board.viewList": "稿纸",
+  "work.board.hideDone": "隐藏已完成",
+  "work.board.collapseAll": "全部折叠",
+  "work.board.expandAll": "全部展开",
+  "work.board.collapseStage": "折叠阶段 {title}",
+  "work.board.expandStage": "展开阶段 {title}",
+  "work.board.collapsedHint": "已折叠 · {count} 项待办 · 点开展开",
+  "work.board.collapsedDone": "已折叠 · 全部完成 · 点开展开",
+  "work.board.more": "还有 {count} 条",
+  "work.board.doneGroup": "已完成 {count}",
+  "work.board.hideDoneGroup": "收起已完成 {count}",
+  "work.board.back": "返回总览"
 }
