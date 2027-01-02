@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useSearchParams } from "react-router-dom";
 import { useTranslation } from "react-i18next";
@@ -15,10 +15,10 @@ import { ObjectiveDialog } from "./ObjectiveDialog";
 type Lens = "all" | "active" | "caution" | "closed";
 
 const LENSES: Array<{ value: Lens; label: string }> = [
-  { value: "all", label: "objectives.lens.all" },
   { value: "active", label: "objectives.lens.active" },
   { value: "caution", label: "objectives.lens.caution" },
   { value: "closed", label: "objectives.lens.closed" },
+  { value: "all", label: "objectives.lens.all" },
 ];
 
 function matchesLens(objective: ObjectiveSummary, lens: Lens): boolean {
@@ -37,7 +37,10 @@ export function ObjectivesPage() {
   const toast = useToast();
   const [searchParams, setSearchParams] = useSearchParams();
   const q = (searchParams.get("q") ?? "").trim().toLowerCase();
-  const [lens, setLens] = useState<Lens>("all");
+  useEffect(() => {
+    if (q) setLens("all");
+  }, [q]);
+  const [lens, setLens] = useState<Lens>("active");
   const [creating, setCreating] = useState(false);
 
   const query = useQuery({
