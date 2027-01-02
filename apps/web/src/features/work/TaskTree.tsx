@@ -187,20 +187,23 @@ export function TaskTree({
         {hasChildren && !isCollapsed && (
           <div className="task-children">
             {item.children.map((child) => row(child, false, disabled))}
-            {canCreate && (
-              <button
-                type="button"
-                className="task-add-row task-add-row--child"
-                onClick={() =>
-                  setDialog({ mode: "create", parentId: item.id, parentTitle: item.title })
-                }
-              >
-                <Icon name="plus" /> {t("work.tree.addSubtask")}
-              </button>
-            )}
+            {canCreate && addSubtaskRow(item)}
           </div>
         )}
+        {!hasChildren && canCreate && <div className="task-children">{addSubtaskRow(item)}</div>}
       </div>
+    );
+  }
+
+  function addSubtaskRow(item: WorkItemNode) {
+    return (
+      <button
+        type="button"
+        className="task-add-row task-add-row--child"
+        onClick={() => setDialog({ mode: "create", parentId: item.id, parentTitle: item.title })}
+      >
+        <Icon name="plus" /> {t("work.tree.addSubtask")}
+      </button>
     );
   }
 
