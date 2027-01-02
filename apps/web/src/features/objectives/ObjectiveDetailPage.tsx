@@ -15,12 +15,7 @@ import { ObjectiveDialog } from "./ObjectiveDialog";
 import { CheckInDrawer } from "./CheckInDrawer";
 import { ObjectiveActivityTab } from "./ObjectiveActivityTab";
 import { ObjectiveChecksTab } from "./ObjectiveChecksTab";
-import {
-  LatestCheckCard,
-  MetricSideCard,
-  ObjectiveInfoCard,
-  RecentActivityCard,
-} from "./ObjectiveSideCards";
+import { ObjectiveSidePanel } from "./ObjectiveSideCards";
 
 type Tab = "tasks" | "checks" | "activity";
 
@@ -298,11 +293,10 @@ export function ObjectiveDetailPage() {
           )}
         </div>
         <aside className="side-stack">
-          <ObjectiveInfoCard objective={objective} />
-          <LatestCheckCard objective={objective} onViewChecks={() => setTab("checks")} />
-          <MetricSideCard objective={objective} />
-          <RecentActivityCard
+          <ObjectiveSidePanel
+            objective={objective}
             activities={activityQuery.data?.activities ?? []}
+            onViewChecks={() => setTab("checks")}
             onViewActivity={() => setTab("activity")}
           />
         </aside>
