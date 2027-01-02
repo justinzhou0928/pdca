@@ -12,6 +12,7 @@ import { ApiError, objectivesApi } from "../../api/client";
 import { invalidateObjectiveViews } from "../../lib/cache";
 import { CHECK_STATUS, DECISION_LABEL, WORK_STATUS } from "../../lib/format";
 import { useProject } from "../../lib/project";
+import { newRequestId } from "../../lib/request-id";
 import { useToast } from "../../lib/toast";
 import { Drawer, Icon } from "../../lib/ui";
 import { CloseObjectiveConfirm } from "./CloseObjectiveConfirm";
@@ -97,7 +98,7 @@ export function CheckInDrawer({
       return;
     }
     const parsedMetric = metricValue.trim() === "" ? null : Number(metricValue);
-    if (!requestId.current) requestId.current = crypto.randomUUID();
+    if (!requestId.current) requestId.current = newRequestId();
     const input: CreateCheckInInput = {
       clientRequestId: requestId.current,
       status,
