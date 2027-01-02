@@ -92,6 +92,8 @@ test("新建目标、拆任务、写检查并把下一步变成任务", async ({
   const title = `E2E 交付周期 ${Date.now()}`;
   const nextStep = `把发现整理成访谈纪要 ${Date.now()}`;
   await createObjective(page, title);
+  // 新目标默认是白板视图；这条用例验证清单（稿纸）路径。
+  await page.getByRole("button", { name: "稿纸", exact: true }).click();
 
   await page.getByRole("button", { name: "添加任务" }).click();
   await page.getByLabel("任务标题").fill("完成第一轮访谈");
