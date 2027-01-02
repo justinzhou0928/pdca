@@ -1452,12 +1452,12 @@ button:focus-visible, a:focus-visible, textarea:focus-visible, input:focus-visib
 .panel-fact { display: grid; grid-template-columns: 46px minmax(0, 1fr); column-gap: 8px; align-items: baseline; margin: 1px 0 0; }
 .panel-fact dt { color: var(--faint); font-size: 10px; white-space: nowrap; }
 .panel-fact dd { margin: 0; color: var(--ink-soft); font-size: 11.5px; line-height: 1.55; }
-.panel-meta { display: flex; align-items: center; flex-wrap: wrap; gap: 3px 9px; margin-top: 8px; color: var(--muted); font-size: 10.5px; }
-.panel-meta .criteria-person { gap: 5px; color: var(--ink-soft); font-weight: 600; }
+.panel-meta { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; margin-top: 8px; }
+.panel-meta .criteria-person { gap: 5px; color: var(--ink-soft); font-size: 11.5px; font-weight: 650; }
 .panel-meta .criteria-person .avatar { width: 16px; height: 16px; font-size: 7.5px; }
-.panel-meta__item { display: inline-flex; align-items: baseline; gap: 4px; white-space: nowrap; font-variant-numeric: tabular-nums; }
-.panel-meta__item em { font-style: normal; color: var(--faint); font-size: 10px; }
-.panel-meta__item b { color: var(--ink-soft); font-weight: 600; }
+.panel-meta__attrs { display: flex; flex-wrap: wrap; align-items: baseline; color: var(--muted); font-size: 10.5px; line-height: 1.5; font-variant-numeric: tabular-nums; }
+.panel-meta__attrs span { white-space: nowrap; }
+.panel-meta__attrs span + span::before { content: "·"; margin: 0 6px; color: #c3c9db; }
 .side-panel blockquote { margin: 3px 0 7px; padding: 0; color: var(--ink-soft); font-size: 11.5px; line-height: 1.6; display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 3; }
 .panel-check__foot { display: flex; align-items: center; justify-content: space-between; gap: 6px 8px; flex-wrap: wrap; }
 .panel-check__foot .criteria-person { gap: 5px; color: var(--faint); font-size: 10px; }
@@ -1478,7 +1478,7 @@ button:focus-visible, a:focus-visible, textarea:focus-visible, input:focus-visib
 .side-panel .activity-mini__item p { display: flex; align-items: baseline; gap: 4px; min-width: 0; margin: 0; font-size: 11px; white-space: nowrap; }
 .side-panel .activity-mini__item p strong { flex-shrink: 0; color: var(--ink-soft); font-weight: 600; }
 .activity-mini__text { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.side-panel .activity-mini__item small { display: inline; flex-shrink: 0; margin: 0; color: var(--faint); font-size: 9.5px; }
+.side-panel .activity-mini__item small { display: inline; flex-shrink: 0; margin: 0 0 0 2px; padding-left: 4px; color: var(--faint); font-size: 9.5px; }
 @media (max-width: 980px) {
   .detail-grid .side-stack > .side-panel { grid-column: 1 / -1; }
 }

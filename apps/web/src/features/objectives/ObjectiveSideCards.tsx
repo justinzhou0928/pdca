@@ -86,7 +86,7 @@ export function ObjectiveSidePanel({
     <section className="card side-panel">
       <section className="side-panel__section">
         <div className="side-card__head">
-          <span className="eyebrow">{t("objectives.side.overview")}</span>
+          <h3>{t("objectives.side.overview")}</h3>
         </div>
         <dl className="panel-fact">
           <dt>{t("objectives.detail.successCriteria")}</dt>
@@ -97,28 +97,24 @@ export function ObjectiveSidePanel({
             <Avatar actor={objective.owner} size="sm" />
             <span>{objective.owner?.name ?? t("common.unassigned")}</span>
           </span>
-          <span className="panel-meta__item">
-            <em>{t("objectives.detail.cadence")}</em>
-            <b>{t("objectives.detail.cadenceDays", { days: objective.checkinCadenceDays })}</b>
-          </span>
-          {objective.dueAt !== null && (
-            <span className="panel-meta__item">
-              <em>{t("objectives.dialog.fields.dueDate")}</em>
-              <b>{formatDate(objective.dueAt)}</b>
+          <div className="panel-meta__attrs">
+            <span>
+              {t("objectives.detail.cadenceDays", { days: objective.checkinCadenceDays })}
             </span>
-          )}
-          {!closed && objective.nextCheckAt !== null && (
-            <span className="panel-meta__item">
-              <em>{t("objectives.detail.nextCheckLabel")}</em>
-              <b>{formatDate(objective.nextCheckAt)}</b>
-            </span>
-          )}
-          {closed && objective.closedAt !== null && (
-            <span className="panel-meta__item">
-              <em>{t("objectives.detail.closedDate")}</em>
-              <b>{formatDate(objective.closedAt)}</b>
-            </span>
-          )}
+            {objective.dueAt !== null && (
+              <span>{t("objectives.side.metaDue", { date: formatDate(objective.dueAt) })}</span>
+            )}
+            {!closed && objective.nextCheckAt !== null && (
+              <span>
+                {t("objectives.side.metaNext", { date: formatDate(objective.nextCheckAt) })}
+              </span>
+            )}
+            {closed && objective.closedAt !== null && (
+              <span>
+                {t("objectives.side.metaClosed", { date: formatDate(objective.closedAt) })}
+              </span>
+            )}
+          </div>
         </div>
       </section>
 
