@@ -36,7 +36,9 @@
     "predev:web": "npm run build -w @pdca/shared",
     "dev:web": "npm run dev -w @pdca/web",
     "start": "npm run start -w @pdca/server",
+    "predb:migrate": "node scripts/preflight-deps.mjs",
     "db:migrate": "npm run db:migrate -w @pdca/server",
+    "db:migrate:dist": "npm run db:migrate:dist -w @pdca/server",
     "build": "npm run build -w @pdca/shared && npm run build -w @pdca/server && npm run build -w @pdca/web && node scripts/build-stamp.mjs write"
   },
   "engines": {

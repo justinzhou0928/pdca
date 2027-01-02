@@ -10,7 +10,8 @@
     "test": "vitest run",
     "test:coverage": "vitest run --coverage",
     "build": "node scripts/clean-dist.mjs && tsc -p tsconfig.build.json && node scripts/copy-migrations.mjs",
-    "db:migrate": "tsx src/db/pg/migrate-cli.ts"
+    "db:migrate": "tsx src/db/pg/migrate-cli.ts",
+    "db:migrate:dist": "node dist/db/pg/migrate-cli.js"
   },
   "dependencies": {
     "@electric-sql/pglite": "0.6.4",

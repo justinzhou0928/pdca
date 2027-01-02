@@ -40,7 +40,7 @@ npm start
 - 生产入口：`apps/server/dist/index.js`（由 `npm start` 启动），先构建 `packages/shared`、`apps/server`、`apps/web`。
 - API、内置数据库与前端静态文件运行在同一个 Node 进程内；默认监听 `127.0.0.1:3000`，可通过 `HOST` / `PORT` 修改。
 - 前端构建产物位于 `apps/web/dist`，由 API 进程直接托管（自动识别并支持 SPA 路由回退）；也可用 `PDCA_WEB_DIR` 指向其他静态目录。不再需要单独用 nginx 托管前端。
-- 启动时自动执行未应用的数据库迁移；需要预迁移或排查时可手动运行 `npm run db:migrate`。
+- 启动时自动执行未应用的数据库迁移；需要预迁移或排查时可手动运行 `npm run db:migrate`（依赖仓库根目录已执行 `npm ci`，否则先报 `tsx: not found`）。生产运行时没有 devDependencies（例如 Docker 运行时镜像里只有 `dist`）时改用 `npm run db:migrate:dist`，等价于 `node apps/server/dist/db/pg/migrate-cli.js`。
 - 进程收到 `SIGINT` / `SIGTERM` 后会优雅停止 HTTP 服务并关闭数据库连接。
 
 ### 3.1 直接部署（systemd）
@@ -90,7 +90,8 @@ docker compose logs -f pdca
 - 首次启动且数据卷为空时，打开 http://localhost:3000 会进入受保护的安装向导（见第 3.3 节）。先在 `docker compose logs pdca` 中读取本次安装令牌，再选择数据库并显式创建平台管理员。
 - 默认只把端口映射到本机 `127.0.0.1:3000`；对外提供 HTTPS 请配置反向代理（见第 6 节和 `deploy/Caddyfile.example`）。需要调整宿主机端口时在 `.env` 中设置 `PDCA_PORT`。
 - 容器内以非 root 用户运行；PGlite 数据目录为 `/data/pglite`，映射到命名卷 `/data`。
-- 升级：`git pull && docker compose up -d --build`。启动时自动执行迁移。
+- 升级：`git pull && docker compose up -d --build`。构建阶段完成 `npm ci` 与 `npm run build`，新容器启动时自动执行迁移。
+- 在运行中的容器里手动迁移（预迁移、排查用）：`docker compose exec pdca npm run db:migrate:dist`。运行时镜像用 `npm ci --omit=dev --omit=optional` 安装且只复制 `dist`，没有 `tsx` 与源码，`npm run db:migrate` 在容器里不可用。
 - 备份（先停服，保证 PGlite 文件一致）：
   ```bash
   umask 077
@@ -172,12 +173,14 @@ DATABASE_URL=postgresql://pdca:密码@host:5432/pdca
 3. 启动应用（自动迁移）或先运行：
 
 ```bash
-npm run db:migrate
+npm run db:migrate          # 源码部署：需要先在仓库根目录 npm ci
+npm run db:migrate:dist     # 构建产物：等价于 node apps/server/dist/db/pg/migrate-cli.js
+# Docker Compose：docker compose exec pdca npm run db:migrate:dist
 ```
 
 - 只使用一个数据库账号，不需要额外的业务/认证角色，也不使用 RLS。
 - 迁移使用 advisory lock，多个实例同时启动时只有一个实例执行迁移；已有迁移会按 `app.schema_migrations` 跳过。
-- 如果运行账号只有 DML 权限，请由管理员账号预先执行 `npm run db:migrate`，否则应用启动时的自动迁移会失败。
+- 如果运行账号只有 DML 权限，请由管理员账号预先执行迁移（`npm run db:migrate`；Docker 用 `docker compose exec pdca npm run db:migrate:dist`），否则应用启动时的自动迁移会失败。
 - `/api/export` 只导出当前项目的业务数据，不包含账号、成员或其他项目；没有内置的 PGlite → PostgreSQL 全量迁移工具。
 
 ### 4.3 旧数据
@@ -251,7 +254,8 @@ server {
 
 - 应用的 `/assets/*` 带有一年的不可变缓存头；`index.html` 与未知页面路由不缓存。
 - 高流量部署可以额外让 nginx/Caddy 缓存或直接托管静态资源；但 API、`/api/auth` 与页面路由仍应由应用处理，保持同一域名即可。
-- 生产必须使用 HTTPS，并把 `BETTER_AUTH_URL` 设为对外地址。
+- 生产必须使用 HTTPS，并把 `BETTER_AUTH_URL` 设为对外地址。如果暂时只能通过 `http://<内网IP>` 访问，把该来源原样加入 `EXTRA_TRUSTED_ORIGINS`（例如 `EXTRA_TRUSTED_ORIGINS=http://10.53.52.10`）：`BETTER_AUTH_URL` 对非回环地址要求 HTTPS，否则启动失败；而浏览器 Origin 必须命中可信来源列表，否则登录与写请求会被当成跨源拒绝。
+- 从旧版本升级时同步收敛 nginx：0.3 起前端由应用进程托管，不要再保留 `root .../apps/web/dist` + `try_files $uri $uri/ /index.html` 的静态托管配置。容器部署里宿主机的 `apps/web/dist` 并不存在（前端在镜像内），访问 `/` 会因重写循环返回 500；整站 `location / { proxy_pass http://127.0.0.1:3000; ... }` 即可。
 - 应用默认只监听 `127.0.0.1`；需要直接暴露时可设 `HOST=0.0.0.0`，但推荐放在反向代理后面。
 - 如果应用在 Docker 私网中接收宿主机代理的连接，请把 `PDCA_TRUSTED_PROXIES` 设为实际代理 CIDR，并要求代理覆盖 `X-Forwarded-For`（nginx 的 `$proxy_add_x_forwarded_for` 或 Caddy 默认行为均追加真实远端地址，应用会从右向左跳过受信跳）。不要在应用可被直接访问时把公网地址加入受信代理。
 - 健康检查：`GET /api/livez` 只验证进程存活；`GET /api/readyz` 验证数据库可查询并返回 200/503；`GET /api/health` 同时返回数据库信息，桌面启动还用它校验一次性 HMAC 证明。安装阶段 `/api/health` 返回 `{ status: "setup_required" }`。`GET /api/setup/status` 返回 `{ setupRequired, desktop, setupStage? }`。
@@ -272,7 +276,7 @@ server {
 - **外部 PostgreSQL**：用 `pg_dump` / `pg_restore` 或托管服务快照备份；升级前先备份。
 - **内置 PGlite**：停止应用后备份整个 `PDCA_DATA_DIR`；如果通过安装向导保存过 `pdca.config.json`（默认在其父目录），也要一并备份，恢复时一起放回。恢复时先停服再替换。
 - Docker Compose 的备份命令见第 3.2 节；使用外部 PostgreSQL 时优先使用 `pg_dump`。
-- 升级流程：备份 → 更新代码 → `npm ci` → `npm run build` → 重启；启动时自动执行新增迁移。
+- 升级流程：备份 → 更新代码 → `npm ci` → `npm run build` → 重启；启动时自动执行新增迁移。Docker Compose 部署用 `git pull` + `docker compose up -d --build` 即可（构建阶段执行 `npm ci` 与构建）。
 - 应用没有内置数据导入工具；从 PGlite 切到外部 PostgreSQL 前请先规划数据迁移。`/api/export` 现包含成员、重复系列和提醒，但仍不是跨数据库恢复工具。
 
 ## 9. 验证
