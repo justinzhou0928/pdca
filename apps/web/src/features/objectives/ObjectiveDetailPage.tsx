@@ -204,39 +204,39 @@ export function ObjectiveDetailPage() {
           <div className="eyebrow">{t("objectives.detail.successCriteria")}</div>
           <p className="criteria-text">{objective.successCriteria}</p>
         </div>
-        <div className="criteria-divider" />
-        <div className="criteria-stats">
-          <div className="criteria-stat">
-            <span>{t("objectives.detail.target")}</span>
-            <strong>
-              {metric ? `${metric.target}${metric.unit ? ` ${metric.unit}` : ""}` : "—"}
-            </strong>
+        <dl className="criteria-props">
+          <div className="criteria-prop">
+            <dt>{t("objectives.detail.owner")}</dt>
+            <dd>
+              <span className="criteria-person">
+                <Avatar actor={objective.owner} size="sm" />
+                <span>{objective.owner?.name ?? t("common.unassigned")}</span>
+              </span>
+            </dd>
           </div>
-          <div className="criteria-stat">
-            <span>{t("objectives.detail.current")}</span>
-            <strong>
-              {metric ? `${metric.current}${metric.unit ? ` ${metric.unit}` : ""}` : "—"}
-            </strong>
+          <div className="criteria-prop">
+            <dt>{t("objectives.detail.cadence")}</dt>
+            <dd>{t("objectives.detail.cadenceDays", { days: objective.checkinCadenceDays })}</dd>
           </div>
-          <div className="criteria-stat">
-            <span>{t("objectives.detail.cadence")}</span>
-            <strong>
-              {closed
-                ? t("objectives.detail.closed")
-                : t("objectives.detail.cadenceDays", { days: objective.checkinCadenceDays })}
-            </strong>
-          </div>
-        </div>
-        <div className="criteria-divider" />
-        <div className="criteria-people">
-          <div className="criteria-person">
-            <Avatar actor={objective.owner} size="sm" />
-            <span>
-              <small>{t("objectives.detail.owner")}</small>
-              <strong>{objective.owner?.name ?? t("common.unassigned")}</strong>
-            </span>
-          </div>
-        </div>
+          {objective.dueAt !== null && (
+            <div className="criteria-prop">
+              <dt>{t("objectives.dialog.fields.dueDate")}</dt>
+              <dd>{formatDate(objective.dueAt)}</dd>
+            </div>
+          )}
+          {metric && (
+            <>
+              <div className="criteria-prop">
+                <dt>{t("objectives.detail.target")}</dt>
+                <dd>{`${metric.target}${metric.unit ? ` ${metric.unit}` : ""}`}</dd>
+              </div>
+              <div className="criteria-prop">
+                <dt>{t("objectives.detail.current")}</dt>
+                <dd>{`${metric.current}${metric.unit ? ` ${metric.unit}` : ""}`}</dd>
+              </div>
+            </>
+          )}
+        </dl>
       </section>
 
       <div className="detail-tabs">
