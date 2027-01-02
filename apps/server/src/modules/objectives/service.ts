@@ -166,7 +166,11 @@ export async function listObjectives(
     .select()
     .from(objectives)
     .where(filterCondition(projectId, query))
-    .orderBy(desc(objectives.updatedAt), desc(objectives.id));
+    .orderBy(
+      sql`case ${objectives.priority} when 'p1' then 1 when 'p2' then 2 else 3 end`,
+      desc(objectives.updatedAt),
+      desc(objectives.id),
+    );
   const limit = options.limit === undefined ? 500 : options.limit;
   const rows = limit === null ? await base : await base.limit(limit);
   if (rows.length === 0) return [];
@@ -255,6 +259,7 @@ export async function createObjective(
         title,
         description: input.description?.trim() || null,
         successCriteria,
+        priority: input.priority ?? "p2",
         ownerId: input.ownerId ?? ctx.userId,
         reviewerId: input.reviewerId ?? null,
         dueAt: input.dueAt != null ? new Date(input.dueAt) : null,
@@ -313,6 +318,7 @@ export async function updateObjective(
     if (!successCriteria) throw badRequest("成功标准不能为空");
     patch.successCriteria = successCriteria;
   }
+  if (input.priority !== undefined) patch.priority = input.priority;
   if (input.ownerId !== undefined) patch.ownerId = input.ownerId;
   if (input.reviewerId !== undefined) patch.reviewerId = input.reviewerId;
   if (input.dueAt !== undefined) patch.dueAt = input.dueAt === null ? null : new Date(input.dueAt);

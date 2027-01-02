@@ -3,6 +3,7 @@ import type {
   CheckInDecision,
   CheckInStatus,
   MetricDirection,
+  ObjectivePriority,
   ObjectiveStatus,
   WorkItemStatus,
 } from "@pdca/shared";
@@ -23,6 +24,12 @@ export const OBJECTIVE_STATUS: Record<ObjectiveStatus, { label: string; tone: st
   off_track: status("status.objective.off_track", "red"),
   achieved: status("status.objective.achieved", "blue"),
   cancelled: status("status.objective.cancelled", "slate"),
+};
+
+export const OBJECTIVE_PRIORITY: Record<ObjectivePriority, { label: string; tone: string }> = {
+  p1: status("objectives.priority.p1", "red"),
+  p2: status("objectives.priority.p2", "indigo"),
+  p3: status("objectives.priority.p3", "slate"),
 };
 
 export const CHECK_STATUS: Record<CheckInStatus, { label: string; tone: string }> = {

@@ -21,6 +21,7 @@ export type {
   ObjectiveDetail,
   ObjectiveMetric,
   ObjectiveMetricInput,
+  ObjectivePriority,
   ObjectiveStatus,
   ObjectiveSummary,
   OwnershipTransferInvitation,

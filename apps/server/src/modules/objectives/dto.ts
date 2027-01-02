@@ -42,6 +42,7 @@ export function toObjective(row: ObjectiveRow): Objective {
     title: row.title,
     description: row.description,
     successCriteria: row.successCriteria,
+    priority: row.priority,
     ownerId: row.ownerId,
     reviewerId: row.reviewerId,
     dueAt: row.dueAt?.getTime() ?? null,

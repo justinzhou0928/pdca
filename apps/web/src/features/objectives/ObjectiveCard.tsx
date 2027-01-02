@@ -1,7 +1,7 @@
 import { Link } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import type { ObjectiveSummary } from "@pdca/shared";
-import { OBJECTIVE_STATUS, formatDate } from "../../lib/format";
+import { OBJECTIVE_PRIORITY, OBJECTIVE_STATUS, formatDate } from "../../lib/format";
 import { Avatar, Icon, ProgressBar, StatusPill } from "../../lib/ui";
 
 export function ObjectiveCard({ objective }: { objective: ObjectiveSummary }) {
@@ -26,6 +26,12 @@ export function ObjectiveCard({ objective }: { objective: ObjectiveSummary }) {
       <div className="objective-card__top">
         <div className="objective-card__meta">
           <StatusPill status={objective.status} />
+          <span
+            className={`priority-tag priority-tag--${objective.priority}`}
+            title={OBJECTIVE_PRIORITY[objective.priority].label}
+          >
+            {objective.priority.toUpperCase()}
+          </span>
         </div>
         <span className="plain-tag">
           <Icon name="calendar" />{" "}

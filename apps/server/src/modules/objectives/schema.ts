@@ -31,6 +31,9 @@ export const objectives = pgSchema("app").table(
     })
       .notNull()
       .default("on_track"),
+    priority: text("priority", { enum: ["p1", "p2", "p3"] })
+      .notNull()
+      .default("p2"),
     closedAt: timestamp("closed_at", { withTimezone: true }),
     closedBy: text("closed_by").references(() => user.id, { onDelete: "set null" }),
     retrospective: text("retrospective"),

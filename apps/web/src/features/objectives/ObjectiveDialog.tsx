@@ -4,12 +4,14 @@ import { useTranslation } from "react-i18next";
 import {
   validateMetricDefinition,
   type MetricDirection,
+  type ObjectivePriority,
   type ObjectiveSummary,
 } from "@pdca/shared";
 import { ApiError, objectivesApi, projectsApi } from "../../api/client";
 import { useAuth } from "../../lib/auth";
 import {
   DIRECTION_LABEL,
+  OBJECTIVE_PRIORITY,
   dateInputValue,
   endOfDayFromDateInput,
   morningFromDateInput,
@@ -33,6 +35,7 @@ export function ObjectiveDialog({ objective, onClose, onSaved }: ObjectiveDialog
   const [title, setTitle] = useState(objective?.title ?? "");
   const [description, setDescription] = useState(objective?.description ?? "");
   const [successCriteria, setSuccessCriteria] = useState(objective?.successCriteria ?? "");
+  const [priority, setPriority] = useState<ObjectivePriority>(objective?.priority ?? "p2");
   const [dueDate, setDueDate] = useState(dateInputValue(objective?.dueAt));
   const [nextCheckDate, setNextCheckDate] = useState(dateInputValue(objective?.nextCheckAt));
   const [cadenceDays, setCadenceDays] = useState(String(objective?.checkinCadenceDays ?? 7));
@@ -88,6 +91,7 @@ export function ObjectiveDialog({ objective, onClose, onSaved }: ObjectiveDialog
       title: title.trim(),
       description: description.trim() || null,
       successCriteria: successCriteria.trim(),
+      priority,
       ownerId,
       dueAt: endOfDayFromDateInput(dueDate),
       nextCheckAt: morningFromDateInput(nextCheckDate),
@@ -188,17 +192,33 @@ export function ObjectiveDialog({ objective, onClose, onSaved }: ObjectiveDialog
             />
           </label>
         </div>
-        <label className="form-field" style={{ maxWidth: 180 }}>
-          <span className="form-label">{t("objectives.dialog.fields.cadence")}</span>
-          <input
-            className="form-input"
-            type="number"
-            min={1}
-            max={365}
-            value={cadenceDays}
-            onChange={(event) => setCadenceDays(event.target.value)}
-          />
-        </label>
+        <div className="form-row">
+          <label className="form-field">
+            <span className="form-label">{t("objectives.dialog.fields.priority")}</span>
+            <select
+              className="form-select"
+              value={priority}
+              onChange={(event) => setPriority(event.target.value as ObjectivePriority)}
+            >
+              {(Object.keys(OBJECTIVE_PRIORITY) as ObjectivePriority[]).map((value) => (
+                <option key={value} value={value}>
+                  {OBJECTIVE_PRIORITY[value].label}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="form-field">
+            <span className="form-label">{t("objectives.dialog.fields.cadence")}</span>
+            <input
+              className="form-input"
+              type="number"
+              min={1}
+              max={365}
+              value={cadenceDays}
+              onChange={(event) => setCadenceDays(event.target.value)}
+            />
+          </label>
+        </div>
 
         <label className="form-field">
           <span className="form-label">{t("objectives.dialog.fields.owner")}</span>

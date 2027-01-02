@@ -4,7 +4,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { objectivesApi, ApiError } from "../../api/client";
 import { invalidateObjectiveViews } from "../../lib/cache";
-import { formatDate } from "../../lib/format";
+import { formatDate, OBJECTIVE_PRIORITY } from "../../lib/format";
 import { useProject } from "../../lib/project";
 import { useToast } from "../../lib/toast";
 import { Avatar, ErrorPanel, Icon, Loading, ProgressBar, StatusPill } from "../../lib/ui";
@@ -205,6 +205,14 @@ export function ObjectiveDetailPage() {
           <p className="criteria-text">{objective.successCriteria}</p>
         </div>
         <dl className="criteria-props">
+          <div className="criteria-prop">
+            <dt>{t("objectives.dialog.fields.priority")}</dt>
+            <dd>
+              <span className={`priority-tag priority-tag--${objective.priority}`}>
+                {OBJECTIVE_PRIORITY[objective.priority].label}
+              </span>
+            </dd>
+          </div>
           <div className="criteria-prop">
             <dt>{t("objectives.detail.owner")}</dt>
             <dd>

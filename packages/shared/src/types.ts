@@ -38,6 +38,7 @@ export interface ProjectDetail {
 }
 
 export type ObjectiveStatus = "on_track" | "caution" | "off_track" | "achieved" | "cancelled";
+export type ObjectivePriority = "p1" | "p2" | "p3";
 export type MetricDirection = "lower_is_better" | "higher_is_better";
 type ObjectiveProgressSource = "metric" | "work_items";
 
@@ -61,6 +62,7 @@ export interface Objective {
   title: string;
   description: string | null;
   successCriteria: string;
+  priority: ObjectivePriority;
   ownerId: string;
   reviewerId: string | null;
   dueAt: number | null;
@@ -255,6 +257,7 @@ export interface CreateObjectiveInput {
   title: string;
   description?: string | null;
   successCriteria: string;
+  priority?: ObjectivePriority;
   ownerId?: string;
   reviewerId?: string | null;
   dueAt?: number | null;
@@ -267,6 +270,7 @@ export interface UpdateObjectiveInput {
   title?: string;
   description?: string | null;
   successCriteria?: string;
+  priority?: ObjectivePriority;
   ownerId?: string;
   reviewerId?: string | null;
   dueAt?: number | null;
