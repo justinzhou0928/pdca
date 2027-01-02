@@ -150,13 +150,13 @@ export function ObjectiveDetailPage() {
         <span>{currentProject?.name}</span>
       </div>
 
-      <section className="card objective-overview">
-        <div className="objective-overview__head">
-          <div className="objective-overview__main">
-            <span className="page-hero__icon" aria-hidden="true">
+      <section className="card objective-hero">
+        <div className="objective-hero__top">
+          <div className="objective-hero__inner">
+            <span className="objective-hero__icon" aria-hidden="true">
               <Icon name="target" />
             </span>
-            <div className="objective-overview__copy">
+            <div className="objective-hero__copy">
               <div className="detail-tags">
                 <StatusPill status={objective.status} />
                 <span
@@ -176,7 +176,7 @@ export function ObjectiveDetailPage() {
               </div>
               <h1>{objective.title}</h1>
               {objective.description ? (
-                <p className="objective-overview__desc">{objective.description}</p>
+                <p className="objective-hero__desc">{objective.description}</p>
               ) : null}
             </div>
           </div>
@@ -209,13 +209,13 @@ export function ObjectiveDetailPage() {
             )}
           </div>
         </div>
-        <div className="objective-overview__details">
+        <div className="objective-hero__body">
           <div className="criteria-main">
             <div className="eyebrow">{t("objectives.detail.successCriteria")}</div>
             <p className="criteria-text">{objective.successCriteria}</p>
           </div>
-          <dl className="criteria-props">
-            <div className="criteria-prop">
+          <dl className="criteria-facts">
+            <div className="criteria-fact">
               <dt>{t("objectives.detail.owner")}</dt>
               <dd>
                 <span className="criteria-person">
@@ -224,23 +224,23 @@ export function ObjectiveDetailPage() {
                 </span>
               </dd>
             </div>
-            <div className="criteria-prop">
+            <div className="criteria-fact">
               <dt>{t("objectives.detail.cadence")}</dt>
               <dd>{t("objectives.detail.cadenceDays", { days: objective.checkinCadenceDays })}</dd>
             </div>
             {objective.dueAt !== null && (
-              <div className="criteria-prop">
+              <div className="criteria-fact">
                 <dt>{t("objectives.dialog.fields.dueDate")}</dt>
                 <dd>{formatDate(objective.dueAt)}</dd>
               </div>
             )}
             {metric && (
               <>
-                <div className="criteria-prop">
+                <div className="criteria-fact">
                   <dt>{t("objectives.detail.target")}</dt>
                   <dd>{`${metric.target}${metric.unit ? ` ${metric.unit}` : ""}`}</dd>
                 </div>
-                <div className="criteria-prop">
+                <div className="criteria-fact">
                   <dt>{t("objectives.detail.current")}</dt>
                   <dd>{`${metric.current}${metric.unit ? ` ${metric.unit}` : ""}`}</dd>
                 </div>
