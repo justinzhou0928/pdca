@@ -283,10 +283,10 @@ svg { display: block; }
 .task-overall .progress-track { flex: 1; height: 5px; }
 .task-overall span { color: var(--faint); font-size: 10.5px; white-space: nowrap; }
 .task-tree { margin: 0 -6px; }
-.task-row { display: flex; align-items: center; gap: 7px; min-height: 39px; padding: 4px 7px; border-radius: 9px; transition: background .12s ease; }
+.task-row { display: flex; align-items: center; gap: 6px; min-height: 32px; padding: 3px 7px; border-radius: 9px; transition: background .12s ease; }
 .task-row:hover { background: #f7f8fc; }
 .task-row + .task-row { margin-top: 1px; }
-.task-row--root .task-title { font-weight: 650; color: var(--ink); font-size: 12.5px; }
+.task-row--root .task-title { font-weight: 650; color: var(--ink); font-size: 13px; }
 .task-row--child .task-title { font-weight: 500; }
 .task-row--done .task-title { color: var(--muted); }
 .task-row--child .task-title { padding-left: 0; }
@@ -301,23 +301,23 @@ svg { display: block; }
 .task-check--done { border-color: #17a378; background: #17a378; color: #fff; }
 .task-check--doing { border-color: #7d86e9; background: var(--primary-soft); color: var(--primary); }
 .task-check--todo { color: transparent; }
-.task-title { min-width: 0; flex: 1; font-size: 12px; color: var(--ink-soft); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.task-title { min-width: 0; flex: 0 1 auto; font-size: 12px; color: var(--ink-soft); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .task-tag { display: inline-flex; align-items: center; height: 19px; padding: 0 6px; border-radius: 5px; font-size: 9.5px; color: var(--muted); background: #f0f2f7; white-space: nowrap; }
 .task-tag--progress { color: var(--primary-ink); background: var(--primary-soft); }
-.task-meta { display: flex; align-items: center; gap: 9px; flex-shrink: 0; }
-.task-owner { display: flex; align-items: center; gap: 5px; width: 104px; color: var(--faint); font-size: 10.5px; white-space: nowrap; }
+.task-meta { display: flex; align-items: center; gap: 8px; flex-shrink: 0; margin-left: 2px; }
+.task-owner { display: flex; align-items: center; gap: 5px; width: auto; max-width: 132px; color: var(--faint); font-size: 10.5px; white-space: nowrap; }
 .task-owner .avatar { flex-shrink: 0; width: 21px; height: 21px; font-size: 9px; }
 .task-owner-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-.task-due { width: 43px; text-align: right; color: var(--faint); font-size: 10.5px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.task-due { width: auto; text-align: left; color: var(--faint); font-size: 10.5px; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .task-due.is-soon { color: #b66c0f; font-weight: 650; }
 .task-due.is-done { color: #a4adbc; }
 .task-menu { width: 23px; height: 23px; display: grid; place-items: center; border: 0; border-radius: 6px; background: transparent; color: #a4adbb; opacity: 0; cursor: pointer; flex-shrink: 0; }
 .task-row:hover .task-menu { opacity: 1; }
 .task-menu:hover { background: #edf0f6; color: var(--muted); }
 .task-menu .icon { width: 15px; height: 15px; }
-.task-progress-text { min-width: 36px; text-align: right; color: var(--faint); font-size: 10px; }
-.task-children { position: relative; margin: 2px 0 3px 17px; padding-left: 15px; border-left: 1px solid #e7eaf2; }
-.task-children .task-row { min-height: 35px; }
+.task-progress-text { padding: 1px 5px; border-radius: 5px; background: #f1f3f8; color: var(--muted); font-size: 9.5px; white-space: nowrap; }
+.task-children { position: relative; margin: 1px 0 2px 17px; padding-left: 14px; border-left: 1px solid #e7eaf2; }
+.task-children .task-row { min-height: 28px; }
 .task-children .task-row .task-title { font-size: 11.5px; }
 .task-children .task-row--doing .task-title { color: var(--primary-ink); font-weight: 600; }
 .task-add-row { display: flex; align-items: center; gap: 7px; min-height: 34px; margin: 4px -6px 0 27px; padding: 4px 7px; border: 0; border-radius: 8px; background: transparent; color: var(--faint); font-size: 11.5px; cursor: pointer; }
@@ -648,7 +648,6 @@ button.nav-item { font: inherit; }
 .task-row--cancelled .task-title-button { color: var(--faint); text-decoration: line-through; }
 .task-empty-inline { padding: 14px 0 10px; color: var(--faint); font-size: 11.5px; }
 .task-add-row { width: calc(100% - 21px); }
-.task-add-row--child { margin-left: 47px; width: calc(100% - 47px); }
 .task-loading-row { padding: 18px 8px; color: var(--faint); font-size: 11.5px; }
 
 /* Activity/comment composition */
@@ -1200,6 +1199,13 @@ button:focus-visible, a:focus-visible, textarea:focus-visible, input:focus-visib
 .mobile-menu-bars { display: flex; flex-direction: column; gap: 3px; }
 .mobile-menu-bars i { display: block; width: 16px; height: 1.7px; border-radius: 2px; background: currentColor; }
 .task-status-text { color: var(--muted); font-size: 11px; white-space: nowrap; }
+.task-row .task-title-button { flex: 0 1 auto; }
+.task-row--done .task-status-select { opacity: 0; }
+.task-row:hover .task-status-select, .task-row:focus-within .task-status-select { opacity: 1; }
+.task-add-inline { width: 22px; height: 22px; display: grid; place-items: center; margin-left: auto; border: 0; border-radius: 6px; background: transparent; color: var(--faint); opacity: 0; flex-shrink: 0; cursor: pointer; }
+.task-row:hover .task-add-inline, .task-row:focus-within .task-add-inline { opacity: 1; }
+.task-add-inline:hover { background: #eef0f7; color: var(--primary-ink); }
+.task-add-inline .icon { width: 13px; height: 13px; }
 
 /* Radix DropdownMenu 使用 Popper 定位；覆盖旧 popover 的绝对定位。 */
 .project-menu {

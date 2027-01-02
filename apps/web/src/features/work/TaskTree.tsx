@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { Fragment, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { WorkItem, WorkItemNode } from "@pdca/shared";
 import { formatShortDate, WORK_STATUS } from "../../lib/format";
@@ -13,6 +13,24 @@ interface TaskTreeProps {
   canCreate: boolean;
   canUpdate: boolean;
   isLoading?: boolean;
+}
+
+/** 整棵树是不是同一个负责人：是的话行内不再重复，页头已经写着。 */
+function hasSingleOwner(nodes: WorkItemNode[]): boolean {
+  let ownerId: string | null | undefined;
+  let mixed = false;
+
+  function walk(list: WorkItemNode[]): void {
+    for (const item of list) {
+      const id = item.owner?.id ?? null;
+      if (ownerId === undefined) ownerId = id;
+      else if (ownerId !== id) mixed = true;
+      walk(item.children);
+    }
+  }
+
+  walk(nodes);
+  return !mixed && ownerId !== undefined;
 }
 
 export function TaskTree({
@@ -30,6 +48,7 @@ export function TaskTree({
     | { mode: "edit"; task: WorkItem }
     | null
   >(null);
+  const showOwner = !hasSingleOwner(nodes);
 
   function toggleCollapsed(id: number): void {
     setCollapsed((previous) => {
@@ -43,18 +62,25 @@ export function TaskTree({
   function meta(item: WorkItemNode, root: boolean, disabled: boolean) {
     const active = item.status === "todo" || item.status === "doing";
     const soon = active && item.dueAt !== null && item.dueAt < Date.now() + 2 * 86_400_000;
+    const hasChildren = item.children.length > 0;
     return (
       <div className="task-meta">
-        <span className="task-owner">
-          <Avatar actor={item.owner} size="sm" />
-          <span className="task-owner-name">{item.owner?.name ?? t("common.unassigned")}</span>
-        </span>
-        <span className={`task-due${item.status === "done" ? " is-done" : soon ? " is-soon" : ""}`}>
-          {formatShortDate(item.dueAt)}
-        </span>
-        {root && item.children.length > 0 && (
+        {root && hasChildren && (
           <span className="task-progress-text">
             {item.children.filter((child) => child.status === "done").length}/{item.children.length}
+          </span>
+        )}
+        {item.dueAt !== null && (
+          <span
+            className={`task-due${item.status === "done" ? " is-done" : soon ? " is-soon" : ""}`}
+          >
+            {formatShortDate(item.dueAt)}
+          </span>
+        )}
+        {showOwner && (
+          <span className="task-owner">
+            <Avatar actor={item.owner} size="sm" />
+            <span className="task-owner-name">{item.owner?.name ?? t("common.unassigned")}</span>
           </span>
         )}
         {canUpdate ? (
@@ -63,9 +89,9 @@ export function TaskTree({
             onChange={(value) => statusCtl.changeStatus(item, value)}
             disabled={disabled}
           />
-        ) : (
+        ) : item.status !== "done" ? (
           <span className="task-status-text">{WORK_STATUS[item.status].label}</span>
-        )}
+        ) : null}
       </div>
     );
   }
@@ -74,6 +100,7 @@ export function TaskTree({
     const hasChildren = item.children.length > 0;
     const isCollapsed = collapsed.has(item.id);
     const classes = [
+      "task-block",
       "task-row",
       root ? "task-row--root" : "task-row--child",
       item.status === "done" ? "task-row--done" : "",
@@ -84,7 +111,7 @@ export function TaskTree({
       .join(" ");
 
     return (
-      <div key={item.id} className="task-block">
+      <Fragment key={item.id}>
         <div className={classes}>
           {hasChildren ? (
             <button
@@ -119,27 +146,25 @@ export function TaskTree({
             </span>
           )}
           {meta(item, root, disabled)}
+          {canCreate && (
+            <button
+              type="button"
+              className="task-add-inline"
+              aria-label={t("work.tree.addSubtask")}
+              onClick={() =>
+                setDialog({ mode: "create", parentId: item.id, parentTitle: item.title })
+              }
+            >
+              <Icon name="plus" />
+            </button>
+          )}
         </div>
         {hasChildren && !isCollapsed && (
           <div className="task-children">
             {item.children.map((child) => row(child, false, disabled))}
-            {canCreate && addSubtaskRow(item)}
           </div>
         )}
-        {!hasChildren && canCreate && <div className="task-children">{addSubtaskRow(item)}</div>}
-      </div>
-    );
-  }
-
-  function addSubtaskRow(item: WorkItemNode) {
-    return (
-      <button
-        type="button"
-        className="task-add-row task-add-row--child"
-        onClick={() => setDialog({ mode: "create", parentId: item.id, parentTitle: item.title })}
-      >
-        <Icon name="plus" /> {t("work.tree.addSubtask")}
-      </button>
+      </Fragment>
     );
   }
 
